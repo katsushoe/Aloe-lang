@@ -1360,6 +1360,7 @@ Section:
 
 
       <h3>8.4 Instance CallBuffer</h3>
+      <p>Decision 0065: the VM has a single CallBuffer. "Instance CallBuffer" (this section) and "Static CallBuffer" (8.7) describe its two ordering guarantees, per target Object and per type, not separate buffers.</p>
       <ul>
         <li>Each Object has a CallBuffer.</li>
         <li>The C# reference VM stores each public async instance-method invocation as a pending entry containing the target Object, function index, and arguments. Calls for one target Object run FIFO and never overlap; calls for different Objects may run on separate VMThread-pool workers. Calls enqueued during execution are included, and <code>tick()</code> waits until queues and workers reach quiescence.</li>
@@ -1498,9 +1499,23 @@ tick() return
 
       <h3>8.16 async failure and Tick atomicity</h3>
       <p>
-        In the C# reference VM, an unhandled worker exception faults the Tick. The scheduler joins workers already running,
-        discards calls that have not started, skips the Volatile commit, and rethrows the first worker exception from <code>tick()</code>.
-        The VM remains faulted until a new program run. Host side effects that completed before the failure cannot be rolled back.
+        Decision 0065 (implemented 2026-11-29). An exception that escapes a public async instance method, a public static async method
+        or a Task notification is escalated in three steps: (1) the first matching <code>on error</code> handler of the target's class
+        (derived class before base class), of its type for <code>static on error</code>, or of the Task declaration; it runs in the
+        target's serial context, and for a Task as a Task entry with <code>this</code> as the Task; (2) the free function set by
+        <code>CallBuffer.onError</code>; (3) whole-Tick failure. A step that completes normally handles the failure, the failed call's
+        completed changes remain and the Tick continues. <code>throw;</code> passes the same exception to the next step and a new
+        exception replaces it. <code>CallBuffer.onError</code> calls are serialized inside the VM even when failures happen on parallel
+        workers. Setting <code>CallBuffer.onError</code> while <code>tick()</code> is processing the CallBuffer is a VM error that fails the Tick.
+      </p>
+      <p>
+        On whole-Tick failure the scheduler joins workers already running, discards calls and notifications that have not started or were
+        queued during the Tick, discards all Volatile State and the Task field changes of that Tick, and throws the first recorded
+        exception from <code>tick()</code>; when several failures were recorded its message includes the count. The VM then accepts the
+        next <code>tick()</code>. New Objects created in the failed Tick are not removed, and Host side effects that completed before the
+        failure are not rolled back (H12). Handler tables are stored in a module constant; syscalls 67 CallBufferSetErrorHandler,
+        68 ExceptionTypeTest, 69 ExceptionCast and 70 ErrorHandlerRethrow are appended, and opcodes, existing syscall numbers and the
+        AloeBC container are unchanged.
       </p>
     </section>
 
@@ -1516,7 +1531,7 @@ tick() return
         <li>How shared state behind mutable globals / static fields and settable public static properties is synchronized across VMThreads.</li>
         <li>Ownership rules for an async method that mutates a different Object through a reference, beyond the per-target CallBuffer lock.</li>
         <li>Final constructor execution rules and prohibition of <code>this</code> escaping asynchronously before construction completes.</li>
-        <li>Whether Tick failure should roll back Host side effects or expose per-call completion results. The current prototype cannot roll back completed external effects.</li>
+        <li>Resolved by decisions 0065 and 0067: Tick failure does not roll back Host side effects, and per-call completion results are not exposed; failures are handled by <code>on error</code>, <code>CallBuffer.onError</code> or whole-Tick failure (8.16).</li>
         <li>Whether Static CallBuffer ownership should follow a broader static-state model when mutable static fields are added to the language.</li>
         <li>Logical ordering for complete Replay Determinism.</li>
         <li>One-Tick latency from same-Tick Property visibility and whether Phase semantics are needed.</li>

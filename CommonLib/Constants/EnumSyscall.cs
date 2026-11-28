@@ -173,6 +173,17 @@ namespace Aloe.CommonLib.Constants
         /// as that exception type (its leading fields).
         /// </summary>
         CaughtExceptionValue = 66,
+        /// <summary>Decision 0065: pop a free-function index (-1 = null) and set CallBuffer.onError outside Tick processing.</summary>
+        CallBufferSetErrorHandler = 67,
+        /// <summary>Decision 0065: pop a type-name set constant index and an exception value; push whether its TypeName is in the set.</summary>
+        ExceptionTypeTest = 68,
+        /// <summary>
+        /// Decision 0065: pop field count, target type constant index, type-name set constant index and an exception value;
+        /// push the value as the target type or throw InvalidCastException.
+        /// </summary>
+        ExceptionCast = 69,
+        /// <summary>Decision 0065: bare throw in an error handler body; rethrow the exception the VM passed to the handler.</summary>
+        ErrorHandlerRethrow = 70,
 
         // 将来拡張:
         // WriteStderr = 2,

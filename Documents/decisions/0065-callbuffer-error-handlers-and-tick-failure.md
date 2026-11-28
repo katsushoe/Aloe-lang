@@ -3,7 +3,7 @@
 Status: Accepted (revised 2026-11-23)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user responses「CallBufferに例外ハンドラを定義できるようにして、その中でtickが失敗するか、処理するかをプログラマが定義できるようにしたい。デフォルト…tick全体が失敗する」「CallBuffer.onError = handler にしたい」「インスタンスCallBufferは複雑さを増すだけで運用上は必要ないと考えます」
-Implementation status: Not implemented. Product acceptance requires `.local/callbuffer-errors-<date>/acceptance.json`.
+Implementation status: Implemented 2026-11-25 (class/static handlers, CallBuffer.onError, whole-Tick failure) and 2026-11-29 (Task-declared `on error`); L32 product acceptance recorded on 2026-11-29 for the uncommitted working tree in `.local/callbuffer-errors-20261129/acceptance.json`. Both .NET targets passed 5,119 tests.
 Rubric: L32 (Async exception propagation and agreed failure/rollback contract). Related: 0051 (Task), 0059 (exception values), H11, H12.
 Revision note: the first version (class-level `on error` only, with Instance/Static CallBuffers) was replaced by the single-CallBuffer model; class-level `on error` was then reinstated as the first handler tier before `CallBuffer.onError` (user response「クラス内の「on error」も可能にして…」).
 

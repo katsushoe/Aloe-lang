@@ -187,6 +187,38 @@ namespace Aloe.RuntimeLib
             }
         }
 
+        /// <summary>
+        /// Decision 0065: discard all dirty Volatile fields after a failed Tick, keeping Committed State and
+        /// restoring Committed reference edges.
+        /// </summary>
+        public int DiscardVolatileFields()
+        {
+            lock (_gate)
+            {
+                var discarded = 0;
+                foreach (var entry in _objects.Values)
+                {
+                    if (entry.HasVolatileResize)
+                    {
+                        discarded += entry.FieldCount;
+                        entry.DiscardVolatileState();
+                        SetReferences(entry.ObjectId, entry.GetCommittedReferenceValues().Where(x => x.IsObject).Select(x => x.AsObjectId));
+                        continue;
+                    }
+                    foreach (var fieldIndex in entry.GetDirtyFieldIndices())
+                    {
+                        if (entry.TryGetVolatileField(fieldIndex, out var value) && value.IsObject)
+                            RemoveReference(entry.ObjectId, value.AsObjectId);
+                        discarded++;
+                    }
+                    entry.DiscardVolatileState();
+                }
+                if (discarded > 0)
+                    _lifetimeVersion++;
+                return discarded;
+            }
+        }
+
         /// <summary>Commit all dirty Volatile fields. The Volatile reference edge becomes the Committed edge.</summary>
         public int CommitVolatileFields()
         {
@@ -565,6 +597,13 @@ namespace Aloe.RuntimeLib
                 _volatileDirty = new bool[next.Length];
                 _volatileResize = false;
             }
+        }
+
+        internal void DiscardVolatileState()
+        {
+            _volatileFields = Enumerable.Repeat(AloeValue.Null, _committedFields.Length).ToArray();
+            _volatileDirty = new bool[_committedFields.Length];
+            _volatileResize = false;
         }
 
         internal void CommitVolatileResize()

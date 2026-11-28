@@ -1365,6 +1365,7 @@ Section:
 
 
       <h3>8.4 Instance CallBuffer</h3>
+      <p>決定0065：VMのCallBufferは1つです。「Instance CallBuffer」（本節）と「Static CallBuffer」（8.7）は、対象Objectごと・型ごとの2つの順序の保証を表す呼び方であり、別々のバッファではありません。</p>
       <ul>
         <li>各 Object は CallBuffer を持つ。</li>
         <li>C# reference VM は public async instance method を対象 Object、function index、引数列を持つ pending entry として保持する。同一 Object 宛ての call は FIFO で逐次実行し、異なる Object 宛ての call は別 VMThread pool worker で並列実行できる。処理中に enqueue された call も含め、queue と worker が Quiescence になるまで <code>tick()</code> は待機する。</li>
@@ -1502,9 +1503,21 @@ tick() return
 
       <h3>8.16 async failure と Tick atomicity</h3>
       <p>
-        C# reference VM では worker の未処理例外を Tick Failure とする。実行中 worker を合流し、未開始の call を破棄し、
-        Volatile State を commit せず、最初の worker 例外を <code>tick()</code> から main へ再 throw する。
-        VM は次のプログラム実行まで fault 状態となる。失敗前に完了した Host 副作用は rollback できない。
+        決定0065（2026-11-29実装）。public asyncインスタンスメソッド、public static asyncメソッド、Taskの通知から漏れた例外は、
+        次の3段で処理する。(1) 呼び出し先のクラス（派生クラスを基底クラスより先に照合）、<code>static on error</code> の場合はその型、
+        またはTask宣言の、最初に一致した <code>on error</code>。呼び出し先と同じ直列の文脈で実行し、Taskの場合は <code>this</code> をそのTaskとする
+        Taskエントリとして実行する。(2) <code>CallBuffer.onError</code> に設定した自由関数。(3) Tick全体の失敗。
+        いずれかの段が正常に終了すれば処理済みとし、失敗した呼び出しが途中まで行った変更は残してTickを続ける。
+        <code>throw;</code> は同じ例外を次の段へ渡し、新しい例外はそれに置き換わる。並列のworkerで失敗が起きても、
+        <code>CallBuffer.onError</code> の呼び出しはVM内で1つずつ直列に行う。<code>tick()</code> がCallBufferを処理している間に
+        <code>CallBuffer.onError</code> を設定するとVMエラーとなり、Tickが失敗する。
+      </p>
+      <p>
+        Tick全体の失敗では、実行中のworkerを合流し、未開始の呼び出し・通知とTick中に積まれたものを破棄し、そのTickの全Volatile StateとTaskの
+        fieldの変更を捨て、最初に記録した例外を <code>tick()</code> から投げる。複数の失敗を記録した場合はメッセージに件数を含める。
+        その後VMは次の <code>tick()</code> を受け付ける。失敗したTickで作成した新しいObjectは削除せず、失敗前に完了したHost副作用も
+        巻き戻さない（H12）。ハンドラー表はモジュールの定数に格納し、syscall 67 CallBufferSetErrorHandler、68 ExceptionTypeTest、
+        69 ExceptionCast、70 ErrorHandlerRethrow を末尾に追加した。opcode、既存のsyscall番号、AloeBCコンテナは変更していない。
       </p>
     </section>
 
@@ -1520,7 +1533,7 @@ tick() return
         <li>一般の mutable global variable / mutable static field と settable public static property の共有状態を VMThread 間でどう同期するか。</li>
         <li>async method が参照経由で別 Object を更新する場合の所有権規則。target Object ごとの CallBuffer lock を越える規則。</li>
         <li>constructor の正式な実行方式と constructor 完了前の <code>this</code> の async 流出禁止。</li>
-        <li>Tick failure 時に Host 副作用を rollback するか、call ごとの完了結果を公開するか。現 prototype は完了済みの外部副作用を rollback できない。</li>
+        <li>決定0065・0067で解決：Tick failure では Host 副作用を rollback せず、call ごとの完了結果も公開しない。失敗は <code>on error</code>、<code>CallBuffer.onError</code>、Tick全体の失敗で扱う（8.16）。</li>
         <li>言語に mutable static field が追加された場合、Static CallBuffer の所有権をより広い static state モデルへどう結び付けるか。</li>
         <li>完全 Replay Determinism の論理順序付け。</li>
         <li>同 Tick Property 可視性による 1 Tick 遅延と Phase 導入の必要性。</li>

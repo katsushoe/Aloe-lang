@@ -118,7 +118,7 @@ public sealed class TaskEntryTests
         var vm = new AloeVm(Bound("public async method run(): void { } public async method fail(): void { var bad=1/0; }", methods: new[] { ("fail", Array.Empty<EnumValueKind>()) }));
         var task = Construct(vm); Assert.DoesNotThrow(() => Invoke(vm, task, "fail")); Assert.Throws<ZeroDivisionException>(() => vm.Tick());
         Assert.That(vm.LastTaskFailure?.TaskId, Is.EqualTo(task.AsTaskId)); Assert.That(vm.LastTaskFailure?.MethodName, Is.EqualTo("fail"));
-        Assert.Throws<ZeroDivisionException>(() => vm.Tick()); vm.RunFromEntryPoint(); vm.Pop(); Assert.That(vm.LastTaskFailure, Is.Null);
+        Assert.DoesNotThrow(() => vm.Tick()); vm.RunFromEntryPoint(); // decision 0065: the next tick() is accepted vm.Pop(); Assert.That(vm.LastTaskFailure, Is.Null);
     }
 
     [Test]

@@ -18,7 +18,8 @@ public sealed partial class AloeVm
             TaskPool.RegisterType(type.Name, type.Fields.ToArray());
             foreach (var method in type.Methods)
                 TaskScheduler.Bind(type.Name, method.Name,
-                    (identity, arguments) => InvokeTaskEntry(identity, method.FunctionIndex, arguments), method.Parameters.ToArray());
+                    (identity, arguments) => InvokeTaskEntryWithErrorHandling(identity, type.Name, method.Name, method.FunctionIndex, arguments),
+                    method.Parameters.ToArray());
         }
     }
 
@@ -144,7 +145,7 @@ public sealed partial class AloeVm
         return arguments;
     }
 
-    private void InvokeTaskEntry(long identity, int functionIndex, IReadOnlyList<AloeValue> arguments)
+    private void InvokeTaskEntry(long identity, int functionIndex, IReadOnlyList<AloeValue> arguments, Exception? caught = null)
     {
         var function = _module.Functions[functionIndex];
         var parent = CurrentThreadState;
@@ -163,7 +164,10 @@ public sealed partial class AloeVm
         TaskDeletionState? deletion = null;
         try
         {
-            _callStack.Push(new CallFrame(_module, function, function.EntryIp, locals: locals));
+            var frame = new CallFrame(_module, function, function.EntryIp, locals: locals);
+            // A Task `on error` handler (decision 0065) rethrows this exception with a bare `throw;`.
+            if (caught != null) PushCaughtContext(frame, caught, cleanup: false);
+            _callStack.Push(frame);
             while (!_haltRequested && !_callStack.IsEmpty) ExecuteOneInstruction();
             if (_valueStack.Count != 0) throw new VmException("Task entries must return void with a balanced operand stack.");
         }

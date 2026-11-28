@@ -110,6 +110,13 @@ internal sealed class AloeTaskScheduler
         return roots;
     }
 
+    /// <summary>Decision 0065: after a whole-Tick failure, drop pending notifications and accept the next Tick.</summary>
+    internal void RecoverAfterFailure()
+    {
+        _pending.Clear();
+        _faulted = false;
+    }
+
     internal void Reset()
     {
         if (_inTick) throw new InvalidOperationException("An active Task scheduler cannot be reset.");

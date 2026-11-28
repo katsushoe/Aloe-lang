@@ -100,7 +100,8 @@ namespace Aloe.CompilerLib
             bool IsPropertyGetter = false,
             bool IsVirtual = false,
             string? DeclaringStruct = null,
-            string? DeclaringTrait = null);
+            string? DeclaringTrait = null,
+            bool IsErrorHandler = false);
 
 
         private sealed record FieldSignature(string Name, int Index, ExprType Type, string? ClassName = null,
@@ -158,6 +159,7 @@ namespace Aloe.CompilerLib
             public List<MethodSignature> SynchronousStaticMethods { get; } = new();
             public List<string> Interfaces { get; } = new();
             public List<string> Traits { get; } = new();
+            public List<ClassErrorHandler> ErrorHandlers { get; } = new();
             public FunctionSignature? Constructor { get; set; }
         }
 
@@ -257,6 +259,7 @@ namespace Aloe.CompilerLib
                     _finallyBodies.Clear();
                     _controlDepth = 0;
                     _currentFunction = function;
+                    _catchDepth = function.IsErrorHandler || IsCallBufferHandlerShape(function) ? 1 : 0;
                     _scopes.Clear();
                     _loops.Clear();
                     _typeWithScopes.Clear();
@@ -357,6 +360,8 @@ namespace Aloe.CompilerLib
                     throw new AloeCompileException("Direct WASM source compilation does not support calls to main.");
 
 
+                if (BuildErrorHandlerTable() is string handlerTable)
+                    AddConstant(AloeValue.FromString(handlerTable));
                 return new Module(
                     _constants,
                     _code,
@@ -1039,6 +1044,14 @@ namespace Aloe.CompilerLib
                         token = TokenAt(position);
                     }
 
+                    if (token.Lexeme == "on" && TokenAt(position + 1).Lexeme == "error")
+                    {
+                        if (sawPublic || sawAsync || sawVirtual || sawOverride || sawReadonly)
+                            throw Error(token, "'on error' accepts only the static modifier.");
+                        CollectClassErrorHandler(classInfo, ref position, sawStatic);
+                        continue;
+                    }
+
                     if (sawReadonly && (token.Lexeme != "field" || sawStatic))
                         throw Error(token, "readonly is supported only on instance class fields.");
 
@@ -1539,6 +1552,12 @@ namespace Aloe.CompilerLib
                 if (Current.Lexeme == "try")
                     return ParseTryCatch();
 
+                if (Current.Lexeme == "CallBuffer" && Peek(1).Kind == TokenKind.Dot)
+                {
+                    ParseCallBufferOnErrorAssignment();
+                    return true;
+                }
+
                 if (Current.Lexeme == "throw")
                 {
                     var throwToken = Advance();
@@ -1551,7 +1570,11 @@ namespace Aloe.CompilerLib
                     if (_catchDepth == 0)
                         throw Error(throwToken, "Bare throw is supported only inside a catch block.");
                     Expect(TokenKind.Semicolon);
-                    Emit(EnumOpcode.Rethrow);
+                    if (_catchDepth == 1 && _currentFunction is { } handlerFunction &&
+                        (handlerFunction.IsErrorHandler || IsCallBufferHandlerShape(handlerFunction)))
+                        Emit(EnumOpcode.Syscall, (int)EnumSyscall.ErrorHandlerRethrow);
+                    else
+                        Emit(EnumOpcode.Rethrow);
                     return false;
                 }
 
@@ -2154,8 +2177,6 @@ namespace Aloe.CompilerLib
                 var tryToken = Advance();
                 if (_forWasm)
                     throw Error(tryToken, "Direct WASM source compilation does not support exception handling.");
-                if (_currentFunction is { IsPublicAsync: true } or { IsPublicStaticAsync: true })
-                    throw Error(tryToken, "Exception handling is not supported inside async functions in this synchronous subset.");
 
                 Emit(EnumOpcode.Block);
                 _controlDepth++;

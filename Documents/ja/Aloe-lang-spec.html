@@ -2166,6 +2166,34 @@ function main(args: string[]): int {
 
 
 
+    <h3 id="async-errors">非同期処理の例外とTickの失敗（決定0065）</h3>
+<div class="note" id="async-errors-contract">2026-11-25に実装しました（Task宣言内の <code>on error</code> は2026-11-29に実装）。クラスには、public asyncインスタンスメソッド用の <code>on error (e: T [, call: CallInfo]) { ... }</code> と、public static asyncメソッド用の <code>static on error (...)</code> を宣言できます。Task宣言には、そのTaskの通知処理用の <code>on error (e: T [, call: CallInfo]) { ... }</code> を宣言できます（Taskの文脈で <code>this</code> をそのTaskとして実行し、Taskのfieldを変更できます）。Tは組み込みまたは宣言済みの例外型です。ハンドラーはソース順に、派生クラス自身のものを基底クラスのものより先に照合し、最初に一致した1つを、そのObject（staticの場合は型）の直列の文脈で実行します。ハンドラーはそのObjectの状態を変更できます。public asyncメソッド、static asyncメソッド、Taskの通知から外へ出た例外は、(1) 一致するクラスのハンドラー、(2) <code>CallBuffer.onError</code>、(3) Tick全体の失敗、の順に渡されます。途中の段が正常に終了すれば処理済みとなり、Tickは続きます。失敗した呼び出しがそれまでに行った変更は残ります。ハンドラー内の <code>throw;</code> は同じ例外を次の段へ投げ直し、新しい例外を投げればそれに置き換わります。<code>CallBuffer.onError = 名前;</code> には <code>(e: Exception, call: CallInfo): void</code> の自由関数の名前を指定し、<code>CallBuffer.onError = null;</code> で既定に戻します。設定できるのはmainと自由関数だけで、tick()がCallBufferを処理している間に設定するとVMエラーになり、そのTickは失敗します。<code>CallBuffer.onError</code> の呼び出しは1つずつ直列に行います。<code>CallInfo</code> は組み込みの構造体で、<code>Kind</code>（"instance"、"static"、"task"）、<code>TypeName</code>、<code>MethodName</code> を持ちます。ハンドラーは例外の値をすべてのフィールドごと受け取ります。<code>e is T</code> は例外の型の階層で判定し、<code>e as T</code> はT型の値を返すか、一致しなければInvalidCastExceptionを投げます（<code>ExceptionInfo</code> の値は <code>is</code> だけに使えます）。Tick全体が失敗すると、VMはそのTickの確定前の状態（Volatile State）とTaskのフィールドの変更をすべて捨て、未処理の呼び出しと、そのTick中に積まれた呼び出し・通知を捨てます。そのうえで最初に記録した例外を <code>tick()</code> から投げ（複数の失敗があればメッセージに件数を含めます）、次の <code>tick()</code> から通常どおり使えます。失敗したTickで作られたObjectは削除されず、ホストの副作用は巻き戻りません。asyncメソッドの本体内でもtry/catch/finallyを使え、そこで処理された例外はハンドラーに届きません。ハンドラーの表はモジュールの定数に保存し、syscall 67（CallBufferSetErrorHandler）、68（ExceptionTypeTest）、69（ExceptionCast）、70（ErrorHandlerRethrow）を末尾に追加しました。opcode、既存のsyscall番号、AloeBCコンテナ形式は変わりません。失敗の処理中に削除されたTaskへの通知は、Taskのハンドラーを飛ばして <code>CallBuffer.onError</code> へ渡します。</div>
+<pre><code>exception OutOfStock { field itemId: int; }
+
+class Shop {
+    field misses: int;
+    construct() { this.misses = 0; }
+    public async method buy(itemId: int): void { throw OutOfStock { Message: "none", itemId: itemId }; }
+    on error (e: OutOfStock, call: CallInfo) { this.misses = this.misses + 1; throw; }
+}
+
+function onAsyncError(e: Exception, call: CallInfo): void {
+    if (e is OutOfStock) { print(call.MethodName); } else { throw; }
+}
+
+function main(args: string[]): int {
+    CallBuffer.onError = onAsyncError;
+    var shop = new Shop();
+    shop.buy(1);
+    try { tick(); } catch (e: Exception) { print(e.Message); }
+    CallBuffer.onError = null;
+    return 0;
+}
+</code></pre>
+
+
+
+
     <hr>
 
 
@@ -2390,6 +2418,7 @@ catch (e) {
 
 
     <h3>19.3 Instance / Static CallBuffer</h3>
+<div class="note" id="single-callbuffer">決定0065: VMのCallBufferは1つです。同じObjectへのpublic async呼び出しは積まれた順に1つずつ、同じ型へのpublic static async呼び出しは積まれた順に1つずつ実行されます。異なるObject・型への呼び出しは並列に実行され得て、その間の順序は決まりません。Tickは、処理中に積まれた呼び出しを含め、CallBufferが空になるまで続きます。以下の「Instance CallBuffer」「Static CallBuffer」は、この2つの順序の保証を指す呼び方で、別々の待ち行列ではありません。</div>
     <ul>
       <li>各 Object は Instance CallBuffer を持ち、外部 Object からの public async method call は即時実行せず enqueue する。</li>
       <li>CallBuffer への追加は排他制御し、記録順に実行する。</li>

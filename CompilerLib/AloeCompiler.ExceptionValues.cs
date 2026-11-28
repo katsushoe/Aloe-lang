@@ -74,7 +74,7 @@ public sealed partial class AloeCompiler
 
         // Built-in ExceptionInfo and built-in exception types are always registered; anything else came from source.
         private bool HasSourceStructTypes()
-            => _structs.Keys.Any(name => name != "ExceptionInfo" &&
+            => _structs.Keys.Any(name => name != "ExceptionInfo" && name != "CallInfo" &&
                 !(_exceptionTypes.TryGetValue(name, out var info) && info.IsBuiltin));
 
         private void RejectExceptionMember(StructSignature signature, AloeToken token)
@@ -91,7 +91,11 @@ public sealed partial class AloeCompiler
             if (type != ExprType.Struct || !_exceptionTypes.TryGetValue(name ?? string.Empty, out var info))
                 throw Error(throwToken, "throw requires an exception value; declare the type with 'exception'.");
             Expect(TokenKind.Semicolon);
-            EmitIntConstant(AddConstant(AloeValue.FromString(string.Join("|", info.Chain))));
+            // A base-typed value may carry a derived exception, so the VM selects the chain by its TypeName field.
+            var chains = _exceptionTypes.Values
+                .Where(candidate => candidate.Chain.Contains(info.Name, StringComparer.Ordinal))
+                .Select(candidate => string.Join("|", candidate.Chain));
+            EmitIntConstant(AddConstant(AloeValue.FromString(string.Join("\n", chains))));
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ExceptionThrow);
         }
 

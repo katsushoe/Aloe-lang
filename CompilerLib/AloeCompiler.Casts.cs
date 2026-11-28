@@ -26,6 +26,12 @@ public sealed partial class AloeCompiler
                     _lastExpressionClassName = null;
                     continue;
                 }
+                if (type == ExprType.Struct && IsExceptionValueType(sourceName) && targetType == ExprType.Struct &&
+                    IsExceptionType(targetName))
+                {
+                    type = ParseExceptionCast(token, sourceName!, targetName);
+                    continue;
+                }
                 if (IsPrimitiveCastType(targetType))
                 {
                     if (!IsPrimitiveCastType(type) && (type != ExprType.Object || sourceName?.StartsWith("pipe<", StringComparison.Ordinal) == true))

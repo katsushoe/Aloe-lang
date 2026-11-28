@@ -31,7 +31,24 @@ public sealed partial class AloeCompiler
                     throw new AloeCompileException("Task fields require a constructor to initialize them.");
                 foreach (var method in task.Methods)
                     type.Methods.Add(new MethodSignature(method.Name, TaskFunction(task.Name, method.Name, method.Parameters, method.Body, false)));
+                foreach (var handler in task.ErrorHandlers)
+                    type.ErrorHandlers.Add(TaskErrorHandlerFunction(type, handler));
             }
+        }
+
+        // Decision 0065: a Task `on error` handler runs in the Task's serial context (this = the Task).
+        private ClassErrorHandler TaskErrorHandlerFunction(ClassSignature type, TaskErrorHandler handler)
+        {
+            var exceptionType = handler.ExceptionType.Lexeme;
+            if (!_exceptionTypes.ContainsKey(exceptionType))
+                throw Error(handler.ExceptionType, "'on error' handles an exception type: a built-in or declared exception.");
+            var parameters = new List<ParameterSignature> { new(handler.ExceptionName, ExprType.Struct, exceptionType) };
+            if (handler.CallInfoName is { } callInfo)
+                parameters.Add(new ParameterSignature(callInfo, ExprType.Struct, "CallInfo"));
+            var function = new FunctionSignature($"{type.Name}.$onError{type.ErrorHandlers.Count}", _functions.Count, parameters,
+                ExprType.Void, handler.Body.Start + 1, handler.Body.End - 1, false, DeclaringClass: type.Name, IsErrorHandler: true);
+            _functions.Add(function);
+            return new ClassErrorHandler(false, exceptionType, function, parameters.Count == 2);
         }
 
         private FunctionSignature TaskFunction(string owner, string name, IReadOnlyList<TaskParameter> parameters, TaskBody body, bool constructor)

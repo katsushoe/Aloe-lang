@@ -6,9 +6,11 @@ internal sealed record TaskParameter(string Name, string TypeName);
 internal sealed record TaskField(string Name, string TypeName);
 internal sealed record TaskBody(int Start, int End);
 internal sealed record TaskMethod(string Name, IReadOnlyList<TaskParameter> Parameters, TaskBody Body);
+// Decision 0065: `on error (e: ExceptionType [, call: CallInfo]) { ... }` inside a Task declaration.
+internal sealed record TaskErrorHandler(AloeToken ExceptionName, AloeToken ExceptionType, AloeToken? CallInfoName, TaskBody Body);
 internal sealed record TaskDeclaration(string Name, IReadOnlyList<TaskField> Fields,
     IReadOnlyList<TaskParameter> ConstructorParameters, TaskBody? ConstructorBody,
-    IReadOnlyList<TaskMethod> Methods);
+    IReadOnlyList<TaskMethod> Methods, IReadOnlyList<TaskErrorHandler> ErrorHandlers);
 
 /// <summary>Reads the adopted initial Task declaration grammar; method bodies await the execution binder.</summary>
 internal sealed class TaskDeclarationReader
@@ -77,9 +79,15 @@ internal sealed class TaskDeclarationReader
         IReadOnlyList<TaskParameter> constructorParameters = Array.Empty<TaskParameter>();
         TaskBody? constructor = null;
         var members = new HashSet<string>(StringComparer.Ordinal);
+        var errorHandlers = new List<TaskErrorHandler>();
         while (Current.Kind != TokenKind.RBrace)
         {
             var member = Advance();
+            if (member.Kind == TokenKind.Identifier && member.Lexeme == "on" && Current.Lexeme == "error")
+            {
+                errorHandlers.Add(ErrorHandler());
+                continue;
+            }
             if (member.Kind != TokenKind.Keyword) throw Error(member, "Expected a Task member keyword.");
             switch (member.Lexeme)
             {
@@ -119,7 +127,32 @@ internal sealed class TaskDeclarationReader
         }
         Advance();
         if (!methods.Any(method => method.Name == "run")) throw Error(name, "Task must declare method run(): void.");
-        return new TaskDeclaration(name.Lexeme, fields.ToArray(), constructorParameters, constructor, methods.ToArray());
+        return new TaskDeclaration(name.Lexeme, fields.ToArray(), constructorParameters, constructor, methods.ToArray(),
+            errorHandlers.ToArray());
+    }
+
+    // Position after "on"; the exception type is validated by the compiler, which knows the exception types.
+    private TaskErrorHandler ErrorHandler()
+    {
+        Advance(); // error
+        Expect(TokenKind.LParen);
+        var exceptionName = Identifier();
+        Expect(TokenKind.Colon);
+        var exceptionType = Advance();
+        if (exceptionType.Kind != TokenKind.Identifier)
+            throw Error(exceptionType, "'on error' handles an exception type: a built-in or declared exception.");
+        AloeToken? callInfoName = null;
+        if (Current.Kind == TokenKind.Comma)
+        {
+            Advance();
+            callInfoName = Identifier();
+            Expect(TokenKind.Colon);
+            var callType = Advance();
+            if (callType.Lexeme != "CallInfo")
+                throw Error(callType, "The optional second 'on error' parameter must be typed CallInfo.");
+        }
+        Expect(TokenKind.RParen);
+        return new TaskErrorHandler(exceptionName, exceptionType, callInfoName, Body());
     }
 
     private IReadOnlyList<TaskParameter> Parameters()

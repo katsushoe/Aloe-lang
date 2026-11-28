@@ -1895,6 +1895,34 @@ function main(args: string[]): int {
 
 
 
+    <h3 id="async-errors">Async errors and Tick failure (decision 0065)</h3>
+<div class="note" id="async-errors-contract">Implemented 2026-11-25; Task-declared <code>on error</code> implemented 2026-11-29. A class may declare <code>on error (e: T [, call: CallInfo]) { ... }</code> for its public async instance methods and <code>static on error (...)</code> for its public static async methods, and a Task declaration may declare <code>on error (e: T [, call: CallInfo]) { ... }</code> for its notifications (it runs in the Task's context with <code>this</code> as the Task and may change Task fields); T is a built-in or declared exception type. Handlers are matched in source order, the derived class's own handlers before the base class's, and the first match runs in the Object's (or type's) serial context and may change its state. An exception that escapes a public async method, static async method or Task notification is escalated: (1) the matching class handler, (2) <code>CallBuffer.onError</code>, (3) whole-Tick failure. A step that completes normally handles the failure and the Tick continues; the failed call's completed changes remain. <code>throw;</code> in a handler rethrows the same exception to the next step, and a new exception replaces it. <code>CallBuffer.onError = name;</code> takes the name of a free function <code>(e: Exception, call: CallInfo): void</code>, and <code>CallBuffer.onError = null;</code> restores the default; it can be set only from main and free functions, and setting it while tick() is processing the CallBuffer is a VM error that fails the Tick. Global handler calls are serialized. <code>CallInfo</code> is a built-in struct with <code>Kind</code> ("instance", "static" or "task"), <code>TypeName</code> and <code>MethodName</code>. Handlers receive the full exception value: <code>e is T</code> tests the exception hierarchy and <code>e as T</code> returns the value as T or throws InvalidCastException (an <code>ExceptionInfo</code> value supports <code>is</code> only). On whole-Tick failure the VM discards all Volatile State and the Task field changes of that Tick, drops pending and newly queued calls and notifications, throws the first recorded exception from <code>tick()</code> (its message counts multiple failures) and accepts the next <code>tick()</code>. New Objects created in the failed Tick are not removed, and host side effects are not rolled back. try/catch/finally may be used inside async method bodies; exceptions handled there never reach the handlers. Handler tables are stored in a module constant and syscalls 67 (CallBufferSetErrorHandler), 68 (ExceptionTypeTest), 69 (ExceptionCast) and 70 (ErrorHandlerRethrow) are appended; opcodes, existing syscall numbers and the AloeBC container are unchanged. A notification to a Task deleted during its own failure skips the Task handler and escalates to <code>CallBuffer.onError</code>.</div>
+<pre><code>exception OutOfStock { field itemId: int; }
+
+class Shop {
+    field misses: int;
+    construct() { this.misses = 0; }
+    public async method buy(itemId: int): void { throw OutOfStock { Message: "none", itemId: itemId }; }
+    on error (e: OutOfStock, call: CallInfo) { this.misses = this.misses + 1; throw; }
+}
+
+function onAsyncError(e: Exception, call: CallInfo): void {
+    if (e is OutOfStock) { print(call.MethodName); } else { throw; }
+}
+
+function main(args: string[]): int {
+    CallBuffer.onError = onAsyncError;
+    var shop = new Shop();
+    shop.buy(1);
+    try { tick(); } catch (e: Exception) { print(e.Message); }
+    CallBuffer.onError = null;
+    return 0;
+}
+</code></pre>
+
+
+
+
     <hr>
 
 
@@ -1991,6 +2019,7 @@ function main(args: string[]): int {
 
 
     <h3>19.3 Instance / Static CallBuffer</h3>
+<div class="note" id="single-callbuffer">Decision 0065: the VM has a single CallBuffer. Public async calls to the same Object run one at a time in queued order, public static async calls to the same type run one at a time in queued order, calls to different Objects and types may run in parallel in no fixed order, and a Tick continues until the CallBuffer is empty, including calls queued during the Tick. "Instance CallBuffer" and "Static CallBuffer" below describe these two ordering guarantees, not separate buffers.</div>
     <ul>
       <li>Each Object has an Instance CallBuffer. A public async method call from another Object is enqueued rather than executed immediately.</li>
       <li>Appending to CallBuffer is mutually exclusive, and entries execute in recorded order.</li>

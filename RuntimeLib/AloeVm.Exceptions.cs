@@ -24,11 +24,14 @@ public sealed partial class AloeVm
         if (!chainIndex.IsInt || chainIndex.AsInt < 0 || chainIndex.AsInt >= _module.Constants.Count ||
             !_module.Constants[(int)chainIndex.AsInt].IsString)
             throw new VmException("Exception throw expects a type-chain string constant index.");
-        if (value.Kind != EnumValueKind.Struct || value.AsStruct.FieldCount < 2)
+        if (value.Kind != EnumValueKind.Struct || value.AsStruct.FieldCount < 2 || !value.AsStruct.GetField(1).IsString)
             throw new VmException("Exception throw expects an exception struct value.");
-        var chain = _module.Constants[(int)chainIndex.AsInt].AsString.Split('|');
-        if (!AloeExceptionTypes.TryResolve(chain[^1], out var builtinBase) ||
-            !string.Equals(chain[0], value.AsStruct.TypeName, StringComparison.Ordinal))
+        // Lines "Thrown|Base|...|BuiltinRoot"; the value's TypeName field selects its actual chain.
+        var actual = value.AsStruct.GetField(1).AsString;
+        var chain = _module.Constants[(int)chainIndex.AsInt].AsString.Split('\n')
+            .Select(line => line.Split('|'))
+            .FirstOrDefault(candidate => string.Equals(candidate[0], actual, StringComparison.Ordinal));
+        if (chain == null || !AloeExceptionTypes.TryResolve(chain[^1], out var builtinBase))
             throw new VmException("Exception throw type chain does not match the thrown value.");
         throw new AloeThrownException(value, chain, builtinBase);
     }
@@ -46,8 +49,9 @@ public sealed partial class AloeVm
             !_module.Constants[(int)typeIndex.AsInt].IsString || !fieldCount.IsInt ||
             fieldCount.AsInt < 2 || fieldCount.AsInt > thrown.Value.AsStruct.FieldCount)
             throw new VmException("Caught exception value expects a type-name constant and a valid field count.");
+        // Keep every field so `as` can recover a derived type; the catch type only limits static access.
         var source = thrown.Value.AsStruct;
-        var fields = new AloeValue[(int)fieldCount.AsInt];
+        var fields = new AloeValue[source.FieldCount];
         for (var index = 0; index < fields.Length; index++)
             fields[index] = source.GetField(index);
         Push(AloeValue.FromStruct(new AloeStructValue(_module.Constants[(int)typeIndex.AsInt].AsString, fields)));

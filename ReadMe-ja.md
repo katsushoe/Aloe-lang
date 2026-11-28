@@ -82,7 +82,7 @@ let name: string = "Aloe";
 
 - すべての文末に `;` が必須
 - インデントに意味はない（Python 的な構文ではない）
-- 同期処理のcatch-all／既存例外型の順序付き型付き`try / catch` clauseと、`throw;`による再throwに対応。例外値、`finally`、async例外処理は未対応
+- `try / catch / finally`、`throw;`による再throw、例外宣言と例外値の`throw`（決定0059）に対応。asyncの失敗は、クラス・static・Taskの`on error`、`CallBuffer.onError`、Tick全体の失敗の順に処理（決定0065）
 
 
 ---
@@ -231,6 +231,8 @@ Aloe の並列実行モデルでは、**Mutable State の所有単位を class O
 - Tick 終了時に `Volatile → Committed`
 - 従来の `TaskChangeBuffer` / Change Record 方式は廃止
 - Tick 中に新たに enqueue された Call も同 Tick 内で処理する
+- VMのCallBufferは1つで、「Instance」「Static」CallBufferはObjectごと・型ごとの順序の保証を表す呼び方（決定0065）
+- `on error` と `CallBuffer.onError` で処理されなかったasyncの失敗はTick全体の失敗となり、Volatile Stateと未処理のCallを捨てて `tick()` が最初の例外を投げる。次の `tick()` は通常どおり受け付ける
 - Instance / Static CallBuffer が空、実行中 async method が 0、Scheduler pending work が 0 になった状態を **Tick Quiescence** とする
 - `tick()` は main から呼ぶ同期 Barrier
 - VM Tick と Render Frame / VSYNC は別概念

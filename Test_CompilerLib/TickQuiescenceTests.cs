@@ -77,7 +77,7 @@ function main(args: string[]): int {
         Assert.That(output, Is.EqualTo(new[] { "fail" }));
         var worker = vm.Heap.ObjectTable.Values.Single(x => x.TypeName == "Worker");
         Assert.That(vm.Heap.GetCommittedField(worker.ObjectId, 0).AsInt, Is.EqualTo(0));
-        Assert.That(() => vm.Tick(), Throws.TypeOf<InvalidOperationException>().With.Message.EqualTo("host failure"));
+        Assert.That(() => vm.Tick(), Throws.Nothing, "Decision 0065: the next tick() is accepted after a failed Tick.");
     }
 
     [Test]
@@ -90,7 +90,7 @@ function main(args: string[]): int { var worker = new Worker(); worker.run(); ti
         var vm = new AloeVm(new AloeCompiler().Compile(source));
         vm.OutputWriter = _ => vm.Tick();
         Assert.That(() => vm.RunFromEntryPoint(), Throws.Exception.With.Message.Contains("Nested or concurrent tick()"));
-        Assert.That(() => vm.Tick(), Throws.Exception.With.Message.Contains("Nested or concurrent tick()"));
+        Assert.That(() => vm.Tick(), Throws.Nothing, "Decision 0065: the next tick() is accepted after a failed Tick.");
     }
 
     private static List<string> Run(string source, int workers)

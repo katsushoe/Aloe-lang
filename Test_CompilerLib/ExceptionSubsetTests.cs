@@ -255,7 +255,8 @@ function main(args: string[]): int {
             "function main(args: string[]): int { try { print(1); } catch { } catch (Exception) { } return 0; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             "function main(args: string[]): int { try { print(1); } catch { } finally { return 2; } return 0; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
+        // Decision 0065: try/catch/finally is allowed inside async method bodies.
+        Assert.DoesNotThrow(() => new AloeCompiler().Compile(
             "class C { public async method run(): void { try { print(1); } catch { } } } function main(args: string[]): int { return 0; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(
             "function main(args: string[]): int { try { print(1); } catch { } return 0; }"));

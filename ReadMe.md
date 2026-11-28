@@ -82,7 +82,7 @@ let name: string = "Aloe";
 
 - `;` is required at the end of every statement
 - Indentation has no meaning (unlike Python-style syntax)
-- Synchronous catch-all and ordered type-only `try / catch` clauses for existing exception classes, plus `throw;` rethrow, are implemented; exception values, `finally`, and async exception handling remain unsupported.
+- `try / catch / finally`, `throw;` rethrow, exception declarations and `throw` of exception values (decision 0059) are implemented. Async failures are handled by class, static and Task `on error` handlers, then `CallBuffer.onError`, then whole-Tick failure (decision 0065).
 
 
 ---
@@ -231,6 +231,8 @@ Core principles:
 - Tick end performs `Volatile -> Committed`
 - The previous `TaskChangeBuffer` / Change Record model is removed
 - Calls enqueued while a Tick is running are also processed in that Tick
+- The VM has a single CallBuffer; "Instance" and "Static" CallBuffer name its per-Object and per-type ordering guarantees (decision 0065)
+- An async failure not handled by `on error` or `CallBuffer.onError` fails the whole Tick: Volatile State and pending calls are discarded, `tick()` throws the first exception, and the next `tick()` is accepted
 - **Tick Quiescence** requires empty Instance / Static CallBuffers, zero running async methods, and zero Scheduler pending work
 - `tick()` is a synchronous Barrier driven from main
 - VM Tick is separate from Render Frame / VSYNC

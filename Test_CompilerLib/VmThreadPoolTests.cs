@@ -130,7 +130,7 @@ function main(args: string[]): int {
             var counter = vm.Heap.ObjectTable.Values.Single(x => x.TypeName == "Counter");
             Assert.That(vm.Heap.GetCommittedField(counter.ObjectId, 0).AsInt, Is.EqualTo(0));
             Assert.That(output, Does.Contain("1"), "Tick must join the sibling worker before propagating a failure.");
-            Assert.That(() => vm.Tick(), Throws.TypeOf<InvalidOperationException>());
+            Assert.That(() => vm.Tick(), Throws.Nothing, "Decision 0065: the next tick() is accepted after a failed Tick.");
         }
     }
 }

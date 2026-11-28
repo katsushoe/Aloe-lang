@@ -321,6 +321,7 @@ namespace Aloe.RuntimeLib
             TaskPool = new AloeTaskPool(Heap.ContainsObject);
             TaskScheduler = new AloeTaskScheduler(TaskPool);
             RegisterModuleTaskTypes();
+            LoadErrorHandlers();
             GarbageCollector = new AloeGarbageCollector(Heap);
             Logger = new AloeLogger(settings.Logging, settings.ConfigDirectory);
             TraceEnabled = settings.Debug;
@@ -560,6 +561,7 @@ namespace Aloe.RuntimeLib
                 throw new InvalidOperationException("A running VM cannot replace its module.");
             AloeBytecodeVerifier.Verify(module);
             _module = module;
+            LoadErrorHandlers();
         }
 
         /// <summary>
@@ -1087,6 +1089,23 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.ExceptionThrow:
                     ThrowExceptionValue();
                     break;
+                case EnumSyscall.CallBufferSetErrorHandler:
+                    SetCallBufferErrorHandler();
+                    break;
+                case EnumSyscall.ExceptionTypeTest:
+                    ExceptionTypeTest();
+                    break;
+                case EnumSyscall.ExceptionCast:
+                    ExceptionCast();
+                    break;
+                case EnumSyscall.ErrorHandlerRethrow:
+                {
+                    var frame = CurrentFrame;
+                    if (frame == null || frame.CaughtExceptions.Count == 0)
+                        throw new VmException("Bare throw in an error handler requires the exception passed by the VM.");
+                    frame.CaughtExceptions.Peek().Throw();
+                    break;
+                }
                 case EnumSyscall.CaughtExceptionValue:
                     PushCaughtExceptionValue();
                     break;
@@ -2870,6 +2889,8 @@ namespace Aloe.RuntimeLib
 
             var wasTickActive = _tickActive;
             _tickActive = true;
+            var taskSnapshot = TaskPool.LiveCount > 0 ? TaskPool.CaptureFieldSnapshot() : null;
+            Exception? reported = null;
             try
             {
                 TaskScheduler.Tick();
@@ -2877,16 +2898,17 @@ namespace Aloe.RuntimeLib
             }
             catch (Exception exception)
             {
+                // Decision 0065: whole-Tick failure discards Volatile State and pending calls, then the VM stays usable.
                 lock (_callBufferGate)
                 {
                     _tickFailure ??= exception;
-                    _tickFaulted = true;
+                    if (_tickFailureCount == 0) _tickFailureCount = 1;
                     _instanceCallBuffer.Clear();
                     foreach (var buffer in _staticCallBuffers.Values) buffer.Clear();
                     _readyStaticCallTypes.Clear();
                     TaskScheduler.DiscardPending();
+                    reported = RollBackFailedTick(_tickFailure, taskSnapshot);
                 }
-                throw;
             }
             finally
             {
@@ -2897,6 +2919,8 @@ namespace Aloe.RuntimeLib
                     Monitor.PulseAll(_callBufferGate);
                 }
             }
+            if (reported != null)
+                ExceptionDispatchInfo.Capture(reported).Throw();
 
             var committedFields = Heap.CommitVolatileFields();
             var rootCount = RefreshRuntimeTemporaryRoots();
@@ -3117,11 +3141,7 @@ namespace Aloe.RuntimeLib
             }
             catch (Exception ex)
             {
-                lock (_callBufferGate)
-                {
-                    _tickFailure ??= ex;
-                    _tickFaulted = true;
-                }
+                RecordAsyncFailure(ex, targetObjectId, functionIndex, isStatic, typeName);
             }
             finally
             {
