@@ -184,6 +184,11 @@ namespace Aloe.CommonLib.Constants
         ExceptionCast = 69,
         /// <summary>Decision 0065: bare throw in an error handler body; rethrow the exception the VM passed to the handler.</summary>
         ErrorHandlerRethrow = 70,
+        /// <summary>
+        /// Decision 0066: pop the LogLevel mask and a free-function index (-1 = clear_error_handler); register the
+        /// reporting-only error handler outside Tick processing.
+        /// </summary>
+        ErrorHandlerSet = 71,
 
         // 将来拡張:
         // WriteStderr = 2,

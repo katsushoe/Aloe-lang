@@ -116,8 +116,19 @@ public sealed class AloeReplSession
         }
         catch (Exception ex)
         {
-            return new AloeReplResult(false, string.Empty, ex.Message);
+            return new AloeReplResult(false, TakeFailureOutput(), ex.Message);
         }
+    }
+
+
+    // Output written before a runtime error (for example by a decision 0066 error handler) is kept in the failed result.
+    private string _failureOutput = string.Empty;
+
+    private string TakeFailureOutput()
+    {
+        var output = _failureOutput;
+        _failureOutput = string.Empty;
+        return output;
     }
 
 
@@ -143,7 +154,7 @@ public sealed class AloeReplSession
         }
         catch (Exception ex)
         {
-            return new AloeReplResult(false, string.Empty, ex.Message);
+            return new AloeReplResult(false, TakeFailureOutput(), ex.Message);
         }
     }
 
@@ -167,7 +178,7 @@ public sealed class AloeReplSession
         }
         catch (Exception ex)
         {
-            return new AloeReplResult(false, string.Empty, ex.Message);
+            return new AloeReplResult(false, TakeFailureOutput(), ex.Message);
         }
     }
 
@@ -218,7 +229,7 @@ public sealed class AloeReplSession
     }
 
 
-    private static string Run(string source)
+    private string Run(string source)
     {
         var managedStartBytes = System.GC.GetTotalMemory(false);
         var allocationStart = System.GC.GetTotalAllocatedBytes(false);
@@ -241,7 +252,15 @@ public sealed class AloeReplSession
         var allocationAfterVmCreate = System.GC.GetTotalAllocatedBytes(false);
 
         var runStarted = Stopwatch.GetTimestamp();
-        vm.RunFromEntryPoint();
+        try
+        {
+            vm.RunFromEntryPoint();
+        }
+        catch
+        {
+            _failureOutput = output.ToString();
+            throw;
+        }
         var runMs = Stopwatch.GetElapsedTime(runStarted).TotalMilliseconds;
         var allocationAfterRun = System.GC.GetTotalAllocatedBytes(false);
         var managedEndBytes = System.GC.GetTotalMemory(false);
@@ -317,6 +336,7 @@ public sealed class AloeReplSession
         }
         catch
         {
+            _failureOutput = output.ToString();
             _faulted = true;
             _vm = null;
             _locals = Array.Empty<AloeValue>();

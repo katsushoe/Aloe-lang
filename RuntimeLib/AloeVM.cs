@@ -639,7 +639,15 @@ namespace Aloe.RuntimeLib
             }
 
 
-            Run();
+            try
+            {
+                Run();
+            }
+            catch (Exception exception)
+            {
+                ReportFatalToErrorHandler(exception);
+                throw;
+            }
 
             if (_diagnosticsRequestedDuringRun)
             {
@@ -1088,6 +1096,9 @@ namespace Aloe.RuntimeLib
                 }
                 case EnumSyscall.ExceptionThrow:
                     ThrowExceptionValue();
+                    break;
+                case EnumSyscall.ErrorHandlerSet:
+                    SetReportingErrorHandler();
                     break;
                 case EnumSyscall.CallBufferSetErrorHandler:
                     SetCallBufferErrorHandler();

@@ -602,81 +602,53 @@ function main(args: string[]): int {
 
 
     <h2 id="ch6">6. Error handlers and handling of LogLevel</h2>
-
-
-    <p>
-      In Aloe, when unhandled exceptions or fatal errors occur, a user-defined
-      <strong>global error handler</strong> can be invoked.
-      This mechanism is realized through the cooperation between <code>aloe.system</code> and <code>aloe.log</code>.
-    </p>
-
+    <p>Decision 0066, implemented 2026-12-01. <code>set_error_handler</code> registers a <strong>reporting-only final handler</strong>: it is told about a failure that ends the program, and it cannot stop termination or resume processing.</p>
+    <ul>
+      <li>Handle on the spot: <code>try</code>/<code>catch</code> and class <code>on error</code> (decision 0065).</li>
+      <li>Decide whether a Tick continues: <code>CallBuffer.onError</code> (decision 0065).</li>
+      <li>Receive the final report: <code>set_error_handler</code> (this chapter).</li>
+    </ul>
 
     <h3>6.1 Error handler registration API</h3>
-<pre><code>namespace aloe.system {
-    function set_error_handler(
-        handler: function(aloe.log.LogLevel, string, Exception?): void,
-        levels:  aloe.log.LogLevel = aloe.log.LogLevel.All
-    ): void;
+<pre><code>import aloe.log.LogLevel;
 
+function onFatal(level: LogLevel, message: string, ex: ExceptionInfo): void {
+    print(ex.TypeName);
+    print(message);
+}
 
-    function clear_error_handler(): void;
+function main(args: string[]): int {
+    set_error_handler(onFatal, LogLevel.Error | LogLevel.Fatal);
+    // ...
+    clear_error_handler();
+    return 0;
 }
 </code></pre>
     <ul>
-      <li><code>set_error_handler(handler, levels)</code>
-        <ul>
-          <li>Registers the global error handler.</li>
-          <li>The <code>handler</code> argument is a function with the following signature:
-<pre><code>function handler(level: aloe.log.LogLevel,
-                  message: string,
-                  ex: Exception?): void
-</code></pre>
-          </li>
-          <li><code>levels</code> specifies which log levels should trigger this handler, using bitwise OR of <code>LogLevel</code> values.
-            <ul>
-              <li>If omitted, <code>LogLevel.All</code> (all levels) is used.</li>
-            </ul>
-          </li>
-          <li>If <code>set_error_handler</code> is called multiple times, the last registered handler becomes effective.</li>
-        </ul>
-      </li>
-      <li><code>clear_error_handler()</code>
-        <ul>
-          <li>Unregisters the user-defined error handler and restores the VM’s default behavior
-              (such as writing to standard error, terminating the process, etc.).</li>
-        </ul>
-      </li>
+      <li><code>set_error_handler(handler[, levels])</code> and <code>clear_error_handler()</code> are in <code>aloe.system</code> and need no import. <code>LogLevel</code> is in <code>aloe.log</code> and needs an import or the fully qualified name <code>aloe.log.LogLevel</code> (decision 0058).</li>
+      <li><code>handler</code> is the name of a free function with the signature <code>(level: LogLevel, message: string, ex: ExceptionInfo): void</code>. Function values in general are not introduced; any other argument is a compile error.</li>
+      <li><code>levels</code> is a <code>LogLevel</code> value (bitwise OR of levels); when omitted it is <code>LogLevel.All</code>. Any other type is a compile error.</li>
+      <li>The last registration wins. <code>clear_error_handler()</code> removes it and restores the VM's default behavior.</li>
+      <li>Only code outside Objects (<code>main</code> and free functions) may set or clear the handler. A call in a class method, constructor or Task is a compile error; a call while <code>tick()</code> is processing the CallBuffer is a VM error.</li>
     </ul>
 
-
-    <h3>6.2 Overview of invocation timing</h3>
-    <p>
-      The exact mapping (which exception corresponds to which <code>LogLevel</code>) is determined
-      by the VM / runtime specification, but roughly the following rules are assumed:
-    </p>
+    <h3>6.2 When the handler is called</h3>
     <ul>
-      <li>When a thread / process terminates due to an unhandled exception:
-        <ul>
-          <li><code>level = LogLevel.Fatal</code> or <code>LogLevel.Error</code></li>
-        </ul>
-      </li>
-      <li>For recoverable runtime errors (e.g. non-fatal I/O errors):
-        <ul>
-          <li><code>level = LogLevel.Error</code> or <code>LogLevel.Warn</code></li>
-        </ul>
-      </li>
-      <li>For diagnostic notifications, etc.:
-        <ul>
-          <li><code>level = LogLevel.Info</code>, <code>Debug</code>, <code>Trace</code>, and so on</li>
-        </ul>
-      </li>
+      <li>An exception that leaves <code>main</code>, including a failed Tick: <code>level = LogLevel.Fatal</code>.</li>
+      <li>A fatal VM error while the program runs (for example an internal VM error): <code>level = LogLevel.Fatal</code>.</li>
+      <li>After the handler returns, the default behavior continues unchanged: the error is written to standard error and the VM ends with exit code 1.</li>
+      <li><code>message</code> is the text the default behavior reports (for a thrown exception <code>TypeName: Message</code>); <code>ex</code> carries the exception's <code>Message</code> and <code>TypeName</code>.</li>
+      <li>The handler is not called for: exceptions caught by <code>try</code>/<code>catch</code> (including a failed Tick caught in <code>main</code>), exceptions handled by <code>on error</code> or <code>CallBuffer.onError</code>, calls to <code>aloe.log</code> functions, and a normal end of the program.</li>
+      <li>When <code>levels</code> does not include the level, the handler is not called and only the default behavior runs.</li>
+      <li>Host API errors are ordinary synchronous exceptions (decision 0067); they reach the handler only when they leave <code>main</code>.</li>
     </ul>
-    <p>
-      How errors occurring inside the error handler itself are handled (errors inside the handler)
-      is defined by the VM implementation specification.
-      In many implementations, it is recommended that “errors inside the handler are ultimately treated as Fatal,
-      and the process is terminated.”
-    </p>
+
+    <h3>6.3 Errors inside the handler and the REPL</h3>
+    <ul>
+      <li>An exception inside the handler is ignored. The handler is not called again, and termination continues with the original error.</li>
+      <li>In the REPL the handler is called and its output is shown with the error of that input. The REPL itself does not exit; as before, the session must be reset after a runtime error (<code>:reset</code>).</li>
+      <li>Registration uses one syscall added at the end (71). Existing syscall numbers, opcodes and the AloeBC container format are unchanged.</li>
+    </ul>
     <hr>
 
 

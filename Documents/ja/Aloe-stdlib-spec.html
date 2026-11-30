@@ -599,78 +599,53 @@ function main(args: string[]): int {
 
 
     <h2 id="ch6">6. エラーハンドラと LogLevel の扱い</h2>
-
-
-    <p>
-      Aloe では、未処理例外や致命的エラーの発生時に、ユーザー定義の
-      <strong>グローバルエラーハンドラ</strong> を呼び出すことができる。
-      この仕組みは <code>aloe.system</code> と <code>aloe.log</code> の連携によって実現される。
-    </p>
-
+    <p>決定0066。2026-12-01に実装しました。<code>set_error_handler</code> は<strong>報告専用の最終ハンドラー</strong>を登録します。プログラムを終わらせる失敗の報告を受けますが、終了を止めたり処理を続行させたりはできません。</p>
+    <ul>
+      <li>その場で処理する: <code>try</code>/<code>catch</code>、クラス内の <code>on error</code>（決定0065）。</li>
+      <li>Tickを続けるか決める: <code>CallBuffer.onError</code>（決定0065）。</li>
+      <li>最後に報告を受ける: <code>set_error_handler</code>（本章）。</li>
+    </ul>
 
     <h3>6.1 エラーハンドラ登録 API</h3>
-<pre><code>namespace aloe.system {
-    function set_error_handler(
-        handler: function(aloe.log.LogLevel, string, Exception?): void,
-        levels:  aloe.log.LogLevel = aloe.log.LogLevel.All
-    ): void;
+<pre><code>import aloe.log.LogLevel;
 
+function onFatal(level: LogLevel, message: string, ex: ExceptionInfo): void {
+    print(ex.TypeName);
+    print(message);
+}
 
-    function clear_error_handler(): void;
+function main(args: string[]): int {
+    set_error_handler(onFatal, LogLevel.Error | LogLevel.Fatal);
+    // ...
+    clear_error_handler();
+    return 0;
 }
 </code></pre>
     <ul>
-      <li><code>set_error_handler(handler, levels)</code>
-        <ul>
-          <li>グローバルエラーハンドラを登録する。</li>
-          <li><code>handler</code> 引数は次のシグネチャを持つ関数である：
-<pre><code>function handler(level: aloe.log.LogLevel,
-                  message: string,
-                  ex: Exception?): void
-</code></pre>
-          </li>
-          <li><code>levels</code> には、このハンドラを呼び出す対象とするログレベルを <code>LogLevel</code> のビット OR で指定する。
-            <ul>
-              <li>省略時は <code>LogLevel.All</code>（全レベル対象）。</li>
-            </ul>
-          </li>
-          <li><code>set_error_handler</code> を複数回呼び出した場合、最後に登録したハンドラが有効になる。</li>
-        </ul>
-      </li>
-      <li><code>clear_error_handler()</code>
-        <ul>
-          <li>ユーザー定義のエラーハンドラを解除し、VM が持つデフォルトの処理（標準エラー出力、プロセス終了など）に戻す。</li>
-        </ul>
-      </li>
+      <li><code>set_error_handler(handler[, levels])</code> と <code>clear_error_handler()</code> は <code>aloe.system</code> にあり、importは不要です。<code>LogLevel</code> は <code>aloe.log</code> にあり、importするか完全修飾名 <code>aloe.log.LogLevel</code> を使います（決定0058）。</li>
+      <li><code>handler</code> は、シグネチャが <code>(level: LogLevel, message: string, ex: ExceptionInfo): void</code> の自由関数の名前です。一般的な関数値は導入しません。それ以外の引数はコンパイルエラーです。</li>
+      <li><code>levels</code> は <code>LogLevel</code> の値（レベルのビットOR）で、省略時は <code>LogLevel.All</code> です。それ以外の型はコンパイルエラーです。</li>
+      <li>最後に登録したものが有効です。<code>clear_error_handler()</code> は登録を解除し、VMの既定の動作に戻します。</li>
+      <li>設定・解除できるのはObjectの外のコード（<code>main</code> と自由関数）だけです。classのメソッド・コンストラクター・Taskの中ではコンパイルエラー、<code>tick()</code> がCallBufferを処理している間はVMエラーです。</li>
     </ul>
 
-
-    <h3>6.2 呼び出しタイミングの概略</h3>
-    <p>
-      正確なマッピング（どの例外がどの <code>LogLevel</code> に対応するか）は VM / ランタイム仕様で決定されるが、
-      概略として次のようなルールが想定される：
-    </p>
+    <h3>6.2 呼ばれる場面</h3>
     <ul>
-      <li>未処理例外によりスレッド／プロセスが終了する場合：
-        <ul>
-          <li><code>level = LogLevel.Fatal</code> または <code>LogLevel.Error</code></li>
-        </ul>
-      </li>
-      <li>リカバリ可能なランタイムエラー（例：非致命的な I/O エラー）の場合：
-        <ul>
-          <li><code>level = LogLevel.Error</code> または <code>LogLevel.Warn</code></li>
-        </ul>
-      </li>
-      <li>診断用の通知など：
-        <ul>
-          <li><code>level = LogLevel.Info</code>, <code>Debug</code>, <code>Trace</code> 等</li>
-        </ul>
-      </li>
+      <li><code>main</code> から例外が抜けたとき（Tick失敗を含む）: <code>level = LogLevel.Fatal</code>。</li>
+      <li>実行中のVMの致命的エラー（VM内部エラー等）: <code>level = LogLevel.Fatal</code>。</li>
+      <li>ハンドラーが戻った後は既定の動作をそのまま続けます。エラーを標準エラーへ出力し、VMは終了コード1で終了します。</li>
+      <li><code>message</code> は既定の動作が報告する文字列（送出された例外では <code>TypeName: Message</code>）、<code>ex</code> は例外の <code>Message</code> と <code>TypeName</code> です。</li>
+      <li>呼ばれない場面: <code>try</code>/<code>catch</code> で捕捉された例外（<code>main</code> で捕捉したTick失敗を含む）、<code>on error</code>・<code>CallBuffer.onError</code> で処理済みになった例外、<code>aloe.log</code> の関数の呼び出し、プログラムの通常の終了。</li>
+      <li><code>levels</code> に該当のレベルが含まれない場合は呼ばれず、既定の動作だけが行われます。</li>
+      <li>ホストAPIのエラーは通常の同期の例外です（決定0067）。<code>main</code> から抜けた場合だけハンドラーに届きます。</li>
     </ul>
-    <p>
-      エラーハンドラの中からさらに例外を送出した場合の扱い（ハンドラ内エラー）は、VM 実装仕様で定義される。
-      多くの実装では、「ハンドラ内エラーは最終的に Fatal として扱い、プロセスを終了する」ことが推奨される。
-    </p>
+
+    <h3>6.3 ハンドラー内のエラーとREPL</h3>
+    <ul>
+      <li>ハンドラーの中で起きた例外は無視します。ハンドラーを再度呼ばず、元のエラーで終了処理を続けます。</li>
+      <li>REPLではハンドラーを呼び、その出力をその入力のエラーと一緒に表示します。REPL自体は終了しません。従来どおり、実行時エラーの後はセッションのリセット（<code>:reset</code>）が必要です。</li>
+      <li>登録には末尾に追加したsyscall（71）を1つ使います。既存のsyscall番号・opcode・AloeBCコンテナ形式は変更しません。</li>
+    </ul>
     <hr>
 
 

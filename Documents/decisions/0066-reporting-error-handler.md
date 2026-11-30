@@ -3,7 +3,7 @@
 Status: Accepted (option A)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user response「A」
-Implementation status: Not implemented (after 0058 imports and 0065). Product acceptance requires `.local/error-handler-<date>/acceptance.json`.
+Implementation status: Implemented 2026-12-01 (syscall 71 ErrorHandlerSet; the handler `message` is the text the default behavior reports; in the REPL the handler output is shown with the error and the session still needs `:reset` as before). Product acceptance requires `.local/error-handler-<date>/acceptance.json`.
 Rubric: H11 (Source error-handler registration and dispatch). Related: 0058 (imports), 0059 (exceptions), 0065 (CallBuffer.onError), H10 (aloe.log). Amended by 0067 (host API errors are ordinary exceptions).
 
 ## 問題
