@@ -2200,52 +2200,37 @@ function main(args: string[]): int {
 
 
     <h2 id="ch17">17. Modules / namespace / import</h2>
-    <p>
-      Aloe のプログラムは複数ファイルから構成できる。<br>
-      名前空間は <code>namespace</code> により宣言し、外部の宣言は <code>import</code> により導入する。
-    </p>
-
-
-
+    <p>決定0058。第1段階（1ファイル、標準ライブラリのimport）は2026-11-30に実装しました。第2段階（複数ファイル、利用者の名前空間のimport、<code>internal</code>、循環import、パッケージのソース、CLIのソースのルート指定）は未実装です。</p>
 
     <h3>17.1 namespace（名前空間）</h3>
-<pre><code>namespace MyApp.Core;
+<pre><code>namespace app.util;
 
+function helper(): int { return 7; }
 
-
-
-function Foo(): int {
-    return 1;
-}
-
-
-
-
-class Bar {
+function main(args: string[]): int {
+    print(helper());            // 現在の名前空間
+    print(app.util.helper());   // 完全修飾名
+    return 0;
 }
 </code></pre>
     <ul>
-      <li>ファイルは 0 個または 1 個の <code>namespace</code> 宣言を持つ。</li>
-      <li><code>namespace</code> を省略した場合、そのファイルはグローバル名前空間に属する。</li>
-      <li>同一 namespace に属するトップレベル宣言は互いに参照できる（4.3 の規則に従う）。</li>
+      <li>ファイルは <code>namespace</code> 宣言を最大1つ、ファイルの最初の宣言として持てる。省略したファイルは無名の既定名前空間に属する。</li>
+      <li>名前空間名は、小文字のASCII英数字と <code>_</code> からなる区切りを <code>.</code> でつないだ形とする。<code>aloe</code> とその下位の名前空間は標準ライブラリ用に予約する。</li>
+      <li><code>namespace</code>・<code>import</code> を持たない既存の単一ファイルのプログラムは、従来どおりコンパイルできる。</li>
     </ul>
-
-
-
 
     <h3>17.2 import（導入）</h3>
-<pre><code>import MyApp.Core;
-import MyApp.Utils;
+<pre><code>import aloe.log.LogLevel;             // 1記号
+import aloe.log.*;                    // aloe.log直下の公開記号すべて（下位の名前空間は含まない）
+import aloe.log.LogLevel as Level;    // 別名
 </code></pre>
     <ul>
-      <li><code>import</code> は他 namespace の公開宣言（型・関数・定数等）を参照可能にする。</li>
-      <li>同名が衝突する場合、曖昧となりコンパイルエラーとする（4.3 の規則に従う）。</li>
-      <li>import のスコープはファイル単位である（そのファイル内の全ての宣言に適用される）。</li>
+      <li>importは <code>namespace</code> 宣言の後、他のすべての宣言の前に置く。それ以外の位置のimport、存在しない名前空間・記号、別名付きの一括importはコンパイルエラーとする。</li>
+      <li>名前解決の順序: ローカル（引数・変数）&rarr; 現在の名前空間 &rarr; 1記号・別名のimport &rarr; 一括import &rarr; 暗黙の <code>aloe</code> / <code>aloe.system</code>。同じ段階で同名に別々の対象が見つかった場合はコンパイルエラーとする。</li>
+      <li>完全修飾名 <code>a.b.Name</code> はimportなしで常に使える。ファイル内の同名の宣言に隠される <code>aloe</code> / <code>aloe.system</code> の完全修飾名はコンパイルエラーとする。</li>
+      <li>標準ライブラリはコンパイラーに組み込んだ記号表で提供する: <code>aloe</code>（ALOE_* 定数）、<code>aloe.system</code>（<code>print</code>、<code>tick</code>）、<code>aloe.log</code>（<code>LogLevel</code>）。<code>aloe.log</code> の名前はimportか完全修飾名が必要で、どちらもなしに使うと、必要なimportを示すコンパイルエラーになる。</li>
+      <li>第1段階でimportできるのは標準ライブラリと現在の名前空間だけとする。REPLは各入力を既定名前空間として扱い、<code>import</code> の入力はセッション中保持して他の宣言より前に置き、<code>namespace</code> の入力は拒否する。</li>
     </ul>
-
-
-
-
     <div class="note" id="explicit-this-instance-calls">thisを明示するmethod呼び出し（2026-11-04）: classのインスタンスコードで<code>this.method(arguments)</code>を使える。現在のclassと既存の継承規則でインスタンスmethodを解決し、同名のグローバル関数には代替しない。同期private/protected methodは既存の型付き引数・戻り値の規則を使い、voidは文、非voidは値として利用する。public asyncの文は既存のenqueue・virtual dispatch・循環検査を使い、値にはできない。グローバル/staticのコード、staticの呼び出し先、存在しないmethodは拒否する。既存の裸の呼び出し、structのthis構文、field・readonly・getter/Tickの制限は維持する。thisを一般の参照値として使う機能やruntime・バイトコードの変更は追加しない。<a href="../decisions/0043-explicit-this-instance-calls.md">実装判断</a>を参照。</div>
 <h3>17.3 アクセス修飾と公開範囲</h3>
     <ul>

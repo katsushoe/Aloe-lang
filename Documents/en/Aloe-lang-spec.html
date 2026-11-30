@@ -1929,7 +1929,37 @@ function main(args: string[]): int {
 
 
     <h2 id="ch17">17. Modules / namespace / import</h2>
-    <p>(Omitted: conforms to upstream.)</p>
+    <p>Decision 0058. Phase 1 (single file, standard-library imports) is implemented 2026-11-30; phase 2 (multiple files, user-namespace imports, <code>internal</code>, cyclic imports, package sources, CLI source root) is not yet implemented.</p>
+
+    <h3>17.1 namespace</h3>
+<pre><code>namespace app.util;
+
+function helper(): int { return 7; }
+
+function main(args: string[]): int {
+    print(helper());            // current namespace
+    print(app.util.helper());   // fully qualified name
+    return 0;
+}
+</code></pre>
+    <ul>
+      <li>A file declares at most one <code>namespace</code>, as its first declaration. A file without it belongs to the unnamed default namespace.</li>
+      <li>A namespace name is lowercase ASCII letters, digits and <code>_</code> segments joined by <code>.</code>. The <code>aloe</code> namespace and its sub-namespaces are reserved for the standard library.</li>
+      <li>Existing single-file programs without <code>namespace</code> or <code>import</code> compile unchanged.</li>
+    </ul>
+
+    <h3>17.2 import</h3>
+<pre><code>import aloe.log.LogLevel;             // one symbol
+import aloe.log.*;                    // every public symbol directly in aloe.log (not its sub-namespaces)
+import aloe.log.LogLevel as Level;    // alias
+</code></pre>
+    <ul>
+      <li>Imports follow the <code>namespace</code> declaration and precede every other declaration. An import elsewhere, an unknown namespace, an unknown symbol and an aliased wildcard are compile errors.</li>
+      <li>Name resolution order: locals (parameters and variables) &rarr; the current namespace &rarr; one-symbol and alias imports &rarr; wildcard imports &rarr; the implicit <code>aloe</code> / <code>aloe.system</code>. Two different targets for the same name at one stage are a compile error.</li>
+      <li>A fully qualified name <code>a.b.Name</code> is always usable without import. A fully qualified <code>aloe</code> / <code>aloe.system</code> name hidden by a declaration of the same name in the file is a compile error.</li>
+      <li>The standard library is a symbol table built into the compiler: <code>aloe</code> (the ALOE_* constants), <code>aloe.system</code> (<code>print</code>, <code>tick</code>) and <code>aloe.log</code> (<code>LogLevel</code>). Names in <code>aloe.log</code> need an import or a fully qualified name; using one without either is a compile error that names the import.</li>
+      <li>In phase 1 only the standard library and the current namespace can be imported. The REPL treats each input as the default namespace: <code>import</code> inputs are kept for the session and placed before other declarations, and a <code>namespace</code> input is rejected.</li>
+    </ul>
 <div class="note" id="explicit-this-instance-calls">Explicit this method calls (2026-11-04): class instance code supports <code>this.method(arguments)</code>. Resolve an instance method in the current class with existing inheritance rules; a same-name global function cannot supply the target. Synchronous private/protected methods retain typed arguments/returns, with void statements and consumed non-void results. Public async statements retain existing enqueue, virtual dispatch and cycle checks, and cannot be values. Global/static code, static targets and missing instance methods reject. Existing bare calls, struct-this syntax, field access, readonly and getter/Tick restrictions remain. No general this reference value or runtime/bytecode change is added. See <a href="../decisions/0043-explicit-this-instance-calls.md">the implementation decision</a>.</div>
 <h3>17.3 Access modifiers and visibility</h3>
     <ul>

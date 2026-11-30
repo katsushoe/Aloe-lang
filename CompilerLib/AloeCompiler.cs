@@ -44,7 +44,7 @@ namespace Aloe.CompilerLib
         public Module Compile(string source)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
-            return new Parser(AloeLexer.Parse(source)) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild }.CompileProgram();
+            return new Parser(AloeModuleResolver.Resolve(AloeLexer.Parse(source))) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild }.CompileProgram();
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace Aloe.CompilerLib
         public Module CompileForWasm(string source)
         {
             ArgumentNullException.ThrowIfNull(source);
-            return new Parser(AloeLexer.Parse(source), forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild }.CompileProgram();
+            return new Parser(AloeModuleResolver.Resolve(AloeLexer.Parse(source)), forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild }.CompileProgram();
         }
 
 

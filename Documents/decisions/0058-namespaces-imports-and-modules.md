@@ -3,7 +3,7 @@
 Status: Accepted (option A, two phases)
 Date: 2026-11-22 JST
 Adopted: 2026-11-22 JST, user response「A」
-Implementation status: Not implemented. Phase acceptance requires `.local/modules-phase1-<date>/acceptance.json` and `.local/modules-phase2-<date>/acceptance.json`.
+Implementation status: Phase 1 implemented 2026-11-30 (single-file namespace, standard-library imports, fully qualified names, resolution order, REPL imports); phase 2 not implemented. Phase acceptance requires `.local/modules-phase1-<date>/acceptance.json` and `.local/modules-phase2-<date>/acceptance.json`.
 Rubric: L35 (Source namespace/import and multifile module resolution); prerequisite for H07 and H10.
 
 ## 問題

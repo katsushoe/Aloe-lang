@@ -64,6 +64,12 @@ public sealed class AloeReplSession
             return SubmitStandaloneProgram(source);
 
 
+        // Decision 0058: REPL inputs belong to the default namespace; imports are module declarations.
+        if (StartsWithKeyword(source, "namespace"))
+            return new AloeReplResult(false, string.Empty,
+                "REPL inputs belong to the default namespace; a namespace declaration is not allowed here.");
+
+
         if (StartsWithKeyword(source, "return"))
         {
             return new AloeReplResult(
@@ -96,11 +102,15 @@ public sealed class AloeReplSession
             // Reuse module-level declarations already entered in this REPL session.
             // This lets a pasted main() call functions or instantiate classes that
             // were defined interactively before the complete program was submitted.
-            var moduleDeclarations = _history.Where(IsModuleDeclaration).ToArray();
-            var program = moduleDeclarations.Length == 0
-                ? source
-                : string.Join(Environment.NewLine + Environment.NewLine, moduleDeclarations)
-                  + Environment.NewLine + Environment.NewLine + source;
+            // Imports go first, the program's own header next, other declarations after it (decision 0058).
+            // A program that declares its own namespace runs exactly as entered.
+            var separator = Environment.NewLine + Environment.NewLine;
+            var moduleDeclarations = StartsWithKeyword(source, "namespace")
+                ? Array.Empty<string>()
+                : _history.Where(IsModuleDeclaration).ToArray();
+            var imports = moduleDeclarations.Where(IsImport).ToArray();
+            var others = moduleDeclarations.Where(declaration => !IsImport(declaration)).ToArray();
+            var program = string.Join(separator, imports.Append(source).Concat(others));
 
             return new AloeReplResult(true, Run(program));
         }
@@ -386,7 +396,8 @@ public sealed class AloeReplSession
 
         // Module declarations live at module scope even when they were entered
         // after ordinary REPL statements. Statements remain inside synthesized main.
-        foreach (var declaration in snippets.Where(IsModuleDeclaration))
+        // Imports must precede every other declaration (decision 0058).
+        foreach (var declaration in snippets.Where(IsModuleDeclaration).OrderBy(snippet => IsImport(snippet) ? 0 : 1))
         {
             sb.AppendLine(declaration);
             sb.AppendLine();
@@ -413,9 +424,13 @@ public sealed class AloeReplSession
     private static bool IsModuleDeclaration(string source)
     {
         var trimmed = source.TrimStart();
-        return StartsWithKeyword(trimmed, "function") ||
+        return IsImport(trimmed) ||
+               StartsWithKeyword(trimmed, "function") ||
                StartsWithKeyword(trimmed, "class");
     }
+
+
+    private static bool IsImport(string source) => StartsWithKeyword(source.TrimStart(), "import");
 
 
     private static bool ContainsMainFunctionDeclaration(string source)
@@ -470,6 +485,7 @@ public sealed class AloeReplSession
     {
         if (StartsWithKeyword(source, "function") ||
             StartsWithKeyword(source, "class") ||
+            StartsWithKeyword(source, "import") ||
             StartsWithKeyword(source, "var") ||
             StartsWithKeyword(source, "let") ||
             StartsWithKeyword(source, "if") ||
