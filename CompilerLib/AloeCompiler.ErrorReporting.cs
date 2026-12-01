@@ -10,8 +10,11 @@ public sealed partial class AloeCompiler
         // aloe.log.LogLevel.All (Fatal | Error | Warn | Info | Debug | Trace).
         private const long AllLogLevels = 63;
 
+        /// <summary>Internal names of the standard-library symbols this program uses ("aloe.log.LogLevel" -> name).</summary>
+        public IReadOnlyDictionary<string, string> StandardNamesValue { get; init; } = new Dictionary<string, string>();
+
         /// <summary>Internal name of aloe.log.LogLevel in this program, or null when the program does not use it.</summary>
-        public string? LogLevelTypeNameValue { get; init; }
+        private string? LogLevelTypeNameValue => StandardNamesValue.GetValueOrDefault("aloe.log.LogLevel");
 
         private bool IsErrorReportingStatement()
             => Current.Lexeme is "set_error_handler" or "clear_error_handler" &&

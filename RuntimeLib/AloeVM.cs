@@ -1097,6 +1097,9 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.ExceptionThrow:
                     ThrowExceptionValue();
                     break;
+                case EnumSyscall.LogWrite:
+                    WriteSourceLog();
+                    break;
                 case EnumSyscall.ErrorHandlerSet:
                     SetReportingErrorHandler();
                     break;

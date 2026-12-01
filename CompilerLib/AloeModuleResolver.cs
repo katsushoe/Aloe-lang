@@ -26,7 +26,7 @@ internal static class AloeModuleResolver
             "ALOE_OS", "ALOE_TARGET", "ALOE_BINDIR", "ALOE_PLUGINDIR", "ALOE_DIR_SEPARATOR", "ALOE_MAX_PATHLEN"
         },
         [SystemNamespace] = new(StringComparer.Ordinal) { "print", "tick", "set_error_handler", "clear_error_handler" },
-        [LogNamespace] = new(StringComparer.Ordinal) { "LogLevel" }
+        [LogNamespace] = new(StringComparer.Ordinal) { "LogLevel", "log", "log_ex" }
     };
 
     // Symbols of these namespaces resolve without import (stage 5).
@@ -53,7 +53,7 @@ internal static class AloeModuleResolver
 
     public static List<AloeToken> Resolve(List<AloeToken> tokens) => Resolve(tokens, out _);
 
-    /// <summary>Resolves names; <paramref name="standardNames"/> maps each used standard prelude ("aloe.log.LogLevel") to its internal name.</summary>
+    /// <summary>Resolves names; <paramref name="standardNames"/> maps each used standard-library symbol ("aloe.log.LogLevel") to its internal name.</summary>
     public static List<AloeToken> Resolve(List<AloeToken> tokens, out IReadOnlyDictionary<string, string> standardNames)
     {
         ArgumentNullException.ThrowIfNull(tokens);
@@ -238,7 +238,7 @@ internal static class AloeModuleResolver
         }
 
         AppendPreludes(output, internalNames);
-        standardNames = internalNames.Where(pair => Preludes.ContainsKey((pair.Key.Namespace, pair.Key.Name)))
+        standardNames = internalNames.Where(pair => StandardNamespaces.ContainsKey(pair.Key.Namespace))
             .ToDictionary(pair => pair.Key.Namespace + "." + pair.Key.Name, pair => pair.Value, StringComparer.Ordinal);
         return output;
     }

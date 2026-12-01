@@ -582,19 +582,24 @@ function main(args: string[]): int {
     function log_ex(level: LogLevel, message: string, ex: Exception): void;
 }
 </code></pre>
+<pre><code>import aloe.log.*;
+
+function main(args: string[]): int {
+    log(LogLevel.Warn, "disk low");
+    try { save(); } catch (e: Exception) { log_ex(LogLevel.Error, "save failed", e); }
+    return 0;
+}
+// [2026-12-01 10:00:00.000 +09:00] [WARNING] disk low
+// [2026-12-01 10:00:00.001 +09:00] [ERROR] save failed (IOException: denied)
+</code></pre>
+    <p>Decision 0074, implemented 2026-12-01.</p>
     <ul>
-      <li><code>log(level, message)</code>
-        <ul>
-          <li>Outputs a log entry with the specified <code>level</code> and <code>message</code>.</li>
-          <li>The destination (standard error, file, external system, etc.) depends on the VM / runtime implementation.</li>
-        </ul>
-      </li>
-      <li><code>log_ex(level, message, ex)</code>
-        <ul>
-          <li>Same as <code>log</code>, but it additionally records information about the exception object <code>ex</code>
-              (type name, message, stack trace, etc.).</li>
-        </ul>
-      </li>
+      <li>Both functions write one line through the VM logger. Destination (console and/or file), timestamp and filtering follow the <code>logging</code> section of <code>aloevm.json</code> (<code>enabled</code>, <code>consoleEnabled</code>, <code>fileEnabled</code>, <code>includeTimestamp</code>, <code>minimumLevel</code>). No new setting is added.</li>
+      <li>Level names: <code>Fatal</code> &rarr; FATAL, <code>Error</code> &rarr; ERROR, <code>Warn</code> &rarr; WARNING, <code>Info</code> &rarr; INFO, <code>Debug</code> &rarr; DEBUG, <code>Trace</code> &rarr; TRACE. The VM minimum level gains <code>Trace</code> (below Debug) and <code>Fatal</code> (above Error); the default <code>minimumLevel</code> stays Debug, so Trace is not written by default.</li>
+      <li><code>log_ex</code> appends <code>(TypeName: Message)</code> of the exception. <code>ex</code> is an exception value: a built-in or declared exception type, or <code>ExceptionInfo</code>.</li>
+      <li><code>level</code> must hold exactly one level. A value with several bits (including <code>All</code>) or <code>None</code> is a VM error at run time.</li>
+      <li>Argument types are checked at compile time; both functions are statements without a value. They need an import or the fully qualified name (decision 0058). A user function with the same name takes precedence over an imported one.</li>
+      <li>They may be called anywhere, including Object and Task code during <code>tick()</code>. They never call the handler registered with <code>set_error_handler</code>.</li>
     </ul>
 
 

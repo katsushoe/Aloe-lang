@@ -45,7 +45,7 @@ namespace Aloe.CompilerLib
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
             var tokens = AloeModuleResolver.Resolve(AloeLexer.Parse(source), out var standardNames);
-            return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, LogLevelTypeNameValue = standardNames.GetValueOrDefault("aloe.log.LogLevel") }.CompileProgram();
+            return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames }.CompileProgram();
         }
 
         /// <summary>
@@ -56,7 +56,7 @@ namespace Aloe.CompilerLib
         {
             ArgumentNullException.ThrowIfNull(source);
             var tokens = AloeModuleResolver.Resolve(AloeLexer.Parse(source), out var standardNames);
-            return new Parser(tokens, forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, LogLevelTypeNameValue = standardNames.GetValueOrDefault("aloe.log.LogLevel") }.CompileProgram();
+            return new Parser(tokens, forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames }.CompileProgram();
         }
 
 
@@ -1720,6 +1720,12 @@ namespace Aloe.CompilerLib
                     return true;
                 }
 
+
+                if (IsLogStatement())
+                {
+                    ParseLogStatement();
+                    return true;
+                }
 
                 if (IsErrorReportingStatement())
                 {

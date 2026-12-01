@@ -189,6 +189,11 @@ namespace Aloe.CommonLib.Constants
         /// reporting-only error handler outside Tick processing.
         /// </summary>
         ErrorHandlerSet = 71,
+        /// <summary>
+        /// Decision 0074: pop the exception flag (0/1), the exception value when the flag is 1, the message and the
+        /// single LogLevel; write one line through the VM logger (aloe.log.log / log_ex).
+        /// </summary>
+        LogWrite = 72,
 
         // 将来拡張:
         // WriteStderr = 2,

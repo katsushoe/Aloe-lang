@@ -6,10 +6,13 @@ namespace Aloe.CommonLib
 {
     public enum AloeLogLevel
     {
-        Debug,
-        Info,
-        Warning,
-        Error,
+        // Decision 0074: Trace and Fatal surround the original levels; existing values are unchanged.
+        Trace = -1,
+        Debug = 0,
+        Info = 1,
+        Warning = 2,
+        Error = 3,
+        Fatal = 4,
     }
 
     public sealed class AloeLoggingSettings
@@ -38,6 +41,9 @@ namespace Aloe.CommonLib
 
         public AloeLoggingSettings Settings { get; }
 
+        /// <summary>Optional extra destination that receives every written line (embedding hosts, tests).</summary>
+        public Action<string>? LineWriter { get; set; }
+
         public string LogDirectoryPath => Path.GetFullPath(
             Path.IsPathRooted(Settings.Directory)
                 ? Settings.Directory
@@ -58,6 +64,7 @@ namespace Aloe.CommonLib
             var line = FormatLine(level, message ?? string.Empty);
             lock (_sync)
             {
+                LineWriter?.Invoke(line);
                 if (Settings.ConsoleEnabled)
                     Console.WriteLine(line);
 

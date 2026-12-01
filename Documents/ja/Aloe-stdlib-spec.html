@@ -580,18 +580,24 @@ function main(args: string[]): int {
     function log_ex(level: LogLevel, message: string, ex: Exception): void;
 }
 </code></pre>
+<pre><code>import aloe.log.*;
+
+function main(args: string[]): int {
+    log(LogLevel.Warn, "disk low");
+    try { save(); } catch (e: Exception) { log_ex(LogLevel.Error, "save failed", e); }
+    return 0;
+}
+// [2026-12-01 10:00:00.000 +09:00] [WARNING] disk low
+// [2026-12-01 10:00:00.001 +09:00] [ERROR] save failed (IOException: denied)
+</code></pre>
+    <p>決定0074。2026-12-01に実装しました。</p>
     <ul>
-      <li><code>log(level, message)</code>
-        <ul>
-          <li>指定された <code>level</code> と <code>message</code> をログとして出力する。</li>
-          <li>出力先（標準エラー／ファイル／外部システムなど）は VM / ランタイム実装に依存する。</li>
-        </ul>
-      </li>
-      <li><code>log_ex(level, message, ex)</code>
-        <ul>
-          <li><code>log</code> と同様だが、例外オブジェクト <code>ex</code> の情報（型名・メッセージ・スタックトレース等）も併せて記録する。</li>
-        </ul>
-      </li>
+      <li>どちらもVMのロガーを通して1行を出力します。出力先（コンソール・ファイル）、時刻の付加、絞り込みは <code>aloevm.json</code> の <code>logging</code>（<code>enabled</code>、<code>consoleEnabled</code>、<code>fileEnabled</code>、<code>includeTimestamp</code>、<code>minimumLevel</code>）に従います。新しい設定項目は追加しません。</li>
+      <li>レベルの表示: <code>Fatal</code> &rarr; FATAL、<code>Error</code> &rarr; ERROR、<code>Warn</code> &rarr; WARNING、<code>Info</code> &rarr; INFO、<code>Debug</code> &rarr; DEBUG、<code>Trace</code> &rarr; TRACE。VMの <code>minimumLevel</code> に <code>Trace</code>（Debugより下）と <code>Fatal</code>（Errorより上）を追加しました。既定の <code>minimumLevel</code> はDebugのままなので、Traceは既定では出力されません。</li>
+      <li><code>log_ex</code> は例外の <code>(TypeName: Message)</code> を末尾に付けます。<code>ex</code> は例外の値（組み込み・宣言された例外型、または <code>ExceptionInfo</code>）です。</li>
+      <li><code>level</code> は1つのレベルだけを持つ値でなければなりません。複数のビットを持つ値（<code>All</code> を含む）や <code>None</code> は実行時のVMエラーです。</li>
+      <li>引数の型はコンパイル時に検査します。どちらも値を返さない文です。importするか完全修飾名を使います（決定0058）。同名の利用者の関数は、importした関数より優先されます。</li>
+      <li>Tick中のObject・Taskのコードを含め、どこからでも呼べます。<code>set_error_handler</code> で登録したハンドラーは呼ばれません。</li>
     </ul>
 
 
