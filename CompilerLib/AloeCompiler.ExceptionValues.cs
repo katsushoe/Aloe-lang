@@ -74,7 +74,7 @@ public sealed partial class AloeCompiler
 
         // Built-in ExceptionInfo and built-in exception types are always registered; anything else came from source.
         private bool HasSourceStructTypes()
-            => _structs.Keys.Any(name => name != "ExceptionInfo" && name != "CallInfo" &&
+            => _structs.Keys.Any(name => name != "ExceptionInfo" && name != "CallInfo" && name != "Error" && !IsResultTypeName(name) &&
                 !(_exceptionTypes.TryGetValue(name, out var info) && info.IsBuiltin));
 
         private void RejectExceptionMember(StructSignature signature, AloeToken token)

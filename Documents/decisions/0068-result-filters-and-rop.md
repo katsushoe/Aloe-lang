@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user responses「boundが例外を投げた際は自動でResultが失敗値を格納するようにできない？（filterのon errorを定義して、そこで変換する。未定義なら自動変換）前提としてはfilterはResult型を返す」「boundはbound(in, out)なのでは」「処理があっちこっち飛んでプログラマが混乱しない？」「それでいい」「失敗した要素はinに入ってこない仕様にしたら？」「Resultには失敗した際どのfilterで失敗したか分かる情報を入れておく必要があるね」
-Implementation status: Not implemented (after 0055 and 0059). Product acceptance requires `.local/result-rop-<date>/acceptance.json`.
+Implementation status: Implemented and accepted 2026-12-02 JST (evidence `.local/result-rop-20261202/acceptance.json`). Decisions made at implementation (item 6 and others): standard filters keep `pipe<T>` and reject Result pipes as a type mismatch; producer / consumer do not exist in the language yet and will follow the filter rules; failures pass through when the bound reads its next value; a boundary Err waits for room in a bounded output; a source type named `Result` takes precedence over the built-in; `Error` carries a hidden origin flag so a failure first written outside a filter keeps `""` / 0; direct WASM does not support Result / Error.
 Rubric: L36 (Result/ROP source semantics and typed pipeline propagation).
 
 ## 問題

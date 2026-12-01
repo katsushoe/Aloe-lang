@@ -89,6 +89,7 @@ public sealed partial class AloeCompiler
                     }
                 }
             }
+            lines.AddRange(FilterErrorHandlerLines());
             return lines.Count == 0 ? null : ErrorHandlerTableMarker + string.Join('\n', lines);
         }
 

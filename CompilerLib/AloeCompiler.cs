@@ -141,7 +141,8 @@ namespace Aloe.CompilerLib
             string OutputPipeType,
             FunctionSignature? Function,
             int FunctionIndex,
-            string? StringArgument = null);
+            string? StringArgument = null,
+            IReadOnlyList<FilterErrorHandler>? ErrorHandlers = null);
 
 
         private sealed class ClassSignature
@@ -872,7 +873,6 @@ namespace Aloe.CompilerLib
                     position++;
                 }
                 var bodyEnd = position - 1;
-                ExpectAt(ref position, TokenKind.RBrace); // filter }
 
                 var parameters = new[]
                 {
@@ -888,8 +888,19 @@ namespace Aloe.CompilerLib
                     BodyEnd: bodyEnd,
                     IsMain: false);
                 _functions.Add(function);
+
+                // Decision 0068: on error (e: ExceptionType): Error { ... } after the bound, for a pipe<Result<T>> output.
+                List<FilterErrorHandler>? errorHandlers = null;
+                while (TokenAt(position).Lexeme == "on" && TokenAt(position + 1).Lexeme == "error")
+                {
+                    if (!IsResultPipeName(outputPipeType))
+                        throw Error(TokenAt(position), "A filter 'on error' handler requires an out of pipe<Result<T>>.");
+                    errorHandlers ??= new();
+                    errorHandlers.Add(CollectFilterErrorHandler(nameToken, ref position, errorHandlers.Count));
+                }
+                ExpectAt(ref position, TokenKind.RBrace); // filter }
                 _filterByName.Add(nameToken.Lexeme, new FilterSignature(
-                    nameToken.Lexeme, inputPipeType!, outputPipeType!, function, function.Index));
+                    nameToken.Lexeme, inputPipeType!, outputPipeType!, function, function.Index, ErrorHandlers: errorHandlers));
             }
 
             private void CollectInterfaceSignature(ref int position)
@@ -1413,6 +1424,13 @@ namespace Aloe.CompilerLib
                     case "pipe":
                         ExpectAt(ref position, TokenKind.Less);
                         var elementToken = TokenAt(position++);
+                        if (elementToken.Lexeme == "Result" && TokenAt(position).Kind == TokenKind.Less && !_structs.ContainsKey("Result"))
+                        {
+                            var resultName = ScanResultType(ref position, out var resultGreaterConsumed);
+                            if (!resultGreaterConsumed) ExpectAt(ref position, TokenKind.Greater);
+                            className = $"pipe<{resultName}>";
+                            return ExprType.Object;
+                        }
                         if (elementToken.Lexeme == "map")
                         {
                             ScanMapType(ref position, elementToken, out var mapName, out var outerGreaterConsumed);
@@ -1448,6 +1466,14 @@ namespace Aloe.CompilerLib
                         return ExprType.Object;
                     case "void" when allowVoid: return ExprType.Void;
                     default:
+                        if (token.Lexeme == "Result" && TokenAt(position).Kind == TokenKind.Less && !_structs.ContainsKey("Result"))
+                        {
+                            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
+                            className = ScanResultType(ref position, out var resultGreaterConsumed);
+                            if (resultGreaterConsumed)
+                                throw Error(token, "Result<T> is supported as a value type and as a pipe<Result<T>> element.");
+                            return ExprType.Struct;
+                        }
                         if (_structs.ContainsKey(token.Lexeme))
                         {
                             if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
@@ -2732,7 +2758,12 @@ namespace Aloe.CompilerLib
                                 InputPipeType = "pipe<bool>",
                                 OutputPipeType = "pipe<bool>"
                             };
-                        if (!string.Equals(currentType, filter.InputPipeType, StringComparison.Ordinal))
+                        // Decision 0068: a user filter with in pipe<T> accepts pipe<Result<T>>; failures bypass its bound.
+                        var unwrap = filter.FunctionIndex >= 0 && filter.Function != null && IsResultPipeName(currentType) &&
+                            string.Equals(filter.InputPipeType, "pipe<" + currentType[12..^2] + ">", StringComparison.Ordinal);
+                        if (unwrap && !IsResultPipeName(filter.OutputPipeType))
+                            throw Error(sourceToken, $"Filter '{filter.Name}' receives {currentType}; its out must be pipe<Result<U>> so failures can pass through.");
+                        if (!unwrap && !string.Equals(currentType, filter.InputPipeType, StringComparison.Ordinal))
                             throw Error(sourceToken, $"Filter '{filter.Name}' expects {filter.InputPipeType}, found {currentType}.");
 
                         int outputSlot;
@@ -2751,12 +2782,17 @@ namespace Aloe.CompilerLib
                             Emit(EnumOpcode.StoreLocal, outputSlot);
                         }
 
-                        Emit(EnumOpcode.LoadLocal, currentSlot);
-                        Emit(EnumOpcode.LoadLocal, outputSlot);
-                        if (filter.FunctionIndex is -7 or -8 or -9 or -10 or -30 or -34 or -35 or -43 or -44)
-                            Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(filter.StringArgument!)));
-                        EmitIntConstant(filter.FunctionIndex);
-                        Emit(EnumOpcode.Syscall, (int)EnumSyscall.PipeBindFilter);
+                        if (filter.FunctionIndex >= 0 && filter.Function != null && (unwrap || IsResultPipeName(filter.OutputPipeType)))
+                            EmitResultFilterBinding(filter, currentSlot, outputSlot, i + 1, unwrap);
+                        else
+                        {
+                            Emit(EnumOpcode.LoadLocal, currentSlot);
+                            Emit(EnumOpcode.LoadLocal, outputSlot);
+                            if (filter.FunctionIndex is -7 or -8 or -9 or -10 or -30 or -34 or -35 or -43 or -44)
+                                Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(filter.StringArgument!)));
+                            EmitIntConstant(filter.FunctionIndex);
+                            Emit(EnumOpcode.Syscall, (int)EnumSyscall.PipeBindFilter);
+                        }
                         currentSlot = outputSlot;
                         currentType = filter.OutputPipeType;
                     }
@@ -2778,6 +2814,15 @@ namespace Aloe.CompilerLib
                 Expect(TokenKind.LParen);
                 Emit(EnumOpcode.LoadLocal, target.Slot);
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
+
+                if (string.Equals(member.Lexeme, "write", StringComparison.Ordinal) && IsResultPipeName(target.ClassName))
+                {
+                    ParseResultPipeWrite(member, target.ClassName![5..^1]);
+                    Expect(TokenKind.RParen);
+                    Expect(TokenKind.Semicolon);
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.PipeWrite);
+                    return;
+                }
 
                 if (string.Equals(member.Lexeme, "write", StringComparison.Ordinal))
                 {
@@ -3840,6 +3885,7 @@ namespace Aloe.CompilerLib
                     _lastExpressionClassName = arrayLocal.ClassName;
                     return arrayLocal.Type;
                 }
+                if (IsResultFactory()) return ParseResultFactory();
                 if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.LBrace && _structs.ContainsKey(Current.Lexeme))
                     return ParseStructLiteral();
                 if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Dot &&
@@ -4064,7 +4110,12 @@ namespace Aloe.CompilerLib
                 string elementName;
                 ExprType elementType;
                 var outerGreaterConsumed = false;
-                if (elementToken.Lexeme == "map")
+                if (elementToken.Lexeme == "Result" && Check(TokenKind.Less) && !_structs.ContainsKey("Result"))
+                {
+                    elementName = ScanResultType(ref _position, out outerGreaterConsumed);
+                    elementType = ExprType.Struct;
+                }
+                else if (elementToken.Lexeme == "map")
                 {
                     ScanMapType(ref _position, elementToken, out var mapName, out outerGreaterConsumed);
                     if (!TryGetMapTypes(mapName, out var mapKeyType, out _, out var mapValueType, out _) ||
@@ -4096,7 +4147,8 @@ namespace Aloe.CompilerLib
                         elementName = "string[]";
                     }
                 }
-                if (elementType == ExprType.Object && elementName.StartsWith("map<", StringComparison.Ordinal))
+                if (elementType == ExprType.Object && elementName.StartsWith("map<", StringComparison.Ordinal) ||
+                    IsResultTypeName(elementName))
                 {
                     if (!outerGreaterConsumed) Expect(TokenKind.Greater);
                 }
@@ -4453,6 +4505,13 @@ namespace Aloe.CompilerLib
                     case "pipe":
                         Expect(TokenKind.Less);
                         var elementToken = Advance();
+                        if (elementToken.Lexeme == "Result" && Check(TokenKind.Less) && !_structs.ContainsKey("Result"))
+                        {
+                            var resultName = ScanResultType(ref _position, out var resultGreaterConsumed);
+                            if (!resultGreaterConsumed) Expect(TokenKind.Greater);
+                            className = $"pipe<{resultName}>";
+                            return ExprType.Object;
+                        }
                         if (elementToken.Lexeme == "map")
                         {
                             ScanMapType(ref _position, elementToken, out var mapName, out var outerGreaterConsumed);
@@ -4487,6 +4546,14 @@ namespace Aloe.CompilerLib
                         className = $"pipe<{elementName}>";
                         return ExprType.Object;
                     default:
+                        if (token.Lexeme == "Result" && Check(TokenKind.Less) && !_structs.ContainsKey("Result"))
+                        {
+                            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
+                            className = ScanResultType(ref _position, out var resultGreaterConsumed);
+                            if (resultGreaterConsumed)
+                                throw Error(token, "Result<T> is supported as a value type and as a pipe<Result<T>> element.");
+                            return ExprType.Struct;
+                        }
                         if (_structs.ContainsKey(token.Lexeme))
                         {
                             if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");

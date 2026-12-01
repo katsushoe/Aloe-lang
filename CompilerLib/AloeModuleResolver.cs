@@ -214,9 +214,31 @@ internal static partial class AloeModuleResolver
             : new AloeToken(TokenKind.EndOfFile, string.Empty, 0, 0, 0));
 
         AppendPreludes(output, internalNames);
-        standardNames = internalNames.Where(pair => StandardNamespaces.ContainsKey(pair.Key.Namespace))
+        var names = internalNames.Where(pair => StandardNamespaces.ContainsKey(pair.Key.Namespace))
             .ToDictionary(pair => pair.Key.Namespace + "." + pair.Key.Name, pair => pair.Value, StringComparer.Ordinal);
+        foreach (var header in headers)
+            foreach (var (key, qualified) in QualifiedFilterNames(header))
+                names.TryAdd(key, qualified);
+        standardNames = names;
         return output;
+    }
+
+    // Decision 0068: Error.filter carries a filter's fully qualified name; filters keep their spelling in the flat symbol space.
+    private static IEnumerable<KeyValuePair<string, string>> QualifiedFilterNames(FileHeader header)
+    {
+        var depth = 0;
+        for (var i = header.BodyStart; i + 1 < header.Tokens.Count; i++)
+        {
+            var token = header.Tokens[i];
+            if (token.Kind == TokenKind.LBrace) depth++;
+            else if (token.Kind == TokenKind.RBrace) depth--;
+            else if (depth == 0 && token.Lexeme == "filter" && header.Tokens[i + 1].Kind == TokenKind.Identifier)
+            {
+                var name = header.Tokens[i + 1].Lexeme;
+                yield return new(AloeCompiler.QualifiedNamePrefix + name,
+                    header.NamespaceKey == DefaultNamespace ? name : header.NamespaceKey + "." + name);
+            }
+        }
     }
 
     // Declarations of the entry namespace keep their spelling; every other namespace's declaration becomes

@@ -66,6 +66,10 @@ public sealed partial class AloeCompiler
 
         private static void RequireWritableStructField(AloeToken member, FieldSignature field)
         {
+            if (field.IsReadOnly && IsResultTypeName(field.DeclaringStruct))
+                throw Error(member, $"{field.DeclaringStruct}.{field.Name} is read-only; create a new value with Result.Ok or Result.Err.");
+            if (field.IsReadOnly && field.DeclaringStruct == "Error")
+                throw Error(member, $"Error.{field.Name} is set by the VM and is read-only.");
             if (field.IsReadOnly)
                 throw Error(member, $"readonly struct field '{field.Name}' can be assigned only through this in the constructor of '{field.DeclaringStruct}'.");
         }

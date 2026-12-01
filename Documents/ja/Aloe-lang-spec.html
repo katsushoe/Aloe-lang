@@ -140,6 +140,8 @@
         <li><a href="#string-value-semantics">2.3.1 string 値型の観測可能な意味</a></li>
         <li><a href="#implicit-unbox-cast">5.2.2 暗黙 unbox キャスト</a></li>
         <li><a href="#result-error-model">18.2.1 Result&lt;T&gt; と Error</a></li>
+        <li><a href="#filter-on-error">18.2.2 filter の on error</a></li>
+        <li><a href="#result-pass-through">18.2.3 失敗値の素通し</a></li>
       </ul>
     </nav>
   </aside>
@@ -2348,9 +2350,12 @@ function shown(): int { return secret() + 1; }
       <code>filter</code> は pipe を入力として受け取り、処理結果の pipe を返す処理単位である。<br>
       filter はパイプラインとして連結され、データフローを形成する。
     </p>
-<pre><code>filter Upper(input: pipe&lt;string&gt;): pipe&lt;Result&lt;string&gt;&gt; {
-    // 概念例（詳細な構文は実装依存）
-    // input の各要素を大文字化して出力する
+<pre><code>filter Upper {
+    in: pipe&lt;string&gt;;
+    out: pipe&lt;Result&lt;string&gt;&gt;;
+    bound(input, output) {
+        // input の各要素を処理して output へ書く（18.2参照）
+    }
 }
 </code></pre>
 
@@ -2359,10 +2364,13 @@ function shown(): int { return secret() + 1; }
 
     <h3>18.2 Result&lt;T&gt; と ROP の原則</h3>
     <ul>
-      <li><strong>Result に丸めるのは原則としてパイプ（filter / producer / consumer）の中である。</strong></li>
-      <li><strong>filter / producer / consumer の bound は Result を返すのが必須</strong>であり、違反はコンパイルエラー。</li>
+      <li><strong>filter の出力は Result の pipe（<code>out: pipe&lt;Result&lt;T&gt;&gt;</code>）とする。</strong>bound の形は従来どおり <code>bound(input, output)</code> で、戻り値はない。</li>
+      <li><code>output.write(値)</code> は <code>T</code> の値を <code>Ok(値)</code> として書き、<code>output.write(Result.Err(error))</code> は失敗値を書く。<code>Result&lt;T&gt;</code> の値はそのまま書かれる。</li>
+      <li>bound の中には暗黙の動作を入れない。例外は通常の規則どおり伝わり、自動の捕捉・継続はしない。要素ごとに失敗値にして処理を続ける場合は、bound の中で try/catch を書く。</li>
       <li>通常の関数・メソッドは戻り値自由（Result 強制なし）。失敗時は例外を投げてよい（その関数仕様による）。</li>
       <li>標準ライブラリは例外を投げない導線として <code>TryParse</code> 等を提供してよい（2.4.2参照）。</li>
+      <li>既存の標準フィルターと、<code>pipe&lt;T&gt;</code>（Resultでない）を出力するユーザー定義 filter は引き続き使える。標準フィルターは <code>pipe&lt;Result&lt;T&gt;&gt;</code> を受け取らない（型の不一致としてコンパイルエラー）。</li>
+      <li>producer / consumer は現行の言語にまだ存在しない。導入する場合は filter と同じ規則に従う。</li>
     </ul>
 
 
@@ -2370,8 +2378,8 @@ function shown(): int { return secret() + 1; }
 
     <h4 id="result-error-model">18.2.1 Result&lt;T&gt; と Error（失敗情報の規格）</h4>
     <p>
-      <code>Result&lt;T&gt;</code> は、成功（Ok）または失敗（Err）のいずれかを表す結果型である。<br>
-      失敗（Err）の内容は <code>Error</code> によって表現される。
+      <code>Result&lt;T&gt;</code> は、成功（Ok）または失敗（Err）のいずれかを表す組み込みの値型である。<br>
+      失敗（Err）の内容は組み込みの値型 <code>Error</code> によって表現される。
     </p>
 
 
@@ -2380,9 +2388,12 @@ function shown(): int { return secret() + 1; }
     <h5>18.2.1.1 Result&lt;T&gt; の意味（直和型）</h5>
     <ul>
       <li><code>Result&lt;T&gt;</code> は <strong>Ok(value: T)</strong> または <strong>Err(error: Error)</strong> のどちらか一方の状態のみを取る。</li>
-      <li>Ok 状態のときは value を持ち、Err 状態のときは error を持つ。</li>
-      <li>誤った状態での取り出し（例：Ok から error を取り出す等）は <code>InvalidOperationException</code> とする。</li>
-      <li><code>Result&lt;T&gt;</code> の内部表現（フィールド構成、最適化、割当方式）は実装依存とする。ただし上記の意味は観測可能な仕様として固定する。</li>
+      <li><code>IsOk: bool</code> で判定し、<code>Value: T</code> と <code>Error: Error</code> で取り出す。誤った状態での取り出し（例：Ok から Error を取り出す）は <code>InvalidOperationException</code> とする。</li>
+      <li>作り方は <code>Result.Ok(値)</code> と <code>Result.Err(error)</code> である。<code>Result.Ok</code> は型が分かる場所（宣言した変数、引数、戻り値、pipe への書き込み）ではその型を使い、それ以外では値から <code>T</code> を推論する。<code>Result.Err</code> は型が分かる場所でだけ書ける（それ以外はコンパイルエラー）。</li>
+      <li><code>T</code> は int、byte、char、float、decimal、bool、string、enum、struct のいずれかで、Result を入れ子にできない。<code>Result&lt;T&gt;</code> は <code>pipe&lt;Result&lt;T&gt;&gt;</code> の要素にできる。</li>
+      <li>フィールドは読み取り専用で、代入はコンパイルエラーである。新しい値は <code>Result.Ok</code> / <code>Result.Err</code> で作る。</li>
+      <li>ソースに <code>Result</code> という名前の型がある場合はその型が優先される（従来のソースとの互換）。</li>
+      <li><code>Result&lt;T&gt;</code> の内部表現は実装依存とする。ただし上記の意味は観測可能な仕様として固定する。</li>
     </ul>
 
 
@@ -2390,13 +2401,36 @@ function shown(): int { return secret() + 1; }
 
     <h5>18.2.1.2 Error（失敗の内容）</h5>
     <p>
-      <code>Error</code> は失敗の内容を表す参照型（class）であり、少なくとも次の情報を持つ。
+      <code>Error</code> は失敗の内容を表す組み込みの値型（構造体）であり、次のフィールドを持つ。
     </p>
     <ul>
       <li><code>code: string</code> ... エラーコード。<strong>コード体系はドメインごとに定義される</strong>（統一 enum は作らない）。</li>
-      <li><code>message: string</code> ... エラーメッセージ。<strong>エラー時には必須</strong>（省略不可）。</li>
-      <li><code>cause: Exception</code> ... 原因例外。通常の失敗では未設定でよい。</li>
+      <li><code>message: string</code> ... エラーメッセージ。<strong>必須</strong>（リテラルで省略するとコンパイルエラー。<code>code</code> も必須）。</li>
+      <li><code>cause: ExceptionInfo</code> ... 原因例外の <code>Message</code> と <code>TypeName</code>。例外を伴わない場合は省略でき、各項目が空文字列になる。リテラルでは例外値をそのまま指定できる（<code>cause: e</code>）。</li>
+      <li><code>filter: string</code> ... 失敗した filter の完全修飾名（決定0058。既定の名前空間では filter 名だけ）。</li>
+      <li><code>stage: int</code> ... パイプライン文の中でのその filter の位置（先頭の段が1）。</li>
     </ul>
+    <ul>
+      <li><code>filter</code> と <code>stage</code> はプログラマが設定できない（リテラルでの指定と代入はコンパイルエラー）。失敗値が Result の pipe に最初に書かれた時点で VM が設定する。filter が自身の出力に書いた場合はその filter と段、filter の外（main など）で書いた場合は空文字列と0になる。</li>
+      <li>素通しされる失敗値と、<code>in: pipe&lt;Result&lt;T&gt;&gt;</code> の filter が書き直した失敗値の <code>filter</code> / <code>stage</code> は変更しない（同じ filter を2段で使う場合も、失敗した段が残る）。</li>
+    </ul>
+<pre><code>filter Invert {
+    in: pipe&lt;int&gt;;
+    out: pipe&lt;Result&lt;int&gt;&gt;;
+    bound(input, output) {
+        foreach (value in input) {
+            try { output.write(100 / value); }
+            catch (e: ZeroDivisionException) {
+                output.write(Result.Err(Error { code: "invert.zero", message: "zero", cause: e }));
+            }
+        }
+        output.close();
+    }
+    on error (e: Exception): Error {
+        return Error { code: "invert.unexpected", message: e.Message, cause: e };
+    }
+}
+</code></pre>
 
 
 
@@ -2404,20 +2438,8 @@ function shown(): int { return secret() + 1; }
     <h5>18.2.1.3 cause 必須規則（例外を捕捉して Err を返す場合）</h5>
     <ul>
       <li><strong>例外を catch して Result の Err に変換する場合、<code>cause</code> を必ず設定しなければならない。</strong></li>
-      <li>この規則により、例外由来の失敗が原因情報を失わないことを保証する。</li>
+      <li>この規則により、例外由来の失敗が原因情報を失わないことを保証する。境界での自動変換（18.2.2）は常に <code>cause</code> を設定する。</li>
     </ul>
-
-
-
-
-<pre><code>try {
-    // ...
-}
-catch (e) {
-    // 例外を Err に変換する場合は cause 必須
-    return Result.ErrFrom("net.http.unhandled", "Unhandled exception in http filter", e);
-}
-</code></pre>
 
 
 
@@ -2427,7 +2449,40 @@ catch (e) {
       <li>エラーコードは <code>string</code> とし、ドメイン（namespace / module / library）ごとに定数として定義してよい。</li>
       <li>例：<code>"std.parse.format"</code>, <code>"net.http.timeout"</code> など。</li>
       <li>Result はエラーコードの統一体系を持たず、コードの意味は定義元ドメインの仕様に従う。</li>
+      <li><code>aloe.filter.exception</code> は境界での自動変換（18.2.2）が使う。</li>
     </ul>
+
+
+
+
+    <h4 id="filter-on-error">18.2.2 filter の on error（境界での変換）</h4>
+    <ul>
+      <li>out が <code>pipe&lt;Result&lt;T&gt;&gt;</code> の filter は、bound の後に <code>on error (e: 例外型): Error { ... }</code> を複数書ける（それ以外の filter ではコンパイルエラー）。</li>
+      <li>bound の外へ例外が抜けた場合、<code>on error</code> を catch と同じくソース順に照合し、最初に一致したものが返す <code>Error</code> を使う。</li>
+      <li>一致しない、または未定義の場合は <code>Error { code: "aloe.filter.exception", message: e.Message, cause: e }</code> に自動変換する。<code>on error</code> の中で例外が起きた場合も、その例外を自動変換する。</li>
+      <li>その Err を1件 output に書き（出力が満杯なら空きを待つ）、出力を閉じて filter を終了する。その後の入力は処理しない。</li>
+    </ul>
+
+
+
+
+    <h4 id="result-pass-through">18.2.3 失敗値の素通し（ROP のレール）</h4>
+    <ul>
+      <li><code>in: pipe&lt;T&gt;</code> と宣言した filter を <code>pipe&lt;Result&lt;T&gt;&gt;</code> の後につなぐと、失敗値（Err）はその filter の bound に入らない。VM が filter の入口で受け取り、そのまま filter の出力へ流す。bound には Ok の中身 <code>T</code> だけが届く。この filter の out は <code>pipe&lt;Result&lt;U&gt;&gt;</code> でなければならない（コンパイルエラー）。</li>
+      <li>素通しは bound が次の値を読む時点で行う。1件ずつ処理する filter では入力の順序が保たれ、溜めてから出す filter では失敗値が先に出力されることがある。</li>
+      <li>失敗値も受け取りたい filter は、入力を <code>in: pipe&lt;Result&lt;T&gt;&gt;</code> と宣言する。この場合だけ Ok と Err の両方が入る。</li>
+      <li>パイプラインの最終の出力先は最後の filter の out と同じ型でなければならず、<code>pipe&lt;Result&lt;T&gt;&gt;</code> を <code>pipe&lt;T&gt;</code> へつなぐとコンパイルエラーである（失敗値が黙って消えることを防ぐ）。</li>
+      <li>bound の中で foreach などが Err を暗黙に読み飛ばす動作はない（<code>in</code> の型どおりの値だけが届く）。</li>
+      <li>direct WASM は Result / Error を扱わない。</li>
+    </ul>
+<pre><code>// Validate: in pipe&lt;int&gt;, out pipe&lt;Result&lt;int&gt;&gt;
+// Double:   in pipe&lt;int&gt;, out pipe&lt;Result&lt;int&gt;&gt;
+source | filter(Validate) |: Double | results;   // results: pipe&lt;Result&lt;int&gt;&gt;
+foreach (r in results) {
+    if (r.IsOk) { print(r.Value); }
+    else { print(r.Error.code); print(r.Error.filter); print(r.Error.stage); }
+}
+</code></pre>
 
 
 

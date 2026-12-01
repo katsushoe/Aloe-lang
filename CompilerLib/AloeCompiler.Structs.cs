@@ -31,6 +31,7 @@ public sealed partial class AloeCompiler
             }));
             RegisterBuiltinExceptionTypes();
             RegisterCallInfoStruct();
+            RegisterErrorStruct();
             _structEndPositions.Clear();
             var starts = new List<(int Start, int Body, string Name)>();
             var position = 0;
@@ -626,6 +627,7 @@ public sealed partial class AloeCompiler
             {
                 var member = Expect(TokenKind.Identifier);
                 var field = ResolveStructField(signature.Name, member);
+                if (signature.Name == "Error") RejectVmErrorField(member, field);
                 if (isException && field.Name == "TypeName")
                     throw Error(member, "TypeName is set automatically from the exception type and cannot be initialized.");
                 if (slots.ContainsKey(field.Name)) throw Error(member, "Duplicate struct field initializer.");
@@ -634,6 +636,8 @@ public sealed partial class AloeCompiler
                 var actual = ParseExpectedExpression(field.Type, field.ClassName);
                 var actualName = _lastExpressionClassName;
                 actual = AdaptByteLiteral(member, field.Type, actual, expressionStart);
+                if (signature.Name == "Error" && field.Name == "cause")
+                    actualName = ConvertExceptionCause(actual, actualName);
                 RequireAssignable(member, field.Type, actual, field.ClassName, actualName);
                 var temp = DeclareImplicitLocal($"$struct${_nextLocalSlot}", field.Type, field.ClassName);
                 slots.Add(field.Name, temp.Slot);
@@ -642,6 +646,12 @@ public sealed partial class AloeCompiler
                 Advance();
             }
             Expect(TokenKind.RBrace);
+            if (signature.Name == "Error")
+            {
+                if (!slots.ContainsKey("code") || !slots.ContainsKey("message"))
+                    throw Error(token, "Error literals require code and message.");
+                AddErrorLiteralDefaults(slots);
+            }
             foreach (var field in signature.Fields)
             {
                 if (field.Initializer == null || slots.ContainsKey(field.Name)) continue;

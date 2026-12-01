@@ -94,6 +94,7 @@ namespace Aloe.RuntimeLib
             public OptionSortSchema? OptionSortSchema { get; init; }
             public ConditionalStageSchema? ConditionalSchema { get; init; }
             public bool IsBuiltinFilter => FunctionIndex is >= -48 and <= -1;
+            public ResultFilterInfo? Result { get; init; }
             public long OutputPipeId { get; }
             public VmExecutionContext? Task { get; set; }
         }
@@ -115,6 +116,7 @@ namespace Aloe.RuntimeLib
             public List<AloeValue> SuspendedValuesTopFirst { get; } = new();
             public long? WaitingWritePipeId { get; set; }
             public long? WaitingReadPipeId { get; set; }
+            public AloeValue? PendingTerminalValue { get; set; }
             public bool Started { get; set; }
             public bool IsCompleted { get; set; }
             public bool IsScheduled { get; set; }
@@ -1053,7 +1055,7 @@ namespace Aloe.RuntimeLib
         public void InvokeSyscall(EnumSyscall syscallId)
         {
             if (syscallId is EnumSyscall.PipeCreate or EnumSyscall.PipeWrite or EnumSyscall.PipeClose or
-                EnumSyscall.PipeTryRead or EnumSyscall.PipeBindFilter)
+                EnumSyscall.PipeTryRead or EnumSyscall.PipeBindFilter or EnumSyscall.PipeBindResultFilter)
             {
                 lock (_pipeGate)
                     InvokeSyscallCore(syscallId);
@@ -1463,6 +1465,7 @@ namespace Aloe.RuntimeLib
                         var value = Pop();
                         var pipeValue = Peek();
                         var pipe = GetPipe(pipeValue);
+                        value = StampResultFailure(value, pipeValue.AsObjectId);
                         if (pipe.IsClosed)
                             throw new VmException("Cannot write to a closed pipe.");
                         if (!MatchesPipeElement(pipe.TypeName, value))
@@ -1509,10 +1512,14 @@ namespace Aloe.RuntimeLib
                     {
                         var pipeValue = Peek();
                         var pipe = GetPipe(pipeValue);
+                        var unwrap = IsResultUnwrapRead(pipeValue.AsObjectId);
+                        if (unwrap && !ForwardResultFailures(pipeValue.AsObjectId, pipe))
+                            break; // suspended until the filter output has room
                         if (pipe.Values.Count > 0)
                         {
                             Pop();
-                            Push(pipe.Values.Dequeue());
+                            var read = pipe.Values.Dequeue();
+                            Push(unwrap ? read.AsStruct.GetField(1) : read);
                             Push(AloeValue.FromBool(true));
                             WakeOnePipeWriter(pipeValue.AsObjectId, pipe);
                         }
@@ -1542,6 +1549,10 @@ namespace Aloe.RuntimeLib
                         }
                         break;
                     }
+
+                case EnumSyscall.PipeBindResultFilter:
+                    BindResultFilter();
+                    break;
 
                 case EnumSyscall.PipeBindFilter:
                     {
@@ -1825,6 +1836,11 @@ namespace Aloe.RuntimeLib
                 _contextSuspendRequested = false;
                 return;
             }
+            if (context.PendingTerminalValue != null)
+            {
+                CompleteResultFilterFailure(context);
+                return;
+            }
             if (!context.Started)
             {
                 StartFilterContextFrame(context);
@@ -1834,11 +1850,22 @@ namespace Aloe.RuntimeLib
 
             _runningContext = context;
             _contextSuspendRequested = false;
+            Exception? resultFailure = null;
             try
             {
                 int remaining = InstructionQuantum;
-                while (!_haltRequested && !_contextSuspendRequested && !_callStack.IsEmpty && remaining-- > 0)
-                    ExecuteOneInstruction();
+                try
+                {
+                    while (!_haltRequested && !_contextSuspendRequested && !_callStack.IsEmpty && remaining-- > 0)
+                        ExecuteOneInstruction();
+                }
+                catch (Exception exception) when (context.Binding?.Result != null && exception is not TaskDeletionSignal)
+                {
+                    // Decision 0068: an exception leaving a Result filter's bound becomes one Err on its output.
+                    resultFailure = exception;
+                    _callStack.Clear();
+                    _valueStack.Clear();
+                }
 
                 if (_callStack.IsEmpty || _haltRequested)
                 {
@@ -1859,6 +1886,13 @@ namespace Aloe.RuntimeLib
             {
                 _runningContext = null;
                 _suspendCurrentInstruction = false;
+            }
+            if (resultFailure != null)
+            {
+                _contextSuspendRequested = false;
+                context.IsCompleted = false;
+                BeginResultFilterFailure(context, resultFailure);
+                return;
             }
             if (!context.IsCompleted && !_contextSuspendRequested)
                 EnqueueContext(context);

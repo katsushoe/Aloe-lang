@@ -13,7 +13,10 @@ public sealed partial class AloeCompiler
         private ExprType ParseExpectedExpression(ExprType expected, string? name = null)
         {
             var previous = _expectedUnboxPrimitive;
+            var previousResult = (_expectedResultName, _expectedResultPosition);
             _expectedUnboxPrimitive = IsPrimitiveCastType(expected) ? expected : null;
+            (_expectedResultName, _expectedResultPosition) = expected == ExprType.Struct && IsResultTypeName(name)
+                ? (name, _position) : (null, -1);
             try
             {
                 var type = ParseExpectedArrayExpression(name);
@@ -21,7 +24,11 @@ public sealed partial class AloeCompiler
                     ? EmitOperatorUnbox(Previous, type, _lastExpressionClassName, ExprType.Bool)
                     : type;
             }
-            finally { _expectedUnboxPrimitive = previous; }
+            finally
+            {
+                _expectedUnboxPrimitive = previous;
+                (_expectedResultName, _expectedResultPosition) = previousResult;
+            }
         }
 
         private sealed record ReferenceTarget(LocalInfo? Local, LocalInfo? Owner, LocalInfo? Index, EnumSyscall Read, EnumSyscall Clear);

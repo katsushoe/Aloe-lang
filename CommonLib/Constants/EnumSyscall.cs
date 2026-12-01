@@ -205,6 +205,9 @@ namespace Aloe.CommonLib.Constants
         /// <summary>Decision 0069: pop committed-query flag, type-name constant index, argument count, function index and
         /// arguments; run a synchronous static method or static property accessor while owning the type.</summary>
         StaticMemberInvoke = 76,
+        /// <summary>Decision 0068: pop function index, schema constant (JSON: type, filter, stage, unwrap), output pipe
+        /// and input pipe; bind a user filter whose output is pipe&lt;Result&lt;T&gt;&gt;.</summary>
+        PipeBindResultFilter = 77,
 
         // 将来拡張:
         // WriteStderr = 2,
