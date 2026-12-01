@@ -194,6 +194,17 @@ namespace Aloe.CommonLib.Constants
         /// single LogLevel; write one line through the VM logger (aloe.log.log / log_ex).
         /// </summary>
         LogWrite = 72,
+        /// <summary>Decision 0069: pop field count and type-name constant index; create the type's static state.</summary>
+        StaticStateInit = 73,
+        /// <summary>Decision 0069: pop field index and type-name constant index; push the static field (Volatile for the
+        /// type's own code, Committed inside a committed query).</summary>
+        StaticFieldGet = 74,
+        /// <summary>Decision 0069: pop value, field index and type-name constant index; write Volatile State during a Tick,
+        /// otherwise Committed State.</summary>
+        StaticFieldSet = 75,
+        /// <summary>Decision 0069: pop committed-query flag, type-name constant index, argument count, function index and
+        /// arguments; run a synchronous static method or static property accessor while owning the type.</summary>
+        StaticMemberInvoke = 76,
 
         // 将来拡張:
         // WriteStderr = 2,

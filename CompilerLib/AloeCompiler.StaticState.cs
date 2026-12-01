@@ -1,0 +1,210 @@
+﻿using Aloe.CommonLib;
+using Aloe.CommonLib.Constants;
+using Aloe.CompilerLib.Lexer;
+
+namespace Aloe.CompilerLib;
+
+public sealed partial class AloeCompiler
+{
+    // Decision 0069: `static [readonly] field name: Type = initializer;`
+    private sealed record StaticFieldSignature(AloeToken Token, int Index, ExprType Type, string? ClassName, bool IsReadOnly,
+        int InitializerStart, int InitializerEnd, string DeclaringClass)
+    {
+        public string Name => Token.Lexeme;
+    }
+
+    private sealed partial class Parser
+    {
+        // position at "field" (after the static/readonly modifiers).
+        private void CollectStaticField(ClassSignature classInfo, ref int position, bool isReadOnly, bool sawPublic)
+        {
+            var fieldToken = TokenAt(position++);
+            if (sawPublic)
+                throw Error(fieldToken, "Static fields cannot be public; expose them through a public static property.");
+            if (classInfo.IsTask)
+                throw Error(fieldToken, "Tasks cannot declare static fields.");
+            var name = TokenAt(position++);
+            if (name.Kind != TokenKind.Identifier)
+                throw Error(name, "Expected static field name.");
+            if (classInfo.StaticFields.Any(field => field.Name == name.Lexeme))
+                throw Error(name, $"Static field '{name.Lexeme}' is already declared in class '{classInfo.Name}'.");
+            ExpectAt(ref position, TokenKind.Colon);
+            var type = ScanType(ref position, allowVoid: false, out var className);
+            if (!IsStaticScalarType(type) && type != ExprType.Enum)
+                throw Error(name, "Static fields currently support int, bool, byte, char, float, decimal, string and enum values.");
+            if (TokenAt(position).Kind != TokenKind.Assign)
+                throw Error(TokenAt(position), $"Static field '{name.Lexeme}' needs an initializer: static field {name.Lexeme}: <type> = <value>;");
+            position++;
+            var start = position;
+            var depth = 0;
+            while (depth > 0 || TokenAt(position).Kind != TokenKind.Semicolon)
+            {
+                var token = TokenAt(position);
+                if (token.Kind == TokenKind.EndOfFile)
+                    throw Error(name, $"Unexpected end of file in the initializer of static field '{name.Lexeme}'.");
+                if (token.Kind is TokenKind.LParen or TokenKind.LBrace or TokenKind.LBracket) depth++;
+                else if (token.Kind is TokenKind.RParen or TokenKind.RBrace or TokenKind.RBracket) depth--;
+                position++;
+            }
+            if (start == position)
+                throw Error(TokenAt(position), $"Static field '{name.Lexeme}' needs an initializer value.");
+            classInfo.StaticFields.Add(new StaticFieldSignature(name, classInfo.StaticFields.Count, type, className, isReadOnly,
+                start, position, classInfo.Name));
+            position++; // ;
+        }
+
+        // Runs before the first statement of main: every type with static fields, in declaration order.
+        private void EmitStaticInitialization()
+        {
+            var classes = _classes.Values.Where(classInfo => classInfo.StaticFields.Count > 0).ToList();
+            foreach (var classInfo in classes)
+            {
+                EmitIntConstant(StaticTypeConstant(classInfo.Name));
+                EmitIntConstant(classInfo.StaticFields.Count);
+                Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticStateInit);
+            }
+            var resume = _position;
+            foreach (var classInfo in classes)
+            {
+                foreach (var field in classInfo.StaticFields)
+                {
+                    _position = field.InitializerStart;
+                    EmitIntConstant(StaticTypeConstant(classInfo.Name));
+                    EmitIntConstant(field.Index);
+                    var start = _code.Count;
+                    var valueToken = Current;
+                    var actual = ParseExpectedExpression(field.Type, field.ClassName);
+                    actual = AdaptByteLiteral(valueToken, field.Type, actual, start);
+                    RequireAssignable(valueToken, field.Type, actual, field.ClassName, _lastExpressionClassName);
+                    if (_position != field.InitializerEnd)
+                        throw Error(Current, $"Expected ';' after the initializer of static field '{field.Name}'.");
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticFieldSet);
+                }
+            }
+            _position = resume;
+        }
+
+        private int StaticTypeConstant(string className) => AddConstant(AloeValue.FromString(className));
+
+        // Static methods, static property accessors and static `on error` handlers are the type's own static code.
+        private bool InStaticCodeOf(string className)
+            => _currentFunction is { IsStaticMethod: true } function && function.DeclaringClass == className;
+
+        private StaticFieldSignature? FindOwnStaticField(string name)
+            => _currentFunction?.DeclaringClass is string owner && _classes.TryGetValue(owner, out var classInfo)
+                ? classInfo.StaticFields.FirstOrDefault(field => field.Name == name)
+                : null;
+
+        private StaticFieldSignature? RequireDirectStaticField(AloeToken name)
+        {
+            if (TryResolveLocal(name.Lexeme, out _) || FindOwnStaticField(name.Lexeme) is not { } field)
+                return null;
+            if (!InStaticCodeOf(field.DeclaringClass))
+                throw Error(name, $"Static field '{field.Name}' of '{field.DeclaringClass}' can be used directly only in its static methods and static property accessors.");
+            return field;
+        }
+
+        private bool IsStaticFieldReference()
+            => Current.Kind == TokenKind.Identifier && Peek(1).Kind != TokenKind.LParen && Peek(1).Kind != TokenKind.Dot &&
+               !TryResolveLocal(Current.Lexeme, out _) && FindOwnStaticField(Current.Lexeme) != null;
+
+        private ExprType ParseStaticFieldRead()
+        {
+            var field = RequireDirectStaticField(Advance())!;
+            EmitIntConstant(StaticTypeConstant(field.DeclaringClass));
+            EmitIntConstant(field.Index);
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticFieldGet);
+            _lastExpressionClassName = field.ClassName;
+            return field.Type;
+        }
+
+        private bool IsStaticFieldAssignment()
+            => Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.Assign &&
+               !TryResolveLocal(Current.Lexeme, out _) && FindOwnStaticField(Current.Lexeme) != null;
+
+        private void ParseStaticFieldAssignment()
+        {
+            var name = Advance();
+            var field = RequireDirectStaticField(name)!;
+            if (field.IsReadOnly)
+                throw Error(name, $"static readonly field '{field.Name}' is set only by its initializer.");
+            Expect(TokenKind.Assign);
+            EmitIntConstant(StaticTypeConstant(field.DeclaringClass));
+            EmitIntConstant(field.Index);
+            var start = _code.Count;
+            var valueToken = Current;
+            var actual = ParseExpectedExpression(field.Type, field.ClassName);
+            actual = AdaptByteLiteral(valueToken, field.Type, actual, start);
+            RequireAssignable(valueToken, field.Type, actual, field.ClassName, _lastExpressionClassName);
+            Expect(TokenKind.Semicolon);
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticFieldSet);
+        }
+
+        // Type.Member without a call: a public static property, or a rejected direct static field access.
+        private bool IsStaticMemberAccess()
+            => Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.Dot && Peek(2).Kind == TokenKind.Identifier &&
+               Peek(3).Kind != TokenKind.LParen && !TryResolveLocal(Current.Lexeme, out _) &&
+               _classes.TryGetValue(Current.Lexeme, out var classInfo) &&
+               (classInfo.StaticProperties.Any(property => property.Name == Peek(2).Lexeme) ||
+                classInfo.StaticFields.Any(field => field.Name == Peek(2).Lexeme));
+
+        private (ClassSignature Owner, PropertySignature Property) ReadStaticProperty()
+        {
+            var type = Advance();
+            var owner = _classes[type.Lexeme];
+            Expect(TokenKind.Dot);
+            var member = Expect(TokenKind.Identifier);
+            var property = owner.StaticProperties.FirstOrDefault(candidate => candidate.Name == member.Lexeme);
+            if (property == null)
+                throw Error(member, $"Static field '{owner.Name}.{member.Lexeme}' is private to its type; read or write it through a public static property.");
+            return (owner, property);
+        }
+
+        private ExprType ParseStaticPropertyRead()
+        {
+            var (owner, property) = ReadStaticProperty();
+            EmitStaticMemberInvoke(property.Getter, 0, owner.Name, committedQuery: !InStaticCodeOf(owner.Name));
+            _lastExpressionClassName = property.ClassName;
+            return property.Type;
+        }
+
+        private bool IsStaticPropertyAssignment()
+            => IsStaticMemberAccess() && Peek(3).Kind == TokenKind.Assign;
+
+        private void ParseStaticPropertyAssignment()
+        {
+            var (owner, property) = ReadStaticProperty();
+            var assign = Expect(TokenKind.Assign);
+            if (property.Setter == null)
+                throw Error(assign, $"Static property '{owner.Name}.{property.Name}' has no setter.");
+            var start = _code.Count;
+            var valueToken = Current;
+            var actual = ParseExpectedExpression(property.Type, property.ClassName);
+            actual = AdaptByteLiteral(valueToken, property.Type, actual, start);
+            RequireAssignable(valueToken, property.Type, actual, property.ClassName, _lastExpressionClassName);
+            Expect(TokenKind.Semicolon);
+            EmitStaticMemberInvoke(property.Setter, 1, owner.Name, committedQuery: false);
+        }
+
+        // Synchronous static methods of a type with static state run while owning the type (decision 0069 item 4).
+        private void EmitFunctionCall(FunctionSignature function, int argumentCount)
+        {
+            if (function is { IsStaticMethod: true, IsPublicStaticAsync: false, DeclaringClass: string owner } &&
+                _classes.TryGetValue(owner, out var classInfo) && (classInfo.StaticFields.Count > 0 || classInfo.StaticProperties.Count > 0))
+            {
+                EmitStaticMemberInvoke(function, argumentCount, owner, committedQuery: false);
+                return;
+            }
+            Emit(EnumOpcode.Call, function.Index);
+        }
+
+        private void EmitStaticMemberInvoke(FunctionSignature function, int argumentCount, string owner, bool committedQuery)
+        {
+            EmitIntConstant(function.Index);
+            EmitIntConstant(argumentCount);
+            EmitIntConstant(StaticTypeConstant(owner));
+            EmitIntConstant(committedQuery ? 1 : 0);
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticMemberInvoke);
+        }
+    }
+}

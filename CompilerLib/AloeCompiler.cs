@@ -159,6 +159,8 @@ namespace Aloe.CompilerLib
             public List<MethodSignature> Methods { get; } = new();
             public List<MethodSignature> StaticAsyncMethods { get; } = new();
             public List<MethodSignature> SynchronousStaticMethods { get; } = new();
+            public List<StaticFieldSignature> StaticFields { get; } = new();
+            public List<PropertySignature> StaticProperties { get; } = new();
             public List<string> Interfaces { get; } = new();
             public List<string> Traits { get; } = new();
             public List<ClassErrorHandler> ErrorHandlers { get; } = new();
@@ -279,6 +281,8 @@ namespace Aloe.CompilerLib
                         DeclareImplicitLocal("this", ExprType.Struct, function.DeclaringStruct);
                     foreach (var parameter in function.Parameters)
                         DeclareLocal(parameter.Name, parameter.Type, parameter.ClassName);
+                    if (function.IsMain)
+                        EmitStaticInitialization();
 
 
                     var isStructConstructor = CompileStructConstructor(function);
@@ -1054,8 +1058,16 @@ namespace Aloe.CompilerLib
                         continue;
                     }
 
-                    if (sawReadonly && (token.Lexeme != "field" || sawStatic))
-                        throw Error(token, "readonly is supported only on instance class fields.");
+                    if (sawReadonly && token.Lexeme != "field")
+                        throw Error(token, "readonly is supported only on class fields.");
+
+                    if (sawStatic && string.Equals(token.Lexeme, "field", StringComparison.Ordinal))
+                    {
+                        if (sawVirtual || sawOverride || sawAsync)
+                            throw Error(token, "virtual, override and async are not valid on static fields.");
+                        CollectStaticField(classInfo, ref position, sawReadonly, sawPublic);
+                        continue;
+                    }
 
                     if (string.Equals(token.Lexeme, "field", StringComparison.Ordinal))
                     {
@@ -1145,8 +1157,11 @@ namespace Aloe.CompilerLib
                         var propertyName = TokenAt(position++);
                         if (propertyName.Kind != TokenKind.Identifier)
                             throw Error(propertyName, "Expected property name.");
-                        if (FindProperty(classInfo.BaseClassName, propertyName.Lexeme) != null || classInfo.Properties.Any(x => x.Name == propertyName.Lexeme))
+                        if (FindProperty(classInfo.BaseClassName, propertyName.Lexeme) != null || classInfo.Properties.Any(x => x.Name == propertyName.Lexeme) ||
+                            classInfo.StaticProperties.Any(x => x.Name == propertyName.Lexeme))
                             throw Error(propertyName, $"Property '{propertyName.Lexeme}' is already declared in class '{classInfo.Name}'.");
+                        if (sawStatic && classInfo.IsTask)
+                            throw Error(propertyName, "Tasks cannot declare static properties.");
 
                         ExpectAt(ref position, TokenKind.Colon);
                         var propertyType = ScanType(ref position, allowVoid: false, out var propertyClassName);
@@ -1183,9 +1198,10 @@ namespace Aloe.CompilerLib
                             IsMain: false,
                             DeclaringClass: classInfo.Name,
                             ReturnClassName: propertyClassName,
+                            IsStaticMethod: sawStatic,
                             IsPropertyGetter: true);
                         _functions.Add(getter);
-                        classInfo.Properties.Add(new PropertySignature(
+                        (sawStatic ? classInfo.StaticProperties : classInfo.Properties).Add(new PropertySignature(
                             propertyName.Lexeme, propertyType, propertyClassName, getter, setter));
                         continue;
                     }
@@ -1720,6 +1736,18 @@ namespace Aloe.CompilerLib
                     return true;
                 }
 
+
+                if (IsStaticFieldAssignment())
+                {
+                    ParseStaticFieldAssignment();
+                    return true;
+                }
+
+                if (IsStaticPropertyAssignment())
+                {
+                    ParseStaticPropertyAssignment();
+                    return true;
+                }
 
                 if (IsLogStatement())
                 {
@@ -3720,7 +3748,7 @@ namespace Aloe.CompilerLib
                 if (argumentIndex != function.Parameters.Count)
                     throw Error(name, $"Function '{function.Name}' expects {function.Parameters.Count} arguments, found {argumentIndex}.");
 
-                Emit(EnumOpcode.Call, function.Index);
+                EmitFunctionCall(function, argumentIndex);
                 _lastExpressionClassName = function.ReturnClassName;
                 return function.ReturnType;
             }
@@ -3873,6 +3901,12 @@ namespace Aloe.CompilerLib
 
                 if (Current.Lexeme == "pipe" && Peek(1).Kind == TokenKind.Less)
                     return ParsePipeCreate();
+
+                if (IsStaticMemberAccess())
+                    return ParseStaticPropertyRead();
+
+                if (IsStaticFieldReference())
+                    return ParseStaticFieldRead();
 
                 // GC.<property> is a built-in static property, so it must be resolved
                 // before the generic "identifier ." instance property read.

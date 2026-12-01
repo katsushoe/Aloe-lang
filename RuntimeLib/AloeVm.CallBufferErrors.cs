@@ -258,6 +258,7 @@ public sealed partial class AloeVm
     private Exception RollBackFailedTick(Exception failure, IReadOnlyList<(AloeValue[] Fields, AloeValue[] Copy)>? taskSnapshot)
     {
         Heap.DiscardVolatileFields();
+        DiscardStaticStates();
         if (taskSnapshot != null)
             foreach (var (fields, copy) in taskSnapshot)
                 Array.Copy(copy, fields, copy.Length);

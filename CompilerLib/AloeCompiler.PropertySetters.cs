@@ -12,7 +12,7 @@ public sealed partial class AloeCompiler
         {
             if (TokenAt(position).Lexeme != "set") return null;
             var token = TokenAt(position++);
-            if (isStatic || _forWasm)
+            if (_forWasm)
                 throw Error(token, "Scalar property setters require class instance VM execution.");
             if (!IsScalarSetterType(type))
                 throw Error(token, "Property setters currently support the seven scalar types only.");
@@ -29,7 +29,7 @@ public sealed partial class AloeCompiler
             var value = new AloeToken(TokenKind.Identifier, "value", token.Position, token.Line, token.Column, token.SourcePath);
             var setter = new FunctionSignature($"{owner.Name}.set.{property.Lexeme}", _functions.Count,
                 new[] { new ParameterSignature(value, type, typeName) }, ExprType.Void,
-                start, position - 1, false, DeclaringClass: owner.Name);
+                start, position - 1, false, DeclaringClass: owner.Name, IsStaticMethod: isStatic);
             _functions.Add(setter);
             return setter;
         }

@@ -3,7 +3,7 @@
 Status: Accepted (option B; replaces the earlier option A' of the same day)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user responses「A案だと…デバッグフラグのようなものを持てないのでは？ System.isDebug = true」「よく考えるとB案の方がプログラマーが理解すべき知識が少なくて済むと思った」
-Implementation status: Not implemented. Product acceptance requires `.local/static-state-<date>/acceptance.json`.
+Implementation status: Implemented 2026-12-01 JST (syscalls 73-76 StaticStateInit / StaticFieldGet / StaticFieldSet / StaticMemberInvoke; no opcode or AloeBC container change). Product acceptance: `.local/static-state-20261201/acceptance.json`. Current limits: static fields hold scalars, string and enum values only (object references need GC rooting); static methods stay public.
 Rubric: L39 (Remaining readonly-field, setter and extended static-member contracts) — the static-state part. Remaining readonly kinds are implementation work (reclassified 2026-11-23).
 Revision note: the earlier option A' ("out-of-Tick settings" writable only from main) is withdrawn. The file name is kept for traceability.
 

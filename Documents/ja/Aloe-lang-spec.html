@@ -1213,18 +1213,28 @@ const AppName: string = "Aloe VM";
     <h4>7.1.2 public static property</h4>
     <ul>
       <li><code>public static property</code> は型の static context に属し、特定の Object instance には属さない。</li>
-      <li><code>TypeName.Property</code> の <code>TypeName</code> は型 / static 名前空間として解決し、Object Reference として評価しない。このため Object ownership / Volatile / Committed の規則は適用しない。</li>
+      <li><code>TypeName.Property</code> の <code>TypeName</code> は型 / static 名前空間として解決し、Object Reference として評価しない。</li>
       <li>public static property は getter に加えて setter を定義できる。代入 <code>TypeName.Property = value;</code> は setter を同期的に実行する。</li>
       <li>static property setter は Static CallBuffer へ enqueue しない。非同期 command が必要な場合は <code>public static async method</code> を使用する。</li>
       <li>setter accessor 内では代入値を暗黙の <code>value</code> として参照できる。</li>
     </ul>
-<pre><code>public static property score: int {
-    get { return scoreValue; }
-    set { scoreValue = value; }
+    <p><strong>static状態（決定0069）。</strong>型のstatic状態は「その型という1つのObjectの状態」として扱い、Objectのフィールドと同じ規則に従う。</p>
+    <ul>
+      <li>宣言: <code>static field 名前: 型 = 初期値;</code> と <code>static readonly field 名前: 型 = 初期値;</code>。初期値は必須である。staticフィールドは <code>public</code> にできず、Taskは宣言できない。現在保持できる型は <code>int</code>・<code>bool</code>・<code>byte</code>・<code>char</code>・<code>float</code>・<code>decimal</code>・<code>string</code>・enum である。</li>
+      <li>初期化: <code>main</code> の最初の文の前に、各型のstaticフィールドを宣言順に1回だけ初期化する。<code>static readonly field</code> は初期化後に代入できない。</li>
+      <li>所有者: staticフィールドを直接使えるのは、その型のstaticメソッド（同期・async）とstatic propertyのアクセサだけである。その型のインスタンスメソッドを含む他のコードは、public static propertyとpublic static asyncメソッドを使う。<code>TypeName.field</code> はコンパイルエラーである。</li>
+      <li>見え方: Tick中の書き込みはVolatile Stateを更新し、Tickの終了時に確定する。型自身のコードは最新の値を、他のコードから呼んだstatic propertyのgetterはCommitted Stateを読む。Tickが失敗した場合は他のObjectと同じく確定前の状態を捨てる（決定0065）。Tickの外（<code>main</code>）での書き込みは直ちにCommitted Stateへ反映する。</li>
+      <li>同時実行: Tick中、static状態を持つ1つの型のstaticメソッドとstatic propertyのアクセサは1つずつ順に実行する。異なる型どうしは並列に実行され得る。</li>
+      <li>トップレベルのグローバル変数は設けない。トップレベルには <code>const</code> だけを許す。</li>
+    </ul>
+<pre><code>class Display {
+    static field windowMode: bool = false;
+    public static property WindowMode: bool { get { return windowMode; } set { windowMode = value; } }
+    public static async method toggle(): void { windowMode = not windowMode; }
 }
 
-Game.score = 100;
-var score = Game.score;
+Display.WindowMode = true;     // main内: 直ちに確定
+Display.toggle();              // Tick中: Tickの終了時に確定
 </code></pre>
 
 
@@ -2578,7 +2588,6 @@ tick() return
     <h3>19.12 未決事項</h3>
     <ol>
       <li>public property getter の副作用を禁止し Read-only Query に限定するか。</li>
-      <li>一般の mutable global variable / mutable static field と、setter を持つ public static property の内部状態をどの範囲まで許可し、VMThread 間の同期規則をどう定義するか。</li>
       <li>Host synchronous Query の Thread Safety 要件。</li>
       <li>constructor の正式な実行方式と、constructor 完了前の <code>this</code> の外部 async call への流出禁止。</li>
       <li>async method の未処理例外を Tick Failure とし、Volatile State を Commit せず <code>tick()</code> から main へ throw するか。</li>

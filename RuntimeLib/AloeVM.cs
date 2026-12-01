@@ -1097,6 +1097,18 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.ExceptionThrow:
                     ThrowExceptionValue();
                     break;
+                case EnumSyscall.StaticStateInit:
+                    InitializeStaticState();
+                    break;
+                case EnumSyscall.StaticFieldGet:
+                    GetStaticField();
+                    break;
+                case EnumSyscall.StaticFieldSet:
+                    SetStaticField();
+                    break;
+                case EnumSyscall.StaticMemberInvoke:
+                    InvokeStaticMember();
+                    break;
                 case EnumSyscall.LogWrite:
                     WriteSourceLog();
                     break;
@@ -2936,7 +2948,7 @@ namespace Aloe.RuntimeLib
             if (reported != null)
                 ExceptionDispatchInfo.Capture(reported).Throw();
 
-            var committedFields = Heap.CommitVolatileFields();
+            var committedFields = Heap.CommitVolatileFields() + CommitStaticStates();
             var rootCount = RefreshRuntimeTemporaryRoots();
             var update = GarbageCollector.ReferenceGraph.Update();
 
@@ -3120,6 +3132,7 @@ namespace Aloe.RuntimeLib
         {
             var previousState = _threadState.Value;
             _threadState.Value = new VmThreadState();
+            if (isStatic && typeName != null) MarkStaticTypeOwned(typeName);
             try
             {
                 if ((uint)functionIndex >= (uint)_module.Functions.Count)
@@ -3160,6 +3173,7 @@ namespace Aloe.RuntimeLib
             finally
             {
                 _threadState.Value = previousState;
+                if (isStatic && typeName != null) UnmarkStaticTypeOwned(typeName);
                 lock (_callBufferGate)
                 {
                     if (targetObjectId is long objectId)

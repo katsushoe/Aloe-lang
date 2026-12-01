@@ -1009,18 +1009,28 @@ const AppName: string = "Aloe VM";
     <h4>7.1.2 public static property</h4>
     <ul>
       <li>A <code>public static property</code> belongs to a type's static context, not to any Object instance.</li>
-      <li>In <code>TypeName.Property</code>, <code>TypeName</code> is resolved as a type / static namespace and is not evaluated as an Object Reference. Object ownership and Volatile / Committed rules therefore do not apply.</li>
+      <li>In <code>TypeName.Property</code>, <code>TypeName</code> is resolved as a type / static namespace and is not evaluated as an Object Reference.</li>
       <li>A public static property may define both a getter and a setter. Assignment <code>TypeName.Property = value;</code> invokes the setter synchronously.</li>
       <li>A static property setter is not enqueued into the Static CallBuffer. Use a <code>public static async method</code> when an asynchronous command is required.</li>
       <li>Inside a setter accessor, the assigned value is available through the implicit name <code>value</code>.</li>
     </ul>
-<pre><code>public static property score: int {
-    get { return scoreValue; }
-    set { scoreValue = value; }
+    <p><strong>Static state (decision 0069).</strong> The static state of a type is the state of the type as one Object and follows the same rules as Object fields.</p>
+    <ul>
+      <li>Declaration: <code>static field name: Type = initializer;</code> and <code>static readonly field name: Type = initializer;</code>. An initializer is required. Static fields cannot be <code>public</code> and Tasks cannot declare them. They currently hold <code>int</code>, <code>bool</code>, <code>byte</code>, <code>char</code>, <code>float</code>, <code>decimal</code>, <code>string</code> and enum values.</li>
+      <li>Initialization: before the first statement of <code>main</code>, every type's static fields are initialized once, in declaration order. A <code>static readonly field</code> cannot be assigned after its initializer.</li>
+      <li>Owner: only the type's own static methods (synchronous and async) and static property accessors use its static fields directly. Other code, including the type's instance methods, uses public static properties and public static async methods; <code>TypeName.field</code> is a compile error.</li>
+      <li>Visibility: during a Tick, writes update the Volatile State and are committed at the end of the Tick. The type's own code reads its latest values; a static property getter called from other code reads the Committed State. A failed Tick discards the type's Volatile State like any other Object (decision 0065). Writes outside a Tick (in <code>main</code>) go straight to the Committed State.</li>
+      <li>Concurrency: during a Tick, static methods and static property accessors of one type that has static state run one at a time. Different types may run in parallel.</li>
+      <li>Top-level global variables are not provided; only <code>const</code> is allowed at the top level.</li>
+    </ul>
+<pre><code>class Display {
+    static field windowMode: bool = false;
+    public static property WindowMode: bool { get { return windowMode; } set { windowMode = value; } }
+    public static async method toggle(): void { windowMode = not windowMode; }
 }
 
-Game.score = 100;
-var score = Game.score;
+Display.WindowMode = true;     // in main: committed immediately
+Display.toggle();              // during a Tick: committed at the end of the Tick
 </code></pre>
 
 
@@ -2224,7 +2234,6 @@ tick() return
     <h3>19.12 Open issues</h3>
     <ol>
       <li>Whether public property getters are restricted to side-effect-free read-only Queries.</li>
-      <li>How broadly mutable global variables / mutable static fields and the backing state of settable public static properties are allowed, and how VMThread synchronization for that state is defined.</li>
       <li>Thread Safety requirements for Host synchronous Queries.</li>
       <li>Final constructor execution rules and whether <code>this</code> may escape through an external async call before construction completes.</li>
       <li>Whether an unhandled exception in an async method causes Tick Failure, discards Volatile State, and is rethrown from <code>tick()</code> to main.</li>
