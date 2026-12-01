@@ -26,7 +26,7 @@ public sealed partial class AloeCompiler
                 if (current.Kind == TokenKind.LBrace) depth++;
                 else if (current.Kind == TokenKind.RBrace) depth--;
             }
-            var value = new AloeToken(TokenKind.Identifier, "value", token.Position, token.Line, token.Column);
+            var value = new AloeToken(TokenKind.Identifier, "value", token.Position, token.Line, token.Column, token.SourcePath);
             var setter = new FunctionSignature($"{owner.Name}.set.{property.Lexeme}", _functions.Count,
                 new[] { new ParameterSignature(value, type, typeName) }, ExprType.Void,
                 start, position - 1, false, DeclaringClass: owner.Name);

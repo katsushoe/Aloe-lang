@@ -2200,7 +2200,7 @@ function main(args: string[]): int {
 
 
     <h2 id="ch17">17. Modules / namespace / import</h2>
-    <p>決定0058。第1段階（1ファイル、標準ライブラリのimport）は2026-11-30に実装しました。第2段階（複数ファイル、利用者の名前空間のimport、<code>internal</code>、循環import、パッケージのソース、CLIのソースのルート指定）は未実装です。</p>
+    <p>決定0058。第1段階（1ファイル、標準ライブラリのimport）は2026-11-30に、第2段階（複数ファイル、利用者の名前空間のimport、<code>internal</code>、循環import、パッケージのソース、CLIのソースのルート指定）は2026-12-01に実装しました。</p>
 
     <h3>17.1 namespace（名前空間）</h3>
 <pre><code>namespace app.util;
@@ -2229,12 +2229,51 @@ import aloe.log.LogLevel as Level;    // 別名
       <li>名前解決の順序: ローカル（引数・変数）&rarr; 現在の名前空間 &rarr; 1記号・別名のimport &rarr; 一括import &rarr; 暗黙の <code>aloe</code> / <code>aloe.system</code>。同じ段階で同名に別々の対象が見つかった場合はコンパイルエラーとする。</li>
       <li>完全修飾名 <code>a.b.Name</code> はimportなしで常に使える。ファイル内の同名の宣言に隠される <code>aloe</code> / <code>aloe.system</code> の完全修飾名はコンパイルエラーとする。</li>
       <li>標準ライブラリはコンパイラーに組み込んだ記号表で提供する: <code>aloe</code>（ALOE_* 定数）、<code>aloe.system</code>（<code>print</code>、<code>tick</code>、<code>set_error_handler</code>、<code>clear_error_handler</code>）、<code>aloe.log</code>（<code>LogLevel</code>、<code>log</code>、<code>log_ex</code>）。<code>aloe.log</code> の名前はimportか完全修飾名が必要で、どちらもなしに使うと、必要なimportを示すコンパイルエラーになる。</li>
-      <li>第1段階でimportできるのは標準ライブラリと現在の名前空間だけとする。REPLは各入力を既定名前空間として扱い、<code>import</code> の入力はセッション中保持して他の宣言より前に置き、<code>namespace</code> の入力は拒否する。</li>
+      <li>単一のソース（<code>AloeCompiler.Compile</code> とREPL）からimportできるのは、標準ライブラリと自身の名前空間だけとする。別のファイルの名前空間には17.2.1の複数ファイルのコンパイルが必要。REPLは各入力を既定名前空間として扱い、<code>import</code> の入力はセッション中保持して他の宣言より前に置き、<code>namespace</code> の入力は拒否する。</li>
+    </ul>
+
+    <h3 id="module-files">17.2.1 ファイル、ソースのルート、パッケージ</h3>
+<pre><code>// &lt;ソースのルート&gt;/main.aloe
+import app.util.seven;
+
+function main(args: string[]): int {
+    print(seven());
+    return 0;
+}
+
+// &lt;ソースのルート&gt;/app/util/numbers.aloe
+namespace app.util;
+
+function seven(): int { return 7; }
+</code></pre>
+<pre><code>aloec run main.aloe [--source-root dir] [--package-root dir]...
+</code></pre>
+    <ul>
+      <li>名前空間はフォルダーに対応する: <code>app.util</code> &rarr; <code>&lt;ルート&gt;/app/util/*.aloe</code>（そのフォルダー直下のファイル）。そこにあるファイルはすべて、その名前空間を宣言しなければならない。</li>
+      <li>コンパイルは入口のファイルから始め、到達した名前空間をすべて読み込む: import、完全修飾名、および入口が名前空間を宣言している場合はその名前空間のフォルダーにある他のファイル。読み込んだファイルはすべて1つのAloeBCモジュールにまとめてコンパイルする。AloeBC形式とローダーは変更しない。</li>
+      <li>ルート: ソースのルート（既定は入口のファイルのフォルダー。<code>--source-root</code>）と、各パッケージのルート（<code>--package-root</code>、複数指定可）。パッケージのルートにはローカル依存パッケージのソースを置く。複数のルートで見つかった名前空間、ファイルのないimport先の名前空間、存在しないルート、同じルートの重複指定はコンパイルエラーとする。</li>
+      <li>同じ名前空間のファイルどうしは、importなしで互いの宣言を参照できる。名前空間間のimportは循環してよい。</li>
+      <li><code>main</code> を宣言できるのは入口のファイルだけとする。各ファイルの中括弧はそのファイル内で閉じなければならない。</li>
+      <li>入口の名前空間の宣言は名前を変えない。それ以外の名前空間の宣言は内部名 <code>&lt;名前空間の.を_にした形&gt;_&lt;名前&gt;</code>（例: <code>app_errors_SaveFailed</code>）を持ち、実行時に表示される名前（<code>TypeName</code>、<code>__CLASS__</code>、<code>__FUNCTION__</code>）もこの内部名になる。内部名を直接書くとコンパイルエラーとする。</li>
+      <li>エラーの位置と <code>__FILE__</code> は各ファイルの論理パス（ルートからの相対パス、区切りは <code>/</code>。ルートの外にあるファイルはファイル名）を使う。</li>
+      <li>API: <code>AloeCompiler.CompileFiles(entryPath, AloeSourceOptions)</code>、<code>CompileFilesForWasm</code>、<code>CompileFilesToAloeBc</code>。<code>aloec build</code> と <code>aloec run</code> は常にこの方法でコンパイルするため、<code>namespace</code>・<code>import</code> のないプログラムは従来どおりコンパイルできる。</li>
+    </ul>
+
+    <h3 id="internal">17.2.2 internal</h3>
+<pre><code>namespace lib.text;
+
+internal function secret(): int { return 1; }
+function shown(): int { return secret() + 1; }
+</code></pre>
+    <ul>
+      <li>トップレベル宣言の前（他の修飾子より前）に書いた <code>internal</code> は、その宣言を同じパッケージ（ソースのルート、または1つのパッケージのルート）に限定する。</li>
+      <li>別のパッケージから1記号のimport、別名、完全修飾名で <code>internal</code> の宣言を使うとコンパイルエラーとする。一括importでは導入されない。</li>
+      <li>単一のソースでは <code>internal</code> を受け付け、効果はない。</li>
     </ul>
     <div class="note" id="explicit-this-instance-calls">thisを明示するmethod呼び出し（2026-11-04）: classのインスタンスコードで<code>this.method(arguments)</code>を使える。現在のclassと既存の継承規則でインスタンスmethodを解決し、同名のグローバル関数には代替しない。同期private/protected methodは既存の型付き引数・戻り値の規則を使い、voidは文、非voidは値として利用する。public asyncの文は既存のenqueue・virtual dispatch・循環検査を使い、値にはできない。グローバル/staticのコード、staticの呼び出し先、存在しないmethodは拒否する。既存の裸の呼び出し、structのthis構文、field・readonly・getter/Tickの制限は維持する。thisを一般の参照値として使う機能やruntime・バイトコードの変更は追加しない。<a href="../decisions/0043-explicit-this-instance-calls.md">実装判断</a>を参照。</div>
 <h3>17.3 アクセス修飾と公開範囲</h3>
     <ul>
-      <li>トップレベル宣言はデフォルトで public として扱ってよい（実装依存）。</li>
+      <li>トップレベル宣言は既定で公開とする。<code>internal</code> を付けた宣言はそのパッケージに限定する（17.2.2）。</li>
       <li>class の変数 member は public にできない。外部公開には public property を使用する。</li>
       <li>instance の public property は getter による同期 Query を提供する。classのscalar propertyは決定0047の同期setterも宣言でき、setter呼び出しはenqueueしない。</li>
       <li>public static property は static context に属し、getter と setter を定義できる。setter は同期実行する。</li>

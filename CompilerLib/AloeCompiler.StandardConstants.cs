@@ -54,6 +54,8 @@ public sealed partial class AloeCompiler
             }
 
             var version = CompilerVersion().Split('.');
+            // Decision 0058 phase 2: in a multi-file compilation each token carries its own logical path.
+            var sourcePath = token.SourcePath ?? _sourcePath;
             AloeValue value;
             switch (name)
             {
@@ -67,10 +69,10 @@ public sealed partial class AloeCompiler
                 case "ALOE_FLOAT_MIN": value = AloeValue.FromFloat(1.17549435E-38f); type = ExprType.Float; break;
                 case "ALOE_FLOAT_MAX": value = AloeValue.FromFloat(float.MaxValue); type = ExprType.Float; break;
                 case "ALOE_EOL": value = AloeValue.FromString("\n"); type = ExprType.String; break;
-                case "__FILE__": value = AloeValue.FromString(_sourcePath); type = ExprType.String; break;
+                case "__FILE__": value = AloeValue.FromString(sourcePath); type = ExprType.String; break;
                 case "__DIR__":
-                    var slash = _sourcePath.LastIndexOf('/');
-                    value = AloeValue.FromString(slash > 0 ? _sourcePath[..slash] : ".");
+                    var slash = sourcePath.LastIndexOf('/');
+                    value = AloeValue.FromString(slash > 0 ? sourcePath[..slash] : ".");
                     type = ExprType.String;
                     break;
                 case "__LINE__": value = AloeValue.FromInt(token.Line); type = ExprType.Int; break;

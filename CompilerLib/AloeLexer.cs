@@ -82,14 +82,23 @@ namespace Aloe.CompilerLib.Lexer
         public int Line { get; }
         public int Column { get; }
 
+        /// <summary>Source file of the token in a multi-file compilation (decision 0058 phase 2); null for a single source.</summary>
+        public string? SourcePath { get; }
 
-        public AloeToken(TokenKind kind, string lexeme, int position, int line, int column)
+        /// <summary>"line L, col C", prefixed with the source file when known.</summary>
+        public string Location => SourcePath == null
+            ? $"line {Line}, col {Column}"
+            : $"{SourcePath}, line {Line}, col {Column}";
+
+
+        public AloeToken(TokenKind kind, string lexeme, int position, int line, int column, string? sourcePath = null)
         {
             Kind = kind;
             Lexeme = lexeme;
             Position = position;
             Line = line;
             Column = column;
+            SourcePath = sourcePath;
         }
 
 

@@ -1929,7 +1929,7 @@ function main(args: string[]): int {
 
 
     <h2 id="ch17">17. Modules / namespace / import</h2>
-    <p>Decision 0058. Phase 1 (single file, standard-library imports) is implemented 2026-11-30; phase 2 (multiple files, user-namespace imports, <code>internal</code>, cyclic imports, package sources, CLI source root) is not yet implemented.</p>
+    <p>Decision 0058. Phase 1 (single file, standard-library imports) was implemented 2026-11-30 and phase 2 (multiple files, user-namespace imports, <code>internal</code>, cyclic imports, package sources, CLI source root) on 2026-12-01.</p>
 
     <h3>17.1 namespace</h3>
 <pre><code>namespace app.util;
@@ -1958,12 +1958,51 @@ import aloe.log.LogLevel as Level;    // alias
       <li>Name resolution order: locals (parameters and variables) &rarr; the current namespace &rarr; one-symbol and alias imports &rarr; wildcard imports &rarr; the implicit <code>aloe</code> / <code>aloe.system</code>. Two different targets for the same name at one stage are a compile error.</li>
       <li>A fully qualified name <code>a.b.Name</code> is always usable without import. A fully qualified <code>aloe</code> / <code>aloe.system</code> name hidden by a declaration of the same name in the file is a compile error.</li>
       <li>The standard library is a symbol table built into the compiler: <code>aloe</code> (the ALOE_* constants), <code>aloe.system</code> (<code>print</code>, <code>tick</code>, <code>set_error_handler</code>, <code>clear_error_handler</code>) and <code>aloe.log</code> (<code>LogLevel</code>, <code>log</code>, <code>log_ex</code>). Names in <code>aloe.log</code> need an import or a fully qualified name; using one without either is a compile error that names the import.</li>
-      <li>In phase 1 only the standard library and the current namespace can be imported. The REPL treats each input as the default namespace: <code>import</code> inputs are kept for the session and placed before other declarations, and a <code>namespace</code> input is rejected.</li>
+      <li>A single source (<code>AloeCompiler.Compile</code> and the REPL) can import only the standard library and its own namespace; namespaces in other files need the multi-file compilation of 17.2.1. The REPL treats each input as the default namespace: <code>import</code> inputs are kept for the session and placed before other declarations, and a <code>namespace</code> input is rejected.</li>
+    </ul>
+
+    <h3 id="module-files">17.2.1 Files, source roots and packages</h3>
+<pre><code>// &lt;source root&gt;/main.aloe
+import app.util.seven;
+
+function main(args: string[]): int {
+    print(seven());
+    return 0;
+}
+
+// &lt;source root&gt;/app/util/numbers.aloe
+namespace app.util;
+
+function seven(): int { return 7; }
+</code></pre>
+<pre><code>aloec run main.aloe [--source-root dir] [--package-root dir]...
+</code></pre>
+    <ul>
+      <li>A namespace maps to a folder: <code>app.util</code> &rarr; <code>&lt;root&gt;/app/util/*.aloe</code> (the files directly in that folder). Every file there must declare that namespace.</li>
+      <li>Compilation starts at the entry file and loads every namespace it reaches: imports, fully qualified names and, when the entry declares a namespace, the other files of that namespace's folder. All loaded files are compiled together into one AloeBC module; the AloeBC format and the loader are unchanged.</li>
+      <li>Roots: the source root (default: the entry file's folder; <code>--source-root</code>) and each package root (<code>--package-root</code>, repeatable), which holds the source of a local dependency package. A namespace found under more than one root, an imported namespace without files, a missing root and a root given twice are compile errors.</li>
+      <li>The files of one namespace see each other's declarations without import. Imports between namespaces may be cyclic.</li>
+      <li>Only the entry file may declare <code>main</code>. Each file must close its own braces.</li>
+      <li>Declarations of the entry's namespace keep their names. Declarations of every other namespace get the internal name <code>&lt;namespace with '_'&gt;_&lt;name&gt;</code> (for example <code>app_errors_SaveFailed</code>), which is also the name the runtime shows (<code>TypeName</code>, <code>__CLASS__</code>, <code>__FUNCTION__</code>). Writing such an internal name directly is a compile error.</li>
+      <li>Diagnostics and <code>__FILE__</code> use the logical path of each file: relative to its root with <code>/</code> separators; a file outside its root uses its file name.</li>
+      <li>API: <code>AloeCompiler.CompileFiles(entryPath, AloeSourceOptions)</code>, <code>CompileFilesForWasm</code> and <code>CompileFilesToAloeBc</code>. <code>aloec build</code> and <code>aloec run</code> always compile this way, so a program without <code>namespace</code> or <code>import</code> compiles as before.</li>
+    </ul>
+
+    <h3 id="internal">17.2.2 internal</h3>
+<pre><code>namespace lib.text;
+
+internal function secret(): int { return 1; }
+function shown(): int { return secret() + 1; }
+</code></pre>
+    <ul>
+      <li><code>internal</code> written before a top-level declaration (and before its other modifiers) limits the declaration to its package: the source root, or one package root.</li>
+      <li>Using an <code>internal</code> declaration from another package through a one-symbol import, an alias or a fully qualified name is a compile error; a wildcard import does not bring it in.</li>
+      <li>In a single source, <code>internal</code> is accepted and has no effect.</li>
     </ul>
 <div class="note" id="explicit-this-instance-calls">Explicit this method calls (2026-11-04): class instance code supports <code>this.method(arguments)</code>. Resolve an instance method in the current class with existing inheritance rules; a same-name global function cannot supply the target. Synchronous private/protected methods retain typed arguments/returns, with void statements and consumed non-void results. Public async statements retain existing enqueue, virtual dispatch and cycle checks, and cannot be values. Global/static code, static targets and missing instance methods reject. Existing bare calls, struct-this syntax, field access, readonly and getter/Tick restrictions remain. No general this reference value or runtime/bytecode change is added. See <a href="../decisions/0043-explicit-this-instance-calls.md">the implementation decision</a>.</div>
 <h3>17.3 Access modifiers and visibility</h3>
     <ul>
-      <li>Top-level declarations may be treated as public by default (implementation-defined).</li>
+      <li>Top-level declarations are public by default; <code>internal</code> limits one to its package (17.2.2).</li>
       <li>A class variable member cannot be public. External exposure uses a public property.</li>
       <li>An instance public property provides a getter-based synchronous Query. Class scalar properties may also declare the synchronous setter defined by decision0047; setter calls are not queued.</li>
       <li>A public static property belongs to static context and may define both a getter and a synchronous setter.</li>

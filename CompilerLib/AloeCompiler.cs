@@ -4951,7 +4951,7 @@ namespace Aloe.CompilerLib
             private static AloeCompileException Error(
                 AloeToken token,
                 string message)
-                => new($"{message} (line {token.Line}, col {token.Column})");
+                => new($"{message} ({token.Location})");
         }
     }
 }

@@ -3,7 +3,7 @@
 Status: Accepted (option A, two phases)
 Date: 2026-11-22 JST
 Adopted: 2026-11-22 JST, user response「A」
-Implementation status: Phase 1 implemented 2026-11-30 (single-file namespace, standard-library imports, fully qualified names, resolution order, REPL imports); phase 2 not implemented. Phase acceptance requires `.local/modules-phase1-<date>/acceptance.json` and `.local/modules-phase2-<date>/acceptance.json`.
+Implementation status: Phase 1 implemented 2026-11-30 (single-file namespace, standard-library imports, fully qualified names, resolution order, REPL imports); phase 2 implemented 2026-12-01 (namespace folders, whole-program compilation, user-namespace imports, `internal`, cyclic imports, package roots, `--source-root` / `--package-root`). Implementation choices: declarations outside the entry namespace get the internal name `<namespace with '_'>_<name>`; only the entry file declares `main`; the REPL keeps standard-library imports only. Phase acceptance requires `.local/modules-phase1-<date>/acceptance.json` and `.local/modules-phase2-<date>/acceptance.json`.
 Rubric: L35 (Source namespace/import and multifile module resolution); prerequisite for H07 and H10.
 
 ## 問題

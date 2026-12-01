@@ -39,16 +39,16 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("Usage: aloec build <source.aloe> [-o output.aloebc]");
+            Console.Error.WriteLine("Usage: aloec build <source.aloe> [-o output.aloebc] [--source-root dir] [--package-root dir]...");
             return 1;
         }
 
         var sourcePath = RequireSourceFile(args[1]);
-        var outputPath = GetOutputPath(args, sourcePath);
+        var options = ParseSourceOptions(args, allowOutput: true, out var output);
+        var outputPath = output ?? Path.ChangeExtension(sourcePath, ".aloebc");
         logger.Info($"Compile: {sourcePath} -> {outputPath}");
 
-        var source = File.ReadAllText(sourcePath);
-        var bytes = new AloeCompiler().CompileToAloeBc(source);
+        var bytes = new AloeCompiler().CompileFilesToAloeBc(sourcePath, options);
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         File.WriteAllBytes(outputPath, bytes);
 
@@ -61,17 +61,49 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("Usage: aloec run <source.aloe>");
+            Console.Error.WriteLine("Usage: aloec run <source.aloe> [--source-root dir] [--package-root dir]...");
             return 1;
         }
 
         var sourcePath = RequireSourceFile(args[1]);
+        var options = ParseSourceOptions(args, allowOutput: false, out _);
         logger.Info($"Compile and run: {sourcePath}");
-        var source = File.ReadAllText(sourcePath);
-        var bytes = new AloeCompiler().CompileToAloeBc(source);
+        var bytes = new AloeCompiler().CompileFilesToAloeBc(sourcePath, options);
         var vm = AloeVmLoader.FromAloeBc(bytes);
         vm.RunFromEntryPoint();
         return 0;
+    }
+
+    // Decision 0058 phase 2: --source-root (default: the entry file's folder) and repeatable --package-root.
+    private static AloeSourceOptions ParseSourceOptions(string[] args, bool allowOutput, out string? outputPath)
+    {
+        outputPath = null;
+        string? sourceRoot = null;
+        var packageRoots = new List<string>();
+        for (var i = 2; i < args.Length; i++)
+        {
+            var name = args[i];
+            if (!(allowOutput && name is "-o" or "--output") && name is not ("--source-root" or "--package-root"))
+                throw new ArgumentException($"Unknown option: {name}");
+            if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException($"Option {name} requires a value.");
+            var value = args[++i];
+            switch (name)
+            {
+                case "--source-root":
+                    if (sourceRoot != null) throw new ArgumentException("Option --source-root is given more than once.");
+                    sourceRoot = Path.GetFullPath(value);
+                    break;
+                case "--package-root":
+                    packageRoots.Add(Path.GetFullPath(value));
+                    break;
+                default:
+                    if (outputPath != null) throw new ArgumentException($"Option {name} is given more than once.");
+                    outputPath = Path.GetFullPath(value);
+                    break;
+            }
+        }
+        return new AloeSourceOptions { SourceRoot = sourceRoot, PackageRoots = packageRoots };
     }
 
     private static int PackageDb(string[] args)
@@ -173,17 +205,6 @@ internal static class Program
         return path;
     }
 
-    private static string GetOutputPath(string[] args, string sourcePath)
-    {
-        for (var i = 2; i + 1 < args.Length; i++)
-        {
-            if (args[i] is "-o" or "--output")
-                return Path.GetFullPath(args[i + 1]);
-        }
-
-        return Path.ChangeExtension(sourcePath, ".aloebc");
-    }
-
     private static bool IsHelp(string value) => value is "-h" or "--help" or "help";
 
     private static int UnknownCommand(string command)
@@ -196,8 +217,8 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.WriteLine("Aloe Compiler CLI");
-        Console.WriteLine("  aloec build <source.aloe> [-o output.aloebc]");
-        Console.WriteLine("  aloec run <source.aloe>");
+        Console.WriteLine("  aloec build <source.aloe> [-o output.aloebc] [--source-root dir] [--package-root dir]...");
+        Console.WriteLine("  aloec run <source.aloe> [--source-root dir] [--package-root dir]...");
         Console.WriteLine("  aloec package-db <list|add|remove|resolve|lock|verify-lock> [--package-db path]");
         Console.WriteLine("  aloec package-db lock --name name (--version 1.2.3 | --version-range range) --out aloe.lock.json [--package-db path]");
         Console.WriteLine("  aloec package-db verify-lock --lock aloe.lock.json [--package-db path]");
