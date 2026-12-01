@@ -87,15 +87,15 @@ function main(args: string[]): int { var box=new Box(); return box.Value; }
     [TestCase("readonly private method change(): void { }")]
     [TestCase("readonly construct() { }")]
     [TestCase("readonly public property Value: int { get { return 1; } }")]
-    [TestCase("readonly field value: int=1;")]
+    [TestCase("readonly field value: int=this.value;")]
     [TestCase("public readonly field value: int;")]
     public void UnsupportedTypesAndModifiersAreRejected(string member)
         => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(
             "enum Tone { One } struct Point { field x: int; } class Box { " + member + " } function main(args: string[]): int { return 0; }"));
 
     [Test]
-    public void ReadonlyStructFieldsRemainUnsupported()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(
+    public void ReadonlyStructFieldsAreAcceptedByDecision0075()
+        => Assert.DoesNotThrow(()=>new AloeCompiler().Compile(
             "struct Point { readonly field x: int; } function main(args: string[]): int { return 0; }"));
 
     [Test]

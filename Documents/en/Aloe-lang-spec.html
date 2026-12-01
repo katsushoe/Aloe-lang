@@ -942,8 +942,30 @@ const AppName: string = "Aloe VM";
       <li>State exposed outside the class is provided through a <code>public property</code>.</li>
       <li>Structs are value types; the Object ownership / CallBuffer rules in this specification apply to class instances.</li>
     </ul>
-<div class="note" id="readonly-scalar-class-field-subset">Readonly scalar class fields (2026-11-04): <code>readonly field name: T;</code> supports int, bool/boolean, byte, char, float, decimal and string instance fields. Assign only through <code>this.name = expression;</code> inside the constructor of the class declaring that field. Repeated constructor assignment is allowed. Methods, constructor helpers, getters, derived constructors writing inherited fields, and <code>with</code> writes are rejected. Reads retain existing visibility/getter rules. Reference/collection/pipe, enum, struct and static readonly fields, and readonly on methods/properties/constructors remain unsupported. Field initializers remain unsupported; this increment adds no class definite-assignment requirement, deep immutability or runtime freezing. Previously readonly was accepted but not retained; writes are now checked. See <a href="../decisions/0042-readonly-scalar-class-fields.md">decision0042</a>.</div>
+<div class="note" id="readonly-scalar-class-field-subset">Readonly scalar class fields (2026-11-04): <code>readonly field name: T;</code> supports int, bool/boolean, byte, char, float, decimal and string instance fields. Assign only through <code>this.name = expression;</code> inside the constructor of the class declaring that field. Repeated constructor assignment is allowed. Methods, constructor helpers, getters, derived constructors writing inherited fields, and <code>with</code> writes are rejected. Reads retain existing visibility/getter rules. Reference/collection/pipe, enum, struct and static readonly fields, and readonly on methods/properties/constructors remain unsupported. Field initializers were unsupported in this increment (added by decision 0075, see below); this increment adds no class definite-assignment requirement, deep immutability or runtime freezing. Previously readonly was accepted but not retained; writes are now checked. See <a href="../decisions/0042-readonly-scalar-class-fields.md">decision0042</a>.</div>
 <div class="note" id="readonly-class-field-types">Adopted0048 readonly class fields (2026-11-10): existing enum, struct and non-pipe heap-reference field types join the seven scalar types. Only this.field in its declaring constructor may replace, delete or consume-unbox the readonly binding; repeated constructor assignments remain allowed. Methods, getters, setters, derived constructors and with blocks cannot replace or invalidate that binding. A copied reference is an ordinary alias: deleting/unboxing that local alias does not clear the field. Objects and collection contents reached through the reference remain mutable. A copied struct retains value semantics and cannot modify the stored snapshot. No new class nested-struct assignment grammar, field initializer, initialization/non-null guarantee, struct readonly field, static state, pipe support or direct WASM is introduced. Existing runtime/GC/opcode behavior is unchanged. See decision0048.</div>
+<div class="note" id="field-initializers">Field initializers and readonly struct fields (decision 0075, 2026-12-01):</div>
+<pre><code>class Settings {
+    field retries: int = 3;
+    readonly field name: string = "default";
+    construct(name: string) { this.name = name; }   // initializers run first
+}
+struct Point {
+    readonly field x: int = 0;
+    field y: int = 0;
+}
+var p = Point { y: 2 };   // x comes from its initializer
+</code></pre>
+    <ul>
+      <li><code>field name: Type = expression;</code> is allowed on class and struct instance fields, readonly fields included.</li>
+      <li>Class: the initializers run in declaration order before each constructor body. With inheritance, each type from the root runs its initializers and then its constructor. A class without a constructor runs them at <code>new</code>; <code>new C()</code> then needs every field of the class, and of each base class without a constructor, to have an initializer.</li>
+      <li>Struct: the initializers run in declaration order before the constructor body, and those fields count as initialized. A struct literal may omit fields that have initializers; the omitted fields' initializers run after the literal's written values, in declaration order, and the initializers of written fields do not run. <code>new S()</code> on a struct without a constructor needs an initializer on every field.</li>
+      <li>An initializer cannot use <code>this</code>, instance members or constructor parameters. A class initializer is static code of its class and may use that class's static fields directly.</li>
+      <li>A readonly field with an initializer may be assigned again through <code>this.x</code> in its constructor.</li>
+      <li>Pipe fields, Task fields and exception fields cannot have initializers.</li>
+      <li><code>readonly field</code> on a struct: only <code>this.x</code> inside that struct's constructor may assign it. Any other assignment is a compile error: through a local, a <code>with</code> block, an array element, or a nested path that passes through or ends at a readonly field (including <code>this.a.b</code> in a constructor, which writes a copied value). Initializers and struct literals initialize the field and are allowed.</li>
+      <li>Readonly pipe fields stay rejected (decision 0048): consuming a pipe changes its state, so it cannot be a readonly binding.</li>
+    </ul>
     <hr><h2 id="ch7">7. Class / Struct / Interface / Trait</h2>
 
 

@@ -103,11 +103,13 @@ namespace Aloe.CompilerLib
             bool IsVirtual = false,
             string? DeclaringStruct = null,
             string? DeclaringTrait = null,
-            bool IsErrorHandler = false);
+            bool IsErrorHandler = false,
+            bool IsFieldInitializer = false);
 
 
         private sealed record FieldSignature(string Name, int Index, ExprType Type, string? ClassName = null,
-            bool IsReadOnly = false, string? DeclaringClass = null);
+            bool IsReadOnly = false, string? DeclaringClass = null, FunctionSignature? Initializer = null,
+            string? DeclaringStruct = null);
 
 
         private sealed record PropertySignature(
@@ -285,7 +287,7 @@ namespace Aloe.CompilerLib
                         EmitStaticInitialization();
 
 
-                    var isStructConstructor = CompileStructConstructor(function);
+                    var isStructConstructor = CompileStructConstructor(function) || CompileFieldInitializer(function);
                     var bodyCanFallThrough = !isStructConstructor;
                     while (_position < function.BodyEnd)
                     {
@@ -304,7 +306,7 @@ namespace Aloe.CompilerLib
                     }
 
 
-                    if (_position != function.BodyEnd || !Check(TokenKind.RBrace))
+                    if (!function.IsFieldInitializer && (_position != function.BodyEnd || !Check(TokenKind.RBrace)))
                         throw Error(Current, $"Function '{function.Name}' body did not end as expected.");
 
 
@@ -1086,10 +1088,18 @@ namespace Aloe.CompilerLib
                         var fieldType = ScanType(ref position, allowVoid: false, out var fieldClassName);
                         if (sawReadonly && IsPipeTypeName(fieldClassName))
                             throw Error(fieldName, "readonly class fields do not support pipe values.");
+                        FunctionSignature? fieldInitializer = null;
                         if (TokenAt(position).Kind == TokenKind.Assign)
-                            throw Error(TokenAt(position), "Field initializers are not supported yet; initialize the field in construct(...).");
+                        {
+                            if (classInfo.IsTask)
+                                throw Error(TokenAt(position), "Task fields do not support initializers.");
+                            if (IsPipeTypeName(fieldClassName))
+                                throw Error(TokenAt(position), "Field initializers do not support pipe values; initialize the field in construct(...).");
+                            fieldInitializer = CollectFieldInitializer(ref position, $"{classInfo.Name}.$init.{fieldName.Lexeme}",
+                                fieldName, fieldType, fieldClassName, classInfo.Name);
+                        }
                         ExpectAt(ref position, TokenKind.Semicolon);
-                        classInfo.Fields.Add(new FieldSignature(fieldName.Lexeme, GetFieldCount(classInfo.BaseClassName) + classInfo.Fields.Count, fieldType, fieldClassName, sawReadonly, classInfo.Name));
+                        classInfo.Fields.Add(new FieldSignature(fieldName.Lexeme, GetFieldCount(classInfo.BaseClassName) + classInfo.Fields.Count, fieldType, fieldClassName, sawReadonly, classInfo.Name, fieldInitializer));
                         continue;
                     }
 
@@ -2096,6 +2106,7 @@ namespace Aloe.CompilerLib
             {
                 foreach (var baseClass in GetBaseClassesRootFirst(classInfo))
                 {
+                    EmitClassFieldInitializers(baseClass, objectSlot);
                     if (baseClass.Constructor == null)
                         continue;
                     if (baseClass.Constructor.Parameters.Count != 0)
@@ -4262,11 +4273,12 @@ namespace Aloe.CompilerLib
                 {
                     if (!Check(TokenKind.RParen))
                         throw Error(Current, $"Class '{classInfo.Name}' has no constructor and cannot accept arguments.");
-                    if (classInfo.Fields.Count != 0 ||
-                        GetBaseClassesRootFirst(classInfo).Any(x => x.Fields.Count != 0 && x.Constructor == null))
-                        throw Error(className, $"Class '{classInfo.Name}' has fields but no constructor to initialize them.");
+                    if (classInfo.Fields.Any(x => x.Initializer == null) ||
+                        GetBaseClassesRootFirst(classInfo).Any(x => x.Constructor == null && x.Fields.Any(field => field.Initializer == null)))
+                        throw Error(className, $"Class '{classInfo.Name}' has fields without initializers but no constructor to initialize them.");
                     Expect(TokenKind.RParen);
                     EmitBaseConstructors(classInfo, objectSlot, className);
+                    EmitClassFieldInitializers(classInfo, objectSlot);
                     Emit(EnumOpcode.LoadLocal, objectSlot);
                     _lastExpressionClassName = classInfo.Name;
                     return ExprType.Object;
@@ -4304,6 +4316,7 @@ namespace Aloe.CompilerLib
                 }
 
                 EmitBaseConstructors(classInfo, objectSlot, className);
+                EmitClassFieldInitializers(classInfo, objectSlot);
                 Emit(EnumOpcode.LoadLocal, objectSlot); // implicit this argument
                 foreach (var argumentSlot in argumentSlots)
                     Emit(EnumOpcode.LoadLocal, argumentSlot);

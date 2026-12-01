@@ -88,6 +88,13 @@ public sealed partial class AloeCompiler
                         CollectStructProperty(signature, ref position);
                         continue;
                     }
+                    var isReadOnly = TokenAt(position).Lexeme == "readonly";
+                    if (isReadOnly)
+                    {
+                        if (IsExceptionType(signature.Name))
+                            throw Error(TokenAt(position), "Exception fields cannot be readonly.");
+                        position++;
+                    }
                     ExpectLexemeAt(ref position, "field");
                     var name = TokenAt(position++);
                     if (name.Kind != TokenKind.Identifier || signature.Fields.Any(f => f.Name == name.Lexeme))
@@ -98,8 +105,17 @@ public sealed partial class AloeCompiler
                         throw Error(name, "Struct fields support primitive values, enums and other structs; references are forbidden.");
                     if (IsExceptionType(typeName))
                         throw Error(name, "Exception types cannot be used as struct or exception fields.");
+                    FunctionSignature? initializer = null;
+                    if (TokenAt(position).Kind == TokenKind.Assign)
+                    {
+                        if (IsExceptionType(signature.Name))
+                            throw Error(TokenAt(position), "Exception fields do not support initializers.");
+                        initializer = CollectFieldInitializer(ref position, $"{signature.Name}.$init.{name.Lexeme}",
+                            name, type, typeName, declaringClass: null);
+                    }
                     ExpectAt(ref position, TokenKind.Semicolon);
-                    signature.Fields.Add(new FieldSignature(name.Lexeme, signature.Fields.Count, type, typeName));
+                    signature.Fields.Add(new FieldSignature(name.Lexeme, signature.Fields.Count, type, typeName,
+                        isReadOnly, Initializer: initializer, DeclaringStruct: signature.Name));
                 }
                 var duplicateMember = signature.Fields.Select(field => field.Name)
                     .Concat(signature.Methods.Select(method => method.Name))
@@ -253,6 +269,13 @@ public sealed partial class AloeCompiler
             _initializedConstructorFields.Clear();
             foreach (var field in signature.Fields)
                 _constructorFields.Add(field.Name, DeclareImplicitLocal($"$field${field.Index}", field.Type, field.ClassName));
+            foreach (var field in signature.Fields)
+            {
+                if (field.Initializer == null) continue;
+                Emit(EnumOpcode.Call, field.Initializer.Index);
+                Emit(EnumOpcode.StoreLocal, _constructorFields[field.Name].Slot);
+                _initializedConstructorFields.Add(field.Name);
+            }
             var canFallThrough = true;
             while (_position < function.BodyEnd)
             {
@@ -323,6 +346,7 @@ public sealed partial class AloeCompiler
             {
                 var pathMember = path[i];
                 field = ResolveStructField(currentStructName, pathMember);
+                RequireWritableStructField(pathMember, field);
                 if (i == path.Count - 1) break;
                 if (field.Type != ExprType.Struct)
                     throw Error(pathMember, "Nested field assignment requires a struct field.");
@@ -490,9 +514,12 @@ public sealed partial class AloeCompiler
             Expect(TokenKind.RParen);
             if (constructor == null)
             {
-                if (signature.Fields.Count != 0) throw Error(name, "Struct with fields requires a constructor for new; use a struct literal instead.");
+                if (signature.Fields.Any(field => field.Initializer == null))
+                    throw Error(name, "Struct with fields without initializers requires a constructor for new; use a struct literal instead.");
                 Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(signature.Name)));
-                Emit(EnumOpcode.StructCreate, 0);
+                foreach (var field in signature.Fields)
+                    Emit(EnumOpcode.Call, field.Initializer!.Index);
+                Emit(EnumOpcode.StructCreate, signature.Fields.Count);
             }
             else
             {
@@ -615,6 +642,14 @@ public sealed partial class AloeCompiler
                 Advance();
             }
             Expect(TokenKind.RBrace);
+            foreach (var field in signature.Fields)
+            {
+                if (field.Initializer == null || slots.ContainsKey(field.Name)) continue;
+                var temp = DeclareImplicitLocal($"$struct${_nextLocalSlot}", field.Type, field.ClassName);
+                Emit(EnumOpcode.Call, field.Initializer.Index);
+                Emit(EnumOpcode.StoreLocal, temp.Slot);
+                slots.Add(field.Name, temp.Slot);
+            }
             if (slots.Count != signature.Fields.Count - (isException ? 1 : 0))
                 throw Error(token, isException
                     ? "Exception literals must initialize Message and every declared field exactly once."
@@ -680,6 +715,7 @@ public sealed partial class AloeCompiler
             while (true)
             {
                 field = ResolveStructField(parent.ClassName, member);
+                RequireWritableStructField(member, field);
                 if (!Check(TokenKind.Dot)) break;
                 Advance();
                 if (field.Type != ExprType.Struct) throw Error(member, "Nested field assignment requires a struct field.");

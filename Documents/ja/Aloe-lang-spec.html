@@ -1145,8 +1145,30 @@ const AppName: string = "Aloe VM";
       <li>struct は値型であり、本章の Object ownership / CallBuffer 規則は class instance に適用する。</li>
       <li>フィールド初期化を省略した場合は、コンストラクタで必ず初期化されなければならない（未初期化は許可しない）。</li>
     </ul>
-<div class="note" id="readonly-scalar-class-field-subset">classのscalar readonly field（2026-11-04）: <code>readonly field name: T;</code> はint・bool/boolean・byte・char・float・decimal・stringのインスタンスfieldに対応する。宣言元classのconstructor内の<code>this.name = expression;</code>だけ代入でき、constructor内の複数回代入は許可する。method・constructorの補助method・getter・継承元fieldに対する派生constructor・<code>with</code>経由の書き込みは拒否する。読み取りには既存の可視性・getter規則を適用する。参照型・コレクション・pipe・enum・struct・staticのreadonly fieldと、method・property・constructorへのreadonly指定は未対応。field初期化式は引き続き未対応で、classの確実な初期化の検査・深い不変性・runtimeによる書き込み禁止は追加しない。従来はreadonlyを受け付けても保持していなかったが、今回から代入を検査する。<a href="../decisions/0042-readonly-scalar-class-fields.md">決定0042</a>を参照。</div>
+<div class="note" id="readonly-scalar-class-field-subset">classのscalar readonly field（2026-11-04）: <code>readonly field name: T;</code> はint・bool/boolean・byte・char・float・decimal・stringのインスタンスfieldに対応する。宣言元classのconstructor内の<code>this.name = expression;</code>だけ代入でき、constructor内の複数回代入は許可する。method・constructorの補助method・getter・継承元fieldに対する派生constructor・<code>with</code>経由の書き込みは拒否する。読み取りには既存の可視性・getter規則を適用する。参照型・コレクション・pipe・enum・struct・staticのreadonly fieldと、method・property・constructorへのreadonly指定は未対応。field初期化式はこの時点では未対応で（決定0075で追加。下記参照）、classの確実な初期化の検査・深い不変性・runtimeによる書き込み禁止は追加しない。従来はreadonlyを受け付けても保持していなかったが、今回から代入を検査する。<a href="../decisions/0042-readonly-scalar-class-fields.md">決定0042</a>を参照。</div>
 <div class="note" id="readonly-class-field-types">採用0048のclass readonly field（2026-11-10）：既存のenum・struct・pipe以外のheap参照型を、先行する7種類のscalar型へ追加します。readonlyのfield自体の代入・delete・消費unboxは、宣言元constructorのthis.fieldだけに許可し、constructor内の複数回代入を維持します。method・getter・setter・派生constructor・withからの置換や無効化は拒否します。コピーした参照は通常の別名で、そのローカル変数のdelete/unboxはfieldを消しません。参照先のobjectやcollectionの内容は変更でき、structのコピーの変更は保存値へ反映しません。class内structの入れ子代入構文・field初期値・初期化や非nullの保証・structのreadonly field・static状態・pipe・直接WASMは追加しません。既存runtime・GC・opcodeの動作は維持します。決定0048を参照してください。</div>
+<div class="note" id="field-initializers">フィールド初期化子とstructのreadonlyフィールド（決定0075、2026-12-01）:</div>
+<pre><code>class Settings {
+    field retries: int = 3;
+    readonly field name: string = "default";
+    construct(name: string) { this.name = name; }   // 初期化子が先に実行される
+}
+struct Point {
+    readonly field x: int = 0;
+    field y: int = 0;
+}
+var p = Point { y: 2 };   // xは初期化子の値
+</code></pre>
+    <ul>
+      <li>classとstructのインスタンスフィールド（readonlyのフィールドを含む）に <code>field 名前: 型 = 式;</code> を書ける。</li>
+      <li>class: 初期化子は各コンストラクタの本体より前に宣言順に評価する。継承では、基底の型から順に、その型の初期化子とコンストラクタを実行する。コンストラクタのないclassは <code>new</code> のときに評価する。この場合の <code>new C()</code> は、そのclassと、コンストラクタのない基底のclassのフィールドがすべて初期化子を持つ必要がある。</li>
+      <li>struct: 初期化子はコンストラクタの本体より前に宣言順に評価し、そのフィールドは初期化済みとして扱う。struct literalでは初期化子を持つフィールドを省略できる。省略したフィールドの初期化子はliteralに書いた値のあとに宣言順に評価し、書いたフィールドの初期化子は評価しない。コンストラクタのないstructの <code>new S()</code> は、すべてのフィールドが初期化子を持つ必要がある。</li>
+      <li>初期化子からは <code>this</code>、インスタンスのメンバー、コンストラクタの引数を参照できない。classの初期化子はその型のstaticのコードとして扱い、その型のstaticフィールドを直接参照できる。</li>
+      <li>初期化子を持つreadonlyのフィールドにも、そのコンストラクタで <code>this.x</code> により代入し直せる。</li>
+      <li>pipeのフィールド、Taskのフィールド、例外型のフィールドは初期化子を持てない。</li>
+      <li>structの <code>readonly field</code>: 代入できるのは、そのstructのコンストラクタ内の <code>this.x</code> だけとする。それ以外の代入はコンパイルエラーとする（ローカル変数、<code>with</code> ブロック、配列の要素、途中または末尾にreadonlyのフィールドを含む入れ子のパス。コピーした値に書き込むコンストラクタ内の <code>this.a.b</code> も含む）。初期化子とstruct literalでの指定は初期化として許可する。</li>
+      <li>pipeのreadonlyフィールドは拒否のままとする（決定0048）。pipeは消費されると状態が変わるため、readonlyの束縛にできない。</li>
+    </ul>
     <hr><h2 id="ch7">7. Class / Struct / Interface / Trait</h2>
 
 
