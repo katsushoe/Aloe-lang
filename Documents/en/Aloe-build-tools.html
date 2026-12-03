@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe Build Tool Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="3" />
+  <meta name="edit-version" content="4" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -542,6 +542,19 @@
               including <code>.meta.json</code> is generally recommended.</li>
         </ul>
       </li>
+    </ul>
+
+    <h3>6.4 Implemented archive and folder repository (decision 0071)</h3>
+    <pre><code>aloec pack --meta pkg.meta.json [--abc pkg.abc] --output pkg.aloepkg [--readme README.md] [--format zip]
+aloec repo add --repo &lt;folder&gt; &lt;package.aloepkg&gt;
+aloec repo list --source &lt;folder&gt; [--source &lt;folder&gt;...] [--name &lt;pattern&gt;]
+aloec repo verify --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &lt;name&gt; --version &lt;version&gt;
+</code></pre>
+    <ul>
+      <li><code>pack</code> writes a <code>.aloepkg</code> ZIP with exactly <code>package.abc</code>, <code>package.meta.json</code> and an optional <code>README</code>/<code>README.md</code>/<code>README.txt</code>, in that order, with fixed timestamps (1980-01-01) and attributes, so the same inputs give the same archive. <code>--abc</code> defaults to the metadata path with <code>.meta.json</code> replaced by <code>.abc</code>. Only <code>--format zip</code> is supported; an existing output file is never overwritten.</li>
+      <li><code>repo add</code> copies the archive to <code>name/version/name-version.aloepkg</code> and rewrites <code>aloe-repo.json</code> atomically. The same name, version and SHA-256 is a no-op; a different SHA-256 is rejected.</li>
+      <li><code>--source</code> may be repeated; sources are searched in order and the first match is used. The same name and version with different SHA-256 values in two sources is an error. URL sources are not supported yet.</li>
+      <li><code>repo verify</code> reads the archive, checks its SHA-256 and that <code>package.meta.json</code> matches the index. Caching and installation are defined by decisions 0072 and 0073.</li>
     </ul>
 
     <hr />

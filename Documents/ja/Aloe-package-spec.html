@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe パッケージ仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="5" />
+  <meta name="edit-version" content="6" />
   <meta name="edit-date" content="2026-11-05T06:58:46+09:00" />
   <style>
     :root {
@@ -695,6 +695,9 @@ aloec package-db update-lock --name NAME --version-range RANGE --out aloe.lock.j
 <p>ルートの範囲とメタデータの <code>versionRange</code> は同じ書き方です。完全一致 <code>1.2.3</code>、下限のみ <code>&gt;=1.2.3</code>、区間 <code>&gt;=1.2.3 &lt;2.0.0</code>（ASCII空白1個、下限を含み上限を含まない）、ワイルドカード <code>1.x</code>（= <code>&gt;=1.0.0 &lt;2.0.0</code>）と <code>1.2.x</code>（= <code>&gt;=1.2.0 &lt;1.3.0</code>）です。各部分は決定0031の規則に従います。<code>^</code>、<code>~</code>、プレリリース・ビルド接尾辞、複数範囲の組み合わせは構文エラーです。</p>
 <p>依存関係全体で、同じ名前のパッケージは1つの版だけを選びます。未選択の要求先のうち名前が序数順で最初のものについて、現在のすべての要求を満たす版を新しい順に試し、選んだ版が他の要求と矛盾した場合は直前の選択へ深さ優先で後戻りします。同じ索引からは必ず同じ結果になります。版を1つ試すごとに1回と数え、上限（既定10,000回、<code>--max-attempts</code> で変更）を超えると「search limit reached」エラーです。循環依存はエラーです。解決できない場合は、最初に見つかった矛盾を要求の連鎖で表示します（例: <code>app 1.0.0 → a 1.4.0 requires c &gt;=2.0.0</code> と <code>app 1.0.0 → b 0.3.0 requires c &gt;=1.0.0 &lt;2.0.0</code>）。</p>
 <p>結果はformatVersion 3で、requestedName、requestedRange、indexSha256、attempts、lockUsed、root、依存先を先にした正規順のpackagesを持ちます。各packageはname、version、abcPath、metaPath、abcSha256、metaSha256、満たした要求（requiredBy、range。要求元が指定そのものの場合requiredByはnull）、選ばれた依存先を持ちます。時刻は含みません。<code>--lock</code> を指定すると、ロックファイルの版だけを候補とし、各版がすべての範囲を満たし、グラフとハッシュが一致することを検証します。不一致はエラーとし、黙って再解決しません。再解決は明示的なコマンド <code>update-lock</code> で行い、決定0046の形式のロックファイルを書きます（既存ファイルは原子的に置き換えます）。formatVersion 1（<code>resolve --version</code>）、formatVersion 2（<code>resolve --version-range</code>）、<code>lock</code>、<code>verify-lock</code> は完全一致の意味のまま変えません。解決はローカルの索引を読むだけで変更しません。APIはAloePackageVersionRange.Parse、ResolveTransitive、UpdateLockです。<a href="../decisions/0070-transitive-version-ranges.md">決定0070</a>を参照してください。</p></section>
+<section id="static-folder-repository"><h3>静的なフォルダーのパッケージリポジトリ（決定0071）</h3>
+<p>リポジトリは、<code>aloe-repo.json</code> と <code>&lt;name&gt;/&lt;version&gt;/&lt;name&gt;-&lt;version&gt;.aloepkg</code> のアーカイブを置くフォルダー（ローカルまたはファイル共有）です。索引はformatVersion 1とpackages配列を持ち、各項目はname、version、file（<code>/</code> 区切りの正規の相対パス）、sha256（アーカイブのSHA-256、小文字16進）、dependencies（nameとversionRange。<code>package.meta.json</code> の写し）だけを持ちます。版は決定0031、範囲は決定0070に従います。リポジトリのパッケージ名はASCIIの英数字、<code>_</code>、<code>-</code>、<code>.</code> で、<code>..</code> を含みません。名前と版の組は一意で、未知・重複・不足のプロパティはエラーです。</p>
+<p><code>.aloepkg</code> はZIP形式で、<code>package.abc</code>、<code>package.meta.json</code>、任意の <code>README</code> / <code>README.md</code> / <code>README.txt</code> のいずれか1つだけを含みます。それ以外の項目はエラーです。日時と属性を固定するため、同じ実行環境では同じ入力から同じアーカイブになります（圧縮後のバイト列は.NETの版により異なる場合があります）。展開後の合計サイズ上限は64 MiBです。第1段階の信頼は「フォルダーを管理する人を信頼する」前提で、アーカイブのSHA-256が索引と一致し、アーカイブ内のメタデータの名前・版・依存関係が索引と一致しなければ使いません。署名と公開者の信頼は後のHTTPS対応の決定で扱います。複数の取得元は指定順に探して最初に見つかったものを使い、同じ名前・版のSHA-256が取得元によって異なる場合はエラーです。URLの取得元は未対応としてエラーにします。公開（<code>aloec repo add</code>）はアーカイブをコピーし、同じ名前・版をハッシュの異なるアーカイブで上書きせず、索引を原子的に置き換えます。APIはAloePackageArchive（Create、Pack、Read）とAloePackageRepository（Add、ReadIndex、List、Find、Fetch）です。<a href="../decisions/0071-static-folder-package-repository.md">決定0071</a>を参照してください。</p></section>
 </main>
 </div>
 <section id="root-range-selection"><h3>ローカルroot範囲選択（決定0038）</h3>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe ビルドツール仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="3" />
+  <meta name="edit-version" content="4" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -535,6 +535,19 @@
           <li>ツール連携・ IDE サポートの観点から、通常は <code>.meta.json</code> を含めることを推奨する。</li>
         </ul>
       </li>
+    </ul>
+
+    <h3>6.4 実装済みのアーカイブとフォルダーのリポジトリ（決定0071）</h3>
+    <pre><code>aloec pack --meta pkg.meta.json [--abc pkg.abc] --output pkg.aloepkg [--readme README.md] [--format zip]
+aloec repo add --repo &lt;folder&gt; &lt;package.aloepkg&gt;
+aloec repo list --source &lt;folder&gt; [--source &lt;folder&gt;...] [--name &lt;pattern&gt;]
+aloec repo verify --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &lt;name&gt; --version &lt;version&gt;
+</code></pre>
+    <ul>
+      <li><code>pack</code> は <code>package.abc</code>、<code>package.meta.json</code>、任意の <code>README</code> / <code>README.md</code> / <code>README.txt</code> だけをこの順に含むZIP形式の <code>.aloepkg</code> を書く。日時（1980-01-01）と属性を固定し、同じ入力から同じアーカイブを作る。<code>--abc</code> の既定値はメタデータのパスの <code>.meta.json</code> を <code>.abc</code> に替えたもの。<code>--format</code> は <code>zip</code> のみ対応し、既存の出力ファイルは上書きしない。</li>
+      <li><code>repo add</code> はアーカイブを <code>name/version/name-version.aloepkg</code> へコピーし、<code>aloe-repo.json</code> を原子的に書き直す。名前・版・SHA-256が同じなら何もせず、SHA-256が異なる場合は拒否する。</li>
+      <li><code>--source</code> は複数指定でき、指定順に探して最初に見つかったものを使う。同じ名前・版のSHA-256が取得元によって異なる場合はエラー。URLの取得元は未対応。</li>
+      <li><code>repo verify</code> はアーカイブを読み、SHA-256と <code>package.meta.json</code> が索引と一致することを検証する。キャッシュと導入は決定0072・0073で定める。</li>
     </ul>
 
     <hr />

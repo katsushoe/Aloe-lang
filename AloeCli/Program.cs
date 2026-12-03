@@ -24,6 +24,8 @@ internal static class Program
                 "build" => Build(args, logger),
                 "run" => Run(args, logger),
                 "package-db" => PackageDb(args),
+                "pack" => Pack(args),
+                "repo" => Repo(args),
                 _ => UnknownCommand(args[0])
             };
         }
@@ -190,6 +192,80 @@ internal static class Program
         return 0;
     }
 
+    private static int Pack(string[] args)
+    {
+        var options = ParsePackageDbOptions(args[1..].Prepend("pack").Prepend("aloec").ToArray(),
+            new HashSet<string>(["--meta", "--abc", "--output", "--readme", "--format"], StringComparer.Ordinal));
+        if (options.TryGetValue("--format", out var format) && format != "zip")
+            throw new ArgumentException("Only --format zip (.aloepkg) is supported.");
+        var meta = RequirePackageDbOption(options, "--meta");
+        if (!meta.EndsWith(".meta.json", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("The --meta path must end in .meta.json.");
+        var abc = options.GetValueOrDefault("--abc") ?? meta[..^".meta.json".Length] + ".abc";
+        var content = AloePackageArchive.Pack(abc, meta, RequirePackageDbOption(options, "--output"), options.GetValueOrDefault("--readme"));
+        Console.WriteLine($"Packed {content.Name}@{content.Version} sha256 {content.Sha256}");
+        return 0;
+    }
+
+    private static int Repo(string[] args)
+    {
+        if (args.Length < 2) throw new ArgumentException("Usage: aloec repo <add|list|verify> [options]");
+        var operation = args[1].ToLowerInvariant();
+        switch (operation)
+        {
+            case "add":
+            {
+                string? repository = null, archive = null;
+                for (var i = 2; i < args.Length; i++)
+                {
+                    if (args[i] == "--repo")
+                    {
+                        if (repository is not null || i + 1 >= args.Length) throw new ArgumentException("Option --repo requires one value.");
+                        repository = args[++i];
+                    }
+                    else if (args[i].StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException($"Unknown repo option: {args[i]}");
+                    else if (archive is null) archive = args[i];
+                    else throw new ArgumentException("repo add takes exactly one package archive.");
+                }
+                if (repository is null || archive is null)
+                    throw new ArgumentException("Usage: aloec repo add --repo <folder> <package.aloepkg>");
+                Console.WriteLine(AloePackageRepository.Add(repository, archive) ? $"Added {archive}" : "Already registered with the same SHA-256.");
+                return 0;
+            }
+            case "list":
+            case "verify":
+            {
+                var sources = new List<string>();
+                var single = new Dictionary<string, string>(StringComparer.Ordinal);
+                var allowed = operation == "list" ? new[] { "--name" } : ["--name", "--version"];
+                for (var i = 2; i < args.Length; i++)
+                {
+                    if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                        throw new ArgumentException($"Option {args[i]} requires a value.");
+                    if (args[i] == "--source") sources.Add(args[++i]);
+                    else if (allowed.Contains(args[i]) && single.TryAdd(args[i], args[i + 1])) i++;
+                    else throw new ArgumentException($"Unknown or repeated repo option: {args[i]}");
+                }
+                if (sources.Count == 0) throw new ArgumentException("At least one --source <folder> is required.");
+                if (operation == "list")
+                {
+                    var pattern = single.GetValueOrDefault("--name");
+                    var matcher = pattern is null ? null : new System.Text.RegularExpressions.Regex(
+                        "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$",
+                        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                    foreach (var listing in AloePackageRepository.List(sources).Where(l => matcher is null || matcher.IsMatch(l.Package.Name)))
+                        Console.WriteLine($"{listing.Package.Name}	{listing.Package.Version}	{listing.Package.Sha256}	{listing.Source}");
+                    return 0;
+                }
+                var fetched = AloePackageRepository.Fetch(sources, RequirePackageDbOption(single, "--name"), RequirePackageDbOption(single, "--version"));
+                Console.WriteLine($"Verified {fetched.Package.Name}@{fetched.Package.Version} sha256 {fetched.Package.Sha256} from {fetched.Source}");
+                return 0;
+            }
+            default:
+                throw new ArgumentException($"Unknown repo operation: {operation}");
+        }
+    }
+
     private static Dictionary<string, string> ParsePackageDbOptions(string[] args, HashSet<string> allowed)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -244,6 +320,10 @@ internal static class Program
         Console.WriteLine("  aloec package-db <list|add|remove|resolve|lock|verify-lock> [--package-db path]");
         Console.WriteLine("  aloec package-db lock --name name (--version 1.2.3 | --version-range range) --out aloe.lock.json [--package-db path]");
         Console.WriteLine("  aloec package-db verify-lock --lock aloe.lock.json [--package-db path]");
+        Console.WriteLine("  aloec pack --meta pkg.meta.json [--abc pkg.abc] --output pkg.aloepkg [--readme README.md] [--format zip]");
+        Console.WriteLine("  aloec repo add --repo <folder> <package.aloepkg>");
+        Console.WriteLine("  aloec repo list --source <folder> [--source <folder>...] [--name pattern]");
+        Console.WriteLine("  aloec repo verify --source <folder> [--source <folder>...] --name name --version 1.2.3");
         Console.WriteLine("  aloec package-db resolve-ranges --name name --version-range \"1.x\" [--max-attempts 10000] [--lock aloe.lock.json] [--package-db path]");
         Console.WriteLine("  aloec package-db update-lock --name name --version-range \">=1.2.0 <2.0.0\" --out aloe.lock.json [--max-attempts 10000] [--package-db path]");
         Console.WriteLine("  aloec package-db resolve --name name --version 1.2.3 [--package-db path]");

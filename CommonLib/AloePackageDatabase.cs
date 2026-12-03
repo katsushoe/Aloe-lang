@@ -131,7 +131,7 @@ public static partial class AloePackageDatabase
     private static AloePackageMetadata ReadMetadata(string path)
         => ReadMetadata(path, File.ReadAllBytes(path));
 
-    private static AloePackageMetadata ReadMetadata(string path, ReadOnlyMemory<byte> content)
+    internal static AloePackageMetadata ReadMetadata(string path, ReadOnlyMemory<byte> content)
     {
         try
         {

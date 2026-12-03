@@ -3,7 +3,7 @@
 Status: Accepted (option A)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user response「A」
-Implementation status: Not implemented. Product acceptance requires `.local/package-repository-<date>/acceptance.json`.
+Implementation status: Implemented 2026-12-03 (AloePackageArchive, AloePackageRepository, `aloec pack`, `aloec repo add|list|verify`, PackageRepositoryTests, EN/JA package spec and build tools 6.4). Product acceptance: `.local/package-repository-20261203/acceptance.json`.
 Rubric: P08 (External registry protocol and metadata retrieval). Publisher trust/signatures (former P11) are deferred to the HTTPS extension decision.
 
 ## 問題
@@ -37,3 +37,11 @@ Rubric: P08 (External registry protocol and metadata retrieval). Publisher trust
 ## 受入テスト（実装時）
 
 索引とアーカイブの形式、`pack` の決定性、`repo add` による登録・同一ハッシュの再登録・異なるハッシュの上書き拒否、索引の置き換えの安全性、SHA-256不一致と `package.meta.json` 不一致のエラー、複数の取得元の順序とハッシュ不一致のエラー、URL指定の未対応エラー、展開サイズ上限。両TFM全テスト、Release、英日のパッケージ仕様とビルドツール仕様の追記。
+
+## 実装上の確定事項（2026-12-03）
+
+- コマンドは `aloec pack --meta <file.meta.json> [--abc <file.abc>] --output <file.aloepkg> [--readme <README>] [--format zip]`、`aloec repo add --repo <folder> <package.aloepkg>`、`aloec repo list --source <folder>...`、`aloec repo verify --source <folder>... --name <name> --version <version>` です。`pack` の `--format` は `zip` のみで、既存の出力ファイルは上書きしません。
+- アーカイブの項目は `package.abc`、`package.meta.json`、任意の `README` / `README.md` / `README.txt` のいずれか1つだけです。それ以外の項目・重複・どちらかの欠落はエラーです。日時は1980-01-01、属性は0に固定します。圧縮後のバイト列は同じ.NETの実行環境で同じになります（.NETの版をまたいだ一致は保証しません。決定0057と同じ）。
+- 索引の `file` は正規の相対パス `<name>/<version>/<name>-<version>.aloepkg` に限ります（`..` 等によるリポジトリ外の参照を防ぐため）。リポジトリで扱うパッケージ名はASCIIの英数字、`_`、`-`、`.` で、`..` を含まないものに限ります。
+- 複数の取得元のハッシュ不一致を検出するため、見つかった後も残りの取得元の索引を読みます。
+- `repo add` は、索引に未登録でも同じ場所に内容の異なるファイルが既にあれば拒否します。
