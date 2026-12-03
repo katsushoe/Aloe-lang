@@ -408,7 +408,7 @@ stdin
         <h2>4. 条件分岐 / 並び替え</h2>
 
         <h3>4.1 <code>if</code> / <code>elseif</code> / <code>else</code></h3>
-        <p>決定0055により、旧来の <code>if</code> / <code>elseif</code> / <code>else</code> フィルター名は、条件付きのパイプライン段に置き換えられました。<code>source |: (条件) =&gt; 動作 elseif (条件) =&gt; 動作 else =&gt; 動作 | result;</code> は各要素について上から条件を評価し、最初に一致した1つの動作だけを適用します。<code>else</code> がない場合、条件に合わない要素は加工せずにそのまま流れます。<code>source |: (条件) | result;</code> は条件に合う要素だけを残します。動作は <code>drop</code> か、<code>pipe&lt;string&gt;</code> に対する1件ずつ処理する文字列フィルター（tolower、toupper、ltrim、rtrim、trim、camelcase、pascalcase、snakecase、quote_meta、urlencode、urldecode、htmlspecialchars、htmlspecialchars_decode、html_entity_decode、strip_tags）で、出力は入力順を保ちます。条件には要素自身 <code>.</code>、構造体の直接のフィールド <code>.Field</code>、int・float・decimal・char・string・boolのリテラル、enumメンバー、<code>== != &lt; &lt;= &gt; &gt;=</code>、<code>and</code> / <code>or</code> / <code>not</code>、括弧を使え、関数呼び出しや副作用はありません。比較の両辺は同じ型とし、boolとenumは等値比較だけです。型の不一致、存在しないフィールド、未対応の動作、位置の誤った <code>else</code> はコンパイルエラーです。比較規則は決定0054に従います。</p>
+        <p>決定0055により、旧来の <code>if</code> / <code>elseif</code> / <code>else</code> フィルター名は、条件付きのパイプライン段に置き換えられました。<code>source |: (条件) =&gt; 動作 elseif (条件) =&gt; 動作 else =&gt; 動作 | result;</code> は各要素について上から条件を評価し、最初に一致した1つの動作だけを適用します。<code>else</code> がない場合、条件に合わない要素は加工せずにそのまま流れます。<code>source |: (条件) | result;</code> は条件に合う要素だけを残します。動作は <code>drop</code> か、<code>pipe&lt;string&gt;</code> に対する1件ずつ処理する文字列フィルター（tolower、toupper、ltrim、rtrim、trim、camelcase、pascalcase、snakecase、quote_meta、urlencode、urldecode、htmlspecialchars、htmlspecialchars_decode、html_entity_decode、strip_tags）で、出力は入力順を保ちます。条件には要素自身 <code>.</code>、構造体の直接のフィールド <code>.Field</code>、int・float・decimal・char・string・boolのリテラル、enumメンバー、<code>+ - * / %</code>（決定0077。<code>+</code> は数値の加算、または両辺がstringの連結）、<code>== != &lt; &lt;= &gt; &gt;=</code>、<code>and</code> / <code>or</code> / <code>not</code>、括弧を使え、関数呼び出しや副作用はありません。比較の両辺は同じ型とし、boolとenumは等値比較だけです。型の不一致、存在しないフィールド、未対応の動作、位置の誤った <code>else</code> はコンパイルエラーです。比較規則は決定0054に従います。</p>
         <p>
           これらは「条件に応じて要素を通過させる」フィルタ群であり、1 つの複合フィルタとして解釈される。
         </p>
@@ -433,8 +433,19 @@ stdin
           <li><code>else</code> は「どの条件にも一致しなかった要素」を通す最終ブランチ。</li>
         </ul>
 
-        <h3>4.2 <code>switch</code></h3>
-        <p>決定0056により、switchの段を定義します。<code>source |: switch (.Kind) : Kind.Note =&gt; trim, Kind.Raw or Kind.Bin =&gt; drop, default =&gt; tolower | result;</code>。キーは要素自身 <code>.</code> または構造体の直接のフィールド <code>.Field</code> です。値はキーと同じ型のリテラルまたはenumメンバーで、1つの分岐に <code>or</code> で複数並べられます。値の重複はコンパイルエラーです。キーと等しい値を持つ最初の分岐を適用します（等しさは決定0054に従います）。<code>default =&gt; 動作</code>（短縮形 <code>_ =&gt; 動作</code>）は末尾に置き、省略した場合は一致しない要素をそのまま流します。動作は決定0055と同じ（<code>drop</code> または1件ずつ処理する文字列フィルター）で、出力は入力順を保ちます。この段は決定0055の評価の仕組みで実行されます。単独の <code>_</code> は識別子にはなりません。</p>
+        <h4>4.1.1 <code>while</code> / <code>map</code>（決定0077）</h4>
+        <pre><code>lines
+    |: while (. != "")
+    |: map ("LINE: " + .)
+    | shown;</code></pre>
+        <ul>
+          <li><code>|: while (条件)</code>: 条件が真の間、要素をそのまま次の段へ流します。最初に偽になった要素は捨て、その時点で出力を閉じます。それ以降の入力は読み捨てるため、上流が書き続けてもデッドロックしません。入出力の型は同じです。</li>
+          <li><code>|: map (式)</code>: 各要素 <code>.</code> を式の値に置き換えます。出力の型は式の型（int、byte、bool、string、char、float、decimal）で、宛先のパイプ型が一致しなければコンパイルエラーです。構造体などの値をそのまま返す式は使えません。</li>
+          <li>条件と式は4.1の条件と同じ書き方です（<code>.</code>、<code>.Field</code>、リテラル、enumメンバー、<code>+ - * / %</code>、比較、<code>and</code> / <code>or</code> / <code>not</code>、括弧）。関数呼び出しは使えません。算術はVMの規則（int32の桁あふれ・ゼロ除算は実行時エラー、decimalとfloatの混在はコンパイルエラー）に従います。</li>
+          <li>文字列の <code>+</code> は両辺がstringの場合だけ連結します。片方だけがstringの場合はコンパイルエラーで、暗黙の文字列変換はしません。</li>
+        </ul>
+
+        <h3>4.2 <code>switch</code></h3>        <p>決定0056により、switchの段を定義します。<code>source |: switch (.Kind) : Kind.Note =&gt; trim, Kind.Raw or Kind.Bin =&gt; drop, default =&gt; tolower | result;</code>。キーは要素自身 <code>.</code> または構造体の直接のフィールド <code>.Field</code> です。値はキーと同じ型のリテラルまたはenumメンバーで、1つの分岐に <code>or</code> で複数並べられます。値の重複はコンパイルエラーです。キーと等しい値を持つ最初の分岐を適用します（等しさは決定0054に従います）。<code>default =&gt; 動作</code>（短縮形 <code>_ =&gt; 動作</code>）は末尾に置き、省略した場合は一致しない要素をそのまま流します。動作は決定0055と同じ（<code>drop</code> または1件ずつ処理する文字列フィルター）で、出力は入力順を保ちます。この段は決定0055の評価の仕組みで実行されます。単独の <code>_</code> は識別子にはなりません。</p>
         <p class="sig">
           Namespace: <code>aloe.filter</code><br>
           filter switch : pipe&lt;T&gt; -&gt; pipe&lt;T&gt;（詳細仕様は今後追加予定）

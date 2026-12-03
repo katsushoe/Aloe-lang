@@ -487,6 +487,7 @@ print(x);
       <li><strong>代入は値コピーとして観測される。</strong> 実装は内部共有などの最適化を行ってよいが、その有無は仕様上観測できない。</li>
       <li><strong>string は不変（immutable）</strong>であり、既存の string の内容を書き換える操作は存在しない。連結や置換は新しい string を返す。</li>
       <li><strong>比較演算子 <code>==</code> は内容比較</strong>である（参照比較ではない）。</li>
+      <li><strong>連結演算子 <code>+</code></strong>（決定0077）：両辺が string の場合だけ連結し、新しい string を返す。片方だけが string の式（<code>"n=" + 3</code> など）はコンパイルエラーで、暗黙の文字列変換はしない。直接WASMでは未対応。</li>
       <li><strong>値型に対する破棄は言語仕様として持たない。</strong></li>
       <li><code>object</code> へ代入する場合、string は常に <code>String</code> box object に boxing される（2.4参照）。</li>
     </ul>

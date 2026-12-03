@@ -142,12 +142,12 @@ public sealed partial class AloeCompiler
 
         private JsonNode ParseConditionComparison(ExprType elementType, string elementName, out ExprType type)
         {
-            var left = ParseConditionPrimary(elementType, elementName, out type, out var leftClass);
+            var left = ParseStageAdditive(elementType, elementName, out type, out var leftClass);
             if (Current.Kind is not (TokenKind.EqualEqual or TokenKind.BangEqual or TokenKind.Less or
                 TokenKind.LessEqual or TokenKind.Greater or TokenKind.GreaterEqual))
                 return left;
             var op = Advance();
-            var right = ParseConditionPrimary(elementType, elementName, out var rightType, out var rightClass);
+            var right = ParseStageAdditive(elementType, elementName, out var rightType, out var rightClass);
             if (type != rightType || type == ExprType.Enum && leftClass != rightClass)
                 throw Error(op, $"Cannot compare {FormatType(type)} with {FormatType(rightType)} in a condition.");
             var ordered = op.Kind is not (TokenKind.EqualEqual or TokenKind.BangEqual);
@@ -256,7 +256,7 @@ public sealed partial class AloeCompiler
                     type = ExprType.Bool;
                     return Literal("bool", token.Lexeme == "true" ? "true" : "false");
             }
-            throw Error(token, "Conditions accept '.', '.Field', literals, enum members, comparisons, and/or/not and parentheses only.");
+            throw Error(token, "Stage expressions accept '.', '.Field', literals, enum members, + - * / %, comparisons, and/or/not and parentheses only.");
         }
 
         /// <summary>

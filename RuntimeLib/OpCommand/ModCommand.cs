@@ -10,7 +10,12 @@ namespace Aloe.RuntimeLib.OpCommand
         {
             var right = vm.Pop();
             var left = vm.Pop();
+            vm.Push(Compute(left, right));
+        }
 
+        /// <summary>Remainder with the MOD opcode semantics (also used by decision 0077 stage expressions).</summary>
+        internal static AloeValue Compute(AloeValue left, AloeValue right)
+        {
 
             if ((!left.IsInt && !left.IsByte && !left.IsFloat && !left.IsDecimal) ||
                 (!right.IsInt && !right.IsByte && !right.IsFloat && !right.IsDecimal))
@@ -30,8 +35,7 @@ namespace Aloe.RuntimeLib.OpCommand
                 if (decimalDivisor == 0)
                     throw new ZeroDivisionException("Modulo by zero.");
 
-                vm.Push(AloeValue.FromDecimal(left.AsDecimal % decimalDivisor));
-                return;
+                return AloeValue.FromDecimal(left.AsDecimal % decimalDivisor);
             }
 
 
@@ -44,8 +48,7 @@ namespace Aloe.RuntimeLib.OpCommand
 
                 // The mathematical remainder is zero, even though CLR's rem
                 // instruction can overflow for MinValue / -1.
-                vm.Push(AloeValue.FromInt(rightValue == -1 ? 0 : leftValue % rightValue));
-                return;
+                return AloeValue.FromInt(rightValue == -1 ? 0 : leftValue % rightValue);
             }
 
 
@@ -59,7 +62,7 @@ namespace Aloe.RuntimeLib.OpCommand
             if (!float.IsFinite(remainder))
                 throw new OverflowException("Floating-point modulo produced a non-finite result.");
 
-            vm.Push(AloeValue.FromFloat(remainder));
+            return AloeValue.FromFloat(remainder);
         }
     }
 }

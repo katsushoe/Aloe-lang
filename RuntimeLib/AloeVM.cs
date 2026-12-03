@@ -93,7 +93,11 @@ namespace Aloe.RuntimeLib
             public SortFilterSchema? SortSchema { get; }
             public OptionSortSchema? OptionSortSchema { get; init; }
             public ConditionalStageSchema? ConditionalSchema { get; init; }
-            public bool IsBuiltinFilter => FunctionIndex is >= -50 and <= -1;
+            public bool IsBuiltinFilter => FunctionIndex is >= -52 and <= -1;
+            /// <summary>Decision 0077: the while condition (-51) or map expression (-52).</summary>
+            public ConditionNode? StageExpression { get; init; }
+            /// <summary>Decision 0077: set when a while stage met its first false element; later input is drained.</summary>
+            public bool StageStopped { get; set; }
             public ResultFilterInfo? Result { get; init; }
             /// <summary>Decision 0061: the AES key copied at bind time; zeroed and cleared after use.</summary>
             public byte[]? Key { get; set; }
@@ -1576,13 +1580,13 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.PipeBindFilter:
                     {
                         var functionIndexValue = Pop();
-                        if (!functionIndexValue.IsInt || functionIndexValue.AsInt < -50 || functionIndexValue.AsInt >= _module.Functions.Count)
+                        if (!functionIndexValue.IsInt || functionIndexValue.AsInt < -52 || functionIndexValue.AsInt >= _module.Functions.Count)
                             throw new VmException("PipeBindFilter expects a valid filter function index.");
                         string? stringArgument = null;
                         byte[]? aesKey = null;
                         if (IsAesFilter((int)functionIndexValue.AsInt))
                             aesKey = ReadAesKey(Pop(), (int)functionIndexValue.AsInt);
-                        if (functionIndexValue.AsInt is -7 or -8 or -9 or -10 or -30 or -34 or -35 or -43 or -44)
+                        if (functionIndexValue.AsInt is -7 or -8 or -9 or -10 or -30 or -34 or -35 or -43 or -44 or -51 or -52)
                         {
                             var argumentValue = Pop();
                             if (!argumentValue.IsString)
@@ -1597,6 +1601,7 @@ namespace Aloe.RuntimeLib
                         SortFilterSchema? sortSchema = null;
                         OptionSortSchema? optionSortSchema = null;
                         ConditionalStageSchema? conditionalSchema = null;
+                        ConditionNode? stageExpression = null;
                         if (functionIndexValue.AsInt is -15 or -16)
                         {
                             if (input.TypeName != "pipe<byte>" || output.TypeName != "pipe<string>")
@@ -1661,6 +1666,14 @@ namespace Aloe.RuntimeLib
                             if (stringArgument == null || input.TypeName != output.TypeName)
                                 throw new VmException("The conditional stage requires a schema and matching input/output pipes.");
                             conditionalSchema = ParseConditionalStageSchema(stringArgument);
+                        }
+                        else if (functionIndexValue.AsInt is -51 or -52)
+                        {
+                            if (stringArgument == null || functionIndexValue.AsInt == -51 && input.TypeName != output.TypeName)
+                                throw new VmException(functionIndexValue.AsInt == -51
+                                    ? "The while stage requires a schema and matching input/output pipes."
+                                    : "The map stage requires a schema.");
+                            stageExpression = ParsePipelineStageSchema(stringArgument, functionIndexValue.AsInt == -51 ? "cond" : "expr");
                         }
                         else if (functionIndexValue.AsInt == -43)
                         {
@@ -1740,7 +1753,7 @@ namespace Aloe.RuntimeLib
                         else if ((functionIndexValue.AsInt is >= -20 and <= -1 or -22 or -23 or -25 or -26) &&
                             (input.TypeName != "pipe<string>" || output.TypeName != "pipe<string>"))
                             throw new VmException("Standard string filters require pipe<string> input and output.");
-                        input.Filters.Add(new FilterBinding((int)functionIndexValue.AsInt, outputValue.AsObjectId, stringArgument, jsonSchema, sortSchema) { OptionSortSchema = optionSortSchema, ConditionalSchema = conditionalSchema, Key = aesKey });
+                        input.Filters.Add(new FilterBinding((int)functionIndexValue.AsInt, outputValue.AsObjectId, stringArgument, jsonSchema, sortSchema) { OptionSortSchema = optionSortSchema, ConditionalSchema = conditionalSchema, StageExpression = stageExpression, Key = aesKey });
                         if (input.IsClosed || input.Values.Count > 0)
                             SchedulePipeFilters(inputValue.AsObjectId, input);
                         break;
@@ -2019,6 +2032,11 @@ namespace Aloe.RuntimeLib
             if (context.Binding!.FunctionIndex == -44)
             {
                 RunConditionalStageQuantum(context);
+                return;
+            }
+            if (context.Binding!.FunctionIndex is -51 or -52)
+            {
+                RunPipelineStageQuantum(context);
                 return;
             }
             if (context.Binding!.FunctionIndex == -42)

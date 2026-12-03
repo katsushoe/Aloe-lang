@@ -96,24 +96,18 @@ let name: string = "Aloe";
 
 ```aloe
 function main(args: string[]): int {
-    let lines: pipe<string> = pipe<string>.create();
-
-
     stdin
-      | filter(utf8)       // byte -> string
-      | filter(lineSplit)  // string -> string（1 行ごと）
-      | lines;
-
-
-    foreach (line in lines) {
-        if (line == "") { break; }
-        print("LINE: " + line);
-    }
-
+      |: utf8                    // byte -> string
+      |: lineSplit               // string -> string（1 行ごと）
+      |: while (. != "")         // 最初の空行で止める
+      |: map ("LINE: " + .)      // 各行を変換する
+      | stdout;
 
     return 0; // 終了コード
 }
 ```
+
+`|: while (条件)` は条件が偽になるまで要素を流し、`|: map (式)` は各要素 `.` を式の値に置き換えます（決定0077）。`+` は string 同士を連結します。`stdin` / `stdout` は仕様上の記法で、コンパイラはまだ実装していません。`while` / `map` の段と文字列連結は、任意の `pipe<T>` 変数に対して現在動作します。
 
 
 ### filter の定義

@@ -2575,6 +2575,13 @@ namespace Aloe.CompilerLib
                             filters.Add(ParseSwitchStage(filters.Count == 0 ? source.ClassName! : filters[^1].OutputPipeType));
                             continue;
                         }
+                        if (Current.Lexeme is "while" or "map" && Peek(1).Kind == TokenKind.LParen)
+                        {
+                            // Decision 0077: while / map stages.
+                            var stageInput = filters.Count == 0 ? source.ClassName! : filters[^1].OutputPipeType;
+                            filters.Add(Current.Lexeme == "while" ? ParseWhileStage(stageInput) : ParseMapStage(stageInput));
+                            continue;
+                        }
                         if (Check(TokenKind.LParen))
                         {
                             // Decision 0055: conditional stage.
@@ -2811,7 +2818,7 @@ namespace Aloe.CompilerLib
                         {
                             Emit(EnumOpcode.LoadLocal, currentSlot);
                             Emit(EnumOpcode.LoadLocal, outputSlot);
-                            if (filter.FunctionIndex is -7 or -8 or -9 or -10 or -30 or -34 or -35 or -43 or -44)
+                            if (filter.FunctionIndex is -7 or -8 or -9 or -10 or -30 or -34 or -35 or -43 or -44 or -51 or -52)
                                 Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(filter.StringArgument!)));
                             if (filter.FunctionIndex is -49 or -50)
                                 Emit(EnumOpcode.LoadLocal, filter.KeySlot ?? throw Error(sourceToken,
@@ -3436,6 +3443,18 @@ namespace Aloe.CompilerLib
                     var op = Advance();
                     var rightStart = _code.Count;
                     var right = ParseMultiplicative();
+                    if (op.Kind == TokenKind.Plus && type == ExprType.String && right == ExprType.String)
+                    {
+                        // Decision 0077: string + string concatenates; no implicit conversion of other types.
+                        if (_forWasm)
+                            throw Error(op, "String concatenation is unsupported by direct WASM.");
+                        Emit(EnumOpcode.Add);
+                        leftName = null;
+                        _lastExpressionClassName = null;
+                        continue;
+                    }
+                    if (op.Kind == TokenKind.Plus && (type == ExprType.String || right == ExprType.String))
+                        throw Error(op, "Operator '+' concatenates only two string operands; other types are not converted implicitly.");
                     UnboxOperatorOperands(op, ref type, leftName, ref right, _lastExpressionClassName, rightStart);
                     RequireNumericBinary(op, type, right);
 

@@ -96,24 +96,18 @@ You can describe data pipelines at the language level.
 
 ```aloe
 function main(args: string[]): int {
-    let lines: pipe<string> = pipe<string>.create();
-
-
     stdin
-      | filter(utf8)       // byte -> string
-      | filter(lineSplit)  // string -> string (one line each)
-      | lines;
-
-
-    foreach (line in lines) {
-        if (line == "") { break; }
-        print("LINE: " + line);
-    }
-
+      |: utf8                    // byte -> string
+      |: lineSplit               // string -> string (one line each)
+      |: while (. != "")         // stop at the first empty line
+      |: map ("LINE: " + .)      // transform each line
+      | stdout;
 
     return 0; // exit code
 }
 ```
+
+`|: while (condition)` passes elements until the condition becomes false, and `|: map (expression)` replaces each element `.` with the expression's value (decision 0077). `+` concatenates two strings. `stdin` / `stdout` are specification notation and are not yet implemented by the compiler; the `while` / `map` stages and string concatenation work today on any `pipe<T>` variable.
 
 
 ### Defining a Filter

@@ -62,6 +62,10 @@ public sealed partial class AloeVm
             "and" or "or" => new ConditionNode(op, ParseConditionNode(element.GetProperty("l"), depth + 1),
                 ParseConditionNode(element.GetProperty("r"), depth + 1), null, null, 0, default),
             "not" => new ConditionNode(op, ParseConditionNode(element.GetProperty("e"), depth + 1), null, null, null, 0, default),
+            // Decision 0077: stage expressions.
+            "concat" or "add" or "sub" or "mul" or "div" or "mod" => new ConditionNode(op, ParseConditionNode(element.GetProperty("l"), depth + 1),
+                ParseConditionNode(element.GetProperty("r"), depth + 1), null, null, 0, default),
+            "neg" => new ConditionNode(op, ParseConditionNode(element.GetProperty("e"), depth + 1), null, null, null, 0, default),
             "cmp" => new ConditionNode(op, ParseConditionNode(element.GetProperty("l"), depth + 1),
                 ParseConditionNode(element.GetProperty("r"), depth + 1),
                 element.GetProperty("c").GetString() is var c && c is "==" or "!=" or "<" or "<=" or ">" or ">=" ? c
@@ -98,6 +102,13 @@ public sealed partial class AloeVm
             : throw new VmException("The conditional stage expects a struct element with the referenced field."),
         "lit" => node.Literal,
         "cmp" => AloeValue.FromBool(CompareCondition(node, element)),
+        "concat" => EvaluateConcat(node, element),
+        "add" => EvaluateCondition(node.Left!, element) + EvaluateCondition(node.Right!, element),
+        "sub" => EvaluateCondition(node.Left!, element) - EvaluateCondition(node.Right!, element),
+        "mul" => EvaluateCondition(node.Left!, element) * EvaluateCondition(node.Right!, element),
+        "div" => EvaluateCondition(node.Left!, element) / EvaluateCondition(node.Right!, element),
+        "mod" => OpCommand.ModCommand.Compute(EvaluateCondition(node.Left!, element), EvaluateCondition(node.Right!, element)),
+        "neg" => EvaluateNegation(EvaluateCondition(node.Left!, element)),
         _ => throw new VmException("The conditional stage condition is invalid.")
     };
 
