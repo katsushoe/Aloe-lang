@@ -26,6 +26,7 @@ internal static class Program
                 "package-db" => PackageDb(args),
                 "pack" => Pack(args),
                 "repo" => Repo(args),
+                "cache" => Cache(args),
                 _ => UnknownCommand(args[0])
             };
         }
@@ -209,7 +210,7 @@ internal static class Program
 
     private static int Repo(string[] args)
     {
-        if (args.Length < 2) throw new ArgumentException("Usage: aloec repo <add|list|verify> [options]");
+        if (args.Length < 2) throw new ArgumentException("Usage: aloec repo <add|list|verify|fetch> [options]");
         var operation = args[1].ToLowerInvariant();
         switch (operation)
         {
@@ -234,12 +235,20 @@ internal static class Program
             }
             case "list":
             case "verify":
+            case "fetch":
             {
                 var sources = new List<string>();
                 var single = new Dictionary<string, string>(StringComparer.Ordinal);
-                var allowed = operation == "list" ? new[] { "--name" } : ["--name", "--version"];
+                var offline = false;
+                var allowed = operation switch
+                {
+                    "list" => new[] { "--name" },
+                    "verify" => ["--name", "--version"],
+                    _ => ["--name", "--version", "--cache"]
+                };
                 for (var i = 2; i < args.Length; i++)
                 {
+                    if (operation == "fetch" && args[i] == "--offline" && !offline) { offline = true; continue; }
                     if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                         throw new ArgumentException($"Option {args[i]} requires a value.");
                     if (args[i] == "--source") sources.Add(args[++i]);
@@ -254,7 +263,14 @@ internal static class Program
                         "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$",
                         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
                     foreach (var listing in AloePackageRepository.List(sources).Where(l => matcher is null || matcher.IsMatch(l.Package.Name)))
-                        Console.WriteLine($"{listing.Package.Name}	{listing.Package.Version}	{listing.Package.Sha256}	{listing.Source}");
+                        Console.WriteLine($"{listing.Package.Name}\t{listing.Package.Version}\t{listing.Package.Sha256}\t{listing.Source}");
+                    return 0;
+                }
+                if (operation == "fetch")
+                {
+                    var cache = single.TryGetValue("--cache", out var cacheRoot) ? new AloePackageCache(cacheRoot) : AloePackageCache.Default;
+                    var acquired = cache.Acquire(sources, RequirePackageDbOption(single, "--name"), RequirePackageDbOption(single, "--version"), offline);
+                    Console.WriteLine($"{(acquired.Reused ? "Cached" : "Acquired")} {acquired.Package.Name}@{acquired.Package.Version} sha256 {acquired.Package.Sha256} at {acquired.CachePath}");
                     return 0;
                 }
                 var fetched = AloePackageRepository.Fetch(sources, RequirePackageDbOption(single, "--name"), RequirePackageDbOption(single, "--version"));
@@ -263,6 +279,60 @@ internal static class Program
             }
             default:
                 throw new ArgumentException($"Unknown repo operation: {operation}");
+        }
+    }
+
+    private static int Cache(string[] args)
+    {
+        if (args.Length < 2) throw new ArgumentException("Usage: aloec cache <list|verify|clean> [options]");
+        var operation = args[1].ToLowerInvariant();
+        string? root = null;
+        var unused = false;
+        var locks = new List<string>();
+        var databases = new List<string>();
+        for (var i = 2; i < args.Length; i++)
+        {
+            if (operation == "clean" && args[i] == "--unused" && !unused) { unused = true; continue; }
+            if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException($"Option {args[i]} requires a value.");
+            if (args[i] == "--cache" && root is null) root = args[++i];
+            else if (operation == "clean" && args[i] == "--lock") locks.Add(args[++i]);
+            else if (operation == "clean" && args[i] == "--package-db") databases.Add(args[++i]);
+            else throw new ArgumentException($"Unknown or repeated cache option: {args[i]}");
+        }
+        if (!unused && (locks.Count > 0 || databases.Count > 0))
+            throw new ArgumentException("Options --lock and --package-db require --unused.");
+        if (unused && locks.Count == 0 && databases.Count == 0)
+            throw new ArgumentException("cache clean --unused requires at least one --lock or --package-db of the project.");
+        var cache = root is null ? AloePackageCache.Default : new AloePackageCache(root);
+        switch (operation)
+        {
+            case "list":
+                foreach (var entry in cache.List())
+                    Console.WriteLine($"{entry.Sha256}\t{entry.Size}\t{entry.Name ?? "?"}\t{entry.Version ?? "?"}");
+                return 0;
+            case "verify":
+                var bad = 0;
+                foreach (var result in cache.Verify().Where(result => !result.Ok))
+                {
+                    bad++;
+                    Console.WriteLine($"MISMATCH\t{result.Path}\t{result.ActualSha256 ?? "invalid file name"}");
+                }
+                Console.WriteLine(bad == 0 ? "All cached archives match their SHA-256 names." : $"{bad} cached file(s) failed verification (not deleted).");
+                return bad == 0 ? 0 : 1;
+            case "clean":
+                if (unused)
+                {
+                    var removed = cache.CleanUnused(locks, databases);
+                    Console.WriteLine($"Removed {removed.Count} unused cached archive(s).");
+                }
+                else
+                {
+                    Console.WriteLine($"Removed {cache.Clean()} cached archive(s).");
+                }
+                return 0;
+            default:
+                throw new ArgumentException($"Unknown cache operation: {operation}");
         }
     }
 
@@ -324,6 +394,9 @@ internal static class Program
         Console.WriteLine("  aloec repo add --repo <folder> <package.aloepkg>");
         Console.WriteLine("  aloec repo list --source <folder> [--source <folder>...] [--name pattern]");
         Console.WriteLine("  aloec repo verify --source <folder> [--source <folder>...] --name name --version 1.2.3");
+        Console.WriteLine("  aloec repo fetch --source <folder> [--source <folder>...] --name name --version 1.2.3 [--offline] [--cache dir]");
+        Console.WriteLine("  aloec cache <list|verify|clean> [--cache dir]");
+        Console.WriteLine("  aloec cache clean --unused [--lock aloe.lock.json]... [--package-db package-db.json]... [--cache dir]");
         Console.WriteLine("  aloec package-db resolve-ranges --name name --version-range \"1.x\" [--max-attempts 10000] [--lock aloe.lock.json] [--package-db path]");
         Console.WriteLine("  aloec package-db update-lock --name name --version-range \">=1.2.0 <2.0.0\" --out aloe.lock.json [--max-attempts 10000] [--package-db path]");
         Console.WriteLine("  aloec package-db resolve --name name --version 1.2.3 [--package-db path]");

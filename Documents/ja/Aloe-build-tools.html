@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe ビルドツール仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="4" />
+  <meta name="edit-version" content="5" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -614,6 +614,21 @@ aloec repo verify --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &l
           <li>グローバル領域のパスは実装仕様で定義される。</li>
         </ul>
       </li>
+    </ul>
+
+    <h3>7.3 実装済みのパッケージキャッシュ（決定0072）</h3>
+    <pre><code>aloec repo fetch --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &lt;name&gt; --version &lt;version&gt; [--offline] [--cache &lt;dir&gt;]
+aloec cache list [--cache &lt;dir&gt;]
+aloec cache verify [--cache &lt;dir&gt;]
+aloec cache clean [--cache &lt;dir&gt;]
+aloec cache clean --unused [--lock &lt;aloe.lock.json&gt;]... [--package-db &lt;package-db.json&gt;]... [--cache &lt;dir&gt;]
+</code></pre>
+    <ul>
+      <li>キャッシュはPC全体で1つで、<code>&lt;インストールルート&gt;\data\package-cache\sha256\&lt;sha256&gt;.aloepkg</code> に置く（インストールルートは <code>ALOE_INSTALL_ROOT</code>、既定 <code>E:\Aloe</code>。<code>--cache</code> で場所を変更できる）。ファイル名はアーカイブのSHA-256で、同じ中身は1つだけ保管する。</li>
+      <li><code>repo fetch</code> は索引のハッシュと同じファイルがキャッシュにあれば再利用する。なければキャッシュと同じフォルダー内の一意な名前の一時ファイルへSHA-256を計算しながらコピーし、索引の値と一致した場合だけハッシュの名前で公開する。不一致・読み取り失敗・中断では一時ファイルを消す。同じパッケージの同時取得も安全。</li>
+      <li>キャッシュのファイルは使うたびにハッシュを再計算し、ファイル名と一致しなければ使わない。<code>cache verify</code> はそのようなファイルを報告して終了コード1を返す。自動削除はしない。</li>
+      <li><code>--offline</code> は取得元を読まず、各取得元の索引を最後に取得した写しとキャッシュのアーカイブだけを使う。キャッシュにない場合はエラー。</li>
+      <li><code>cache clean</code> はキャッシュのアーカイブと索引をすべて削除する。<code>cache clean --unused</code> は、指定したロックファイル（名前・版・内容のハッシュ）または索引（名前・版）から参照されるものを残し、残りを削除する。プロジェクトファイル（決定0073）ができるまでは、これらのファイルの指定でプロジェクトを表す。</li>
     </ul>
 
     <hr />

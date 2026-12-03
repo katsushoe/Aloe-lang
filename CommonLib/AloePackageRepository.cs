@@ -81,10 +81,13 @@ public static class AloePackageRepository
     /// the same identity with a different SHA-256 in another source is an error.
     /// </summary>
     public static AloeRepositoryListing Find(IReadOnlyList<string> sources, string name, string version)
+        => FindIn(List(sources), name, version);
+
+    internal static AloeRepositoryListing FindIn(IEnumerable<AloeRepositoryListing> listings, string name, string version)
     {
         AloePackageArchive.RequireSafeIdentity(name, version);
         AloeRepositoryListing? found = null;
-        foreach (var listing in List(sources).Where(l => l.Package.Name == name && l.Package.Version == version))
+        foreach (var listing in listings.Where(l => l.Package.Name == name && l.Package.Version == version))
         {
             if (found is null) found = listing;
             else if (found.Package.Sha256 != listing.Package.Sha256)
@@ -102,16 +105,27 @@ public static class AloePackageRepository
         var bytes = File.ReadAllBytes(path);
         if (AloePackageArchive.Sha256(bytes) != listing.Package.Sha256)
             throw new InvalidDataException($"The archive of '{name}@{version}' does not match the SHA-256 in '{listing.Source}'.");
-        var content = AloePackageArchive.Read(bytes);
-        if (content.Name != name || content.Version != version || !SameDependencies(content.Dependencies, listing.Package.Dependencies))
-            throw new InvalidDataException($"The package.meta.json of '{name}@{version}' does not match the repository index.");
-        return new AloeFetchedPackage(listing.Source, listing.Package, bytes, content);
+        return new AloeFetchedPackage(listing.Source, listing.Package, bytes, VerifyContent(listing, bytes));
     }
+
+    /// <summary>Reads an archive whose SHA-256 is already checked and verifies its metadata against the index entry.</summary>
+    internal static AloePackageArchiveContent VerifyContent(AloeRepositoryListing listing, byte[] bytes)
+    {
+        var package = listing.Package;
+        var content = AloePackageArchive.Read(bytes);
+        if (content.Name != package.Name || content.Version != package.Version || !SameDependencies(content.Dependencies, package.Dependencies))
+            throw new InvalidDataException($"The package.meta.json of '{package.Name}@{package.Version}' does not match the repository index.");
+        return content;
+    }
+
+    /// <summary>The archive path of a listing inside its source folder.</summary>
+    internal static string ArchivePath(AloeRepositoryListing listing) =>
+        Path.Combine(listing.Source, listing.Package.File.Replace('/', Path.DirectorySeparatorChar));
 
     private static bool SameDependencies(IReadOnlyList<AloePackageDependency> left, IReadOnlyList<AloePackageDependency> right) =>
         left.Count == right.Count && left.Zip(right).All(pair => pair.First.Name == pair.Second.Name && pair.First.VersionRange == pair.Second.VersionRange);
 
-    private static IEnumerable<string> RequireFolders(IReadOnlyList<string> sources)
+    internal static IReadOnlyList<string> RequireFolders(IReadOnlyList<string> sources)
     {
         ArgumentNullException.ThrowIfNull(sources);
         if (sources.Count == 0) throw new ArgumentException("At least one package source is required.", nameof(sources));
@@ -134,7 +148,20 @@ public static class AloePackageRepository
         }
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            return ParseIndex(File.ReadAllBytes(path), path);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException($"The package repository index '{path}' contains invalid JSON.", exception);
+        }
+    }
+
+    /// <summary>Parses and validates index bytes (also used for the cached copy of a source index).</summary>
+    internal static AloeRepositoryIndex ParseIndex(byte[] bytes, string path)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(bytes);
             var rootElement = document.RootElement;
             Properties(rootElement, "formatVersion", "packages");
             if (rootElement.GetProperty("formatVersion").ValueKind != JsonValueKind.Number ||

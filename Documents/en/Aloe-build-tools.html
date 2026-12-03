@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe Build Tool Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="4" />
+  <meta name="edit-version" content="5" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -621,6 +621,21 @@ aloec repo verify --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &l
           <li>The path of the global location is defined by the implementation.</li>
         </ul>
       </li>
+    </ul>
+
+    <h3>7.3 Implemented package cache (decision 0072)</h3>
+    <pre><code>aloec repo fetch --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &lt;name&gt; --version &lt;version&gt; [--offline] [--cache &lt;dir&gt;]
+aloec cache list [--cache &lt;dir&gt;]
+aloec cache verify [--cache &lt;dir&gt;]
+aloec cache clean [--cache &lt;dir&gt;]
+aloec cache clean --unused [--lock &lt;aloe.lock.json&gt;]... [--package-db &lt;package-db.json&gt;]... [--cache &lt;dir&gt;]
+</code></pre>
+    <ul>
+      <li>The cache is shared by the whole machine: <code>&lt;install root&gt;\data\package-cache\sha256\&lt;sha256&gt;.aloepkg</code> (install root from <code>ALOE_INSTALL_ROOT</code>, default <code>E:\Aloe</code>; <code>--cache</code> overrides the folder). The file name is the archive SHA-256, so identical content is stored once.</li>
+      <li><code>repo fetch</code> reuses a cached archive with the indexed hash; otherwise it copies the archive into a uniquely named temporary file in the cache folder while hashing, and publishes it under its hash only when the hash matches the index. Mismatches, read failures and interruptions delete the temporary file. Concurrent fetches of the same package are safe.</li>
+      <li>Every use recomputes the cached file hash; a file whose content no longer matches its name is not used. <code>cache verify</code> reports such files and exits with 1; nothing is deleted automatically.</li>
+      <li><code>--offline</code> reads no source: it uses the last fetched copy of each source index and the cached archives, and fails when a package is not cached.</li>
+      <li><code>cache clean</code> deletes all cached archives and indexes. <code>cache clean --unused</code> keeps archives referenced by the given lock files (name, version and content hashes) or package indexes (name and version) and deletes the rest; until project files (decision 0073) exist, the project is given by these files.</li>
     </ul>
 
     <hr />
