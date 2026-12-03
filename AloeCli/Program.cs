@@ -110,7 +110,7 @@ internal static class Program
     private static int PackageDb(string[] args)
     {
         if (args.Length < 2)
-            throw new ArgumentException("Usage: aloec package-db <list|add|remove|resolve|lock|verify-lock> [options]");
+            throw new ArgumentException("Usage: aloec package-db <list|add|remove|resolve|resolve-ranges|lock|update-lock|verify-lock> [options]");
 
         var operation = args[1].ToLowerInvariant();
         var allowed = operation switch
@@ -121,6 +121,8 @@ internal static class Program
             "lock" => new HashSet<string>(["--name", "--version", "--version-range", "--out", "--package-db"], StringComparer.Ordinal),
             "verify-lock" => new HashSet<string>(["--lock", "--package-db"], StringComparer.Ordinal),
             "resolve" => new HashSet<string>(["--name", "--version", "--version-range", "--package-db"], StringComparer.Ordinal),
+            "resolve-ranges" => new HashSet<string>(["--name", "--version-range", "--max-attempts", "--lock", "--package-db"], StringComparer.Ordinal),
+            "update-lock" => new HashSet<string>(["--name", "--version-range", "--max-attempts", "--out", "--package-db"], StringComparer.Ordinal),
             _ => throw new ArgumentException($"Unknown package-db operation: {operation}")
         };
         var options = ParsePackageDbOptions(args, allowed);
@@ -151,6 +153,17 @@ internal static class Program
                     : AloePackageDatabase.CreateLock(databasePath,lockName,RequirePackageDbOption(options,"--version"));
                 AloePackageDatabase.WriteLock(lockPath,lockDocument);
                 Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(lockDocument,new System.Text.Json.JsonSerializerOptions{WriteIndented=true}));
+                break;
+            case "resolve-ranges":
+                var transitive = AloePackageDatabase.ResolveTransitive(databasePath, RequirePackageDbOption(options, "--name"),
+                    RequirePackageDbOption(options, "--version-range"), PackageDbAttemptLimit(options),
+                    options.TryGetValue("--lock", out var preferredLock) ? Path.GetFullPath(preferredLock) : null);
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(transitive, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                break;
+            case "update-lock":
+                var updated = AloePackageDatabase.UpdateLock(databasePath, RequirePackageDbOption(options, "--name"),
+                    RequirePackageDbOption(options, "--version-range"), RequirePackageDbOption(options, "--out"), PackageDbAttemptLimit(options));
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(updated, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
                 break;
             case "verify-lock":
                 var verifiedPlan=AloePackageDatabase.VerifyLock(databasePath,RequirePackageDbOption(options,"--lock"));
@@ -191,6 +204,14 @@ internal static class Program
         return result;
     }
 
+    private static int PackageDbAttemptLimit(Dictionary<string, string> options)
+    {
+        if (!options.TryGetValue("--max-attempts", out var text)) return AloePackageDatabase.DefaultResolutionAttemptLimit;
+        return int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var limit) && limit > 0
+            ? limit
+            : throw new ArgumentException("Option --max-attempts requires a positive integer.");
+    }
+
     private static string RequirePackageDbOption(Dictionary<string, string> options, string name)
         => options.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value)
             ? value
@@ -223,6 +244,8 @@ internal static class Program
         Console.WriteLine("  aloec package-db <list|add|remove|resolve|lock|verify-lock> [--package-db path]");
         Console.WriteLine("  aloec package-db lock --name name (--version 1.2.3 | --version-range range) --out aloe.lock.json [--package-db path]");
         Console.WriteLine("  aloec package-db verify-lock --lock aloe.lock.json [--package-db path]");
+        Console.WriteLine("  aloec package-db resolve-ranges --name name --version-range \"1.x\" [--max-attempts 10000] [--lock aloe.lock.json] [--package-db path]");
+        Console.WriteLine("  aloec package-db update-lock --name name --version-range \">=1.2.0 <2.0.0\" --out aloe.lock.json [--max-attempts 10000] [--package-db path]");
         Console.WriteLine("  aloec package-db resolve --name name --version 1.2.3 [--package-db path]");
         Console.WriteLine("  aloec package-db resolve --name name --version-range \">=1.2.0 <2.0.0\" [--package-db path]");
     }

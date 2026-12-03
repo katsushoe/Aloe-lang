@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe パッケージ仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="4" />
+  <meta name="edit-version" content="5" />
   <meta name="edit-date" content="2026-11-05T06:58:46+09:00" />
   <style>
     :root {
@@ -367,7 +367,7 @@ package-db.json          // パッケージデータベース（4章参照）
 </code></pre>
     <ul>
       <li><code>name</code> … 依存パッケージ名。</li>
-      <li><code>versionRange</code> … 要求されるバージョンレンジ（書式はビルドツール仕様で定義）。</li>
+      <li><code>versionRange</code> … 要求されるバージョンレンジ（書式は<a href="#transitive-version-ranges">決定0070の範囲</a>。ビルドツール仕様にも記載）。</li>
       <li>依存解決は主にビルドツール側の責務だが、その際の元情報として <code>.meta.json</code> を利用する。</li>
     </ul>
 
@@ -688,7 +688,13 @@ package-db.json          // パッケージデータベース（4章参照）
 aloec package-db lock --name NAME --version-range "&gt;=1.0.0 &lt;2.0.0" --out aloe.lock.json [--package-db INDEX]
 aloec package-db verify-lock --lock aloe.lock.json [--package-db INDEX]</pre>
 <p>作成時は版指定をどちらか1つ必須とし、選択したrootを完全一致で固定します。後から新しい版や無関係な索引項目が増えても更新しません。UTF-8 JSONを原子的に新規作成し、既存ファイルを上書きしません。親ディレクトリは事前に存在する必要があります。作成成功時はlock JSON、検証成功時は現在の完全一致planをJSONで出力します。不一致・欠損・不正入力は非0で終了し、索引・lock・packageを変更しません。</p>
-<p>形式はkind=aloe-package-lock、formatVersion=1、完全一致root{name,version}と、依存先を先にした正規DFS順のpackagesです。各項目はname、version、abcSha256、metaSha256、ソート済みの完全一致dependencies{name,version}を持ちます。hashは小文字64桁のSHA256 hexで、パスやURLを含みません。未知・重複・不足フィールド、不正identity/hash、同名packageの重複、循環、欠損・到達不能なグラフ、不正順序は拒否します。現在のローカル索引から固定rootだけを解決し、全identity・依存・内容のhashを比較します。同じバイト内容での移設は許可し、metadataの空白変更もhash不一致とします。推移依存の版範囲・backtracking、取得、インストール、発行者の信頼・署名は別件です。APIはCreateLock、CreateRangeLock、WriteLock、ReadLock、VerifyLockです。<a href="../decisions/0046-reproducible-local-package-lock.md">決定0046</a>を参照してください。</p></section>
+<p>形式はkind=aloe-package-lock、formatVersion=1、完全一致root{name,version}と、依存先を先にした正規DFS順のpackagesです。各項目はname、version、abcSha256、metaSha256、ソート済みの完全一致dependencies{name,version}を持ちます。hashは小文字64桁のSHA256 hexで、パスやURLを含みません。未知・重複・不足フィールド、不正identity/hash、同名packageの重複、循環、欠損・到達不能なグラフ、不正順序は拒否します。現在のローカル索引から固定rootだけを解決し、全identity・依存・内容のhashを比較します。同じバイト内容での移設は許可し、metadataの空白変更もhash不一致とします。推移依存の版範囲・backtracking（<a href="#transitive-version-ranges">決定0070</a>）、取得、インストール、発行者の信頼・署名は別件です。APIはCreateLock、CreateRangeLock、WriteLock、ReadLock、VerifyLockです。<a href="../decisions/0046-reproducible-local-package-lock.md">決定0046</a>を参照してください。</p></section>
+<section id="transitive-version-ranges"><h3>推移的な版範囲の解決（決定0070）</h3>
+<pre>aloec package-db resolve-ranges --name NAME --version-range RANGE [--max-attempts 10000] [--lock aloe.lock.json] [--package-db INDEX]
+aloec package-db update-lock --name NAME --version-range RANGE --out aloe.lock.json [--max-attempts 10000] [--package-db INDEX]</pre>
+<p>ルートの範囲とメタデータの <code>versionRange</code> は同じ書き方です。完全一致 <code>1.2.3</code>、下限のみ <code>&gt;=1.2.3</code>、区間 <code>&gt;=1.2.3 &lt;2.0.0</code>（ASCII空白1個、下限を含み上限を含まない）、ワイルドカード <code>1.x</code>（= <code>&gt;=1.0.0 &lt;2.0.0</code>）と <code>1.2.x</code>（= <code>&gt;=1.2.0 &lt;1.3.0</code>）です。各部分は決定0031の規則に従います。<code>^</code>、<code>~</code>、プレリリース・ビルド接尾辞、複数範囲の組み合わせは構文エラーです。</p>
+<p>依存関係全体で、同じ名前のパッケージは1つの版だけを選びます。未選択の要求先のうち名前が序数順で最初のものについて、現在のすべての要求を満たす版を新しい順に試し、選んだ版が他の要求と矛盾した場合は直前の選択へ深さ優先で後戻りします。同じ索引からは必ず同じ結果になります。版を1つ試すごとに1回と数え、上限（既定10,000回、<code>--max-attempts</code> で変更）を超えると「search limit reached」エラーです。循環依存はエラーです。解決できない場合は、最初に見つかった矛盾を要求の連鎖で表示します（例: <code>app 1.0.0 → a 1.4.0 requires c &gt;=2.0.0</code> と <code>app 1.0.0 → b 0.3.0 requires c &gt;=1.0.0 &lt;2.0.0</code>）。</p>
+<p>結果はformatVersion 3で、requestedName、requestedRange、indexSha256、attempts、lockUsed、root、依存先を先にした正規順のpackagesを持ちます。各packageはname、version、abcPath、metaPath、abcSha256、metaSha256、満たした要求（requiredBy、range。要求元が指定そのものの場合requiredByはnull）、選ばれた依存先を持ちます。時刻は含みません。<code>--lock</code> を指定すると、ロックファイルの版だけを候補とし、各版がすべての範囲を満たし、グラフとハッシュが一致することを検証します。不一致はエラーとし、黙って再解決しません。再解決は明示的なコマンド <code>update-lock</code> で行い、決定0046の形式のロックファイルを書きます（既存ファイルは原子的に置き換えます）。formatVersion 1（<code>resolve --version</code>）、formatVersion 2（<code>resolve --version-range</code>）、<code>lock</code>、<code>verify-lock</code> は完全一致の意味のまま変えません。解決はローカルの索引を読むだけで変更しません。APIはAloePackageVersionRange.Parse、ResolveTransitive、UpdateLockです。<a href="../decisions/0070-transitive-version-ranges.md">決定0070</a>を参照してください。</p></section>
 </main>
 </div>
 <section id="root-range-selection"><h3>ローカルroot範囲選択（決定0038）</h3>

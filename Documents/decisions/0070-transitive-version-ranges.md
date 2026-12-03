@@ -3,7 +3,7 @@
 Status: Accepted (option A)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user response「A」
-Implementation status: Not implemented. Product acceptance requires `.local/package-ranges-<date>/acceptance.json`.
+Implementation status: Implemented 2026-12-03 (AloePackageVersionRange, AloePackageDatabase.ResolveTransitive / UpdateLock, `aloec package-db resolve-ranges` / `update-lock`, PackageTransitiveResolutionTests, EN/JA package spec and build tools 8.5). Product acceptance: `.local/package-ranges-20261203/acceptance.json`.
 Rubric: P07 (Transitive range reconciliation/backtracking contract). Extends 0031 (exact closure), 0038 (root range selection), 0046 (lock file).
 
 ## 問題
@@ -35,3 +35,12 @@ Rubric: P07 (Transitive range reconciliation/backtracking contract). Extends 003
 ## 受入テスト（実装時）
 
 各範囲の書き方と構文エラー、ワイルドカードの区間への読み替え、1パッケージ1版、最新版の選択、後戻りで解ける組み合わせ、解けない組み合わせの矛盾の連鎖の表示、探索上限、循環依存、決定性（同じ入力で同じ結果）、ロックファイルの優先・不一致のエラー、既存のformatVersion1 / 2の出力の維持。両TFM全テスト、Release、英日のパッケージ仕様とビルドツール仕様の範囲の書き方の追記。
+
+## 実装上の確定事項（2026-12-03）
+
+- 推移的な解決は新しいコマンド `aloec package-db resolve-ranges` で行い、再解決してロックファイルを書く明示的な更新コマンドは `aloec package-db update-lock` です（既存ファイルは原子的に置き換えます）。既存の `resolve` / `lock` / `verify-lock` は完全一致の意味のまま変えていません。
+- 探索は「未選択の要求先のうち名前が序数順で最初のもの」を選び、すべての要求を満たす版を新しい順に試します。版を1つ試すごとに1回と数えます。上限は `--max-attempts`（正の整数）で変更します。
+- 解決できない場合に表示する矛盾の連鎖は、探索中に最初に見つかった矛盾です（最新版の組み合わせが失敗した理由に当たります）。
+- formatVersion 3 は requestedName、requestedRange、indexSha256、attempts、lockUsed、root、packages（name、version、abcPath、metaPath、abcSha256、metaSha256、requirements、dependencies）を持ちます。
+- ロックファイルの形式は0046のまま（依存先は選ばれた完全一致の版）です。`--lock` 指定時はロックファイルの版だけを候補にし、範囲違反・ロックファイルにないパッケージ・グラフやハッシュの不一致はエラーです。
+- メタデータの `versionRange` の構文エラーは、後戻りの対象ではなく即時のエラーです。

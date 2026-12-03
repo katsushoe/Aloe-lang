@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe Build Tool Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="2" />
+  <meta name="edit-version" content="3" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -684,6 +684,18 @@
       </li>
     </ul>
     <p>The exact name/version identity is required. Removing an entry changes only the JSON index; the referenced package files are retained.</p>
+
+    <h3>8.5 Version ranges, <code>resolve-ranges</code> and <code>update-lock</code></h3>
+    <pre><code>aloec package-db resolve-ranges --name &lt;name&gt; --version-range &lt;range&gt; [--max-attempts &lt;n&gt;] [--lock &lt;lock&gt;]
+aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; --out &lt;lock&gt; [--max-attempts &lt;n&gt;]
+</code></pre>
+    <ul>
+      <li>Range syntax (root and <code>versionRange</code>): <code>1.2.3</code>, <code>&gt;=1.2.3</code>, <code>&gt;=1.2.3 &lt;2.0.0</code> (one space), <code>1.x</code> = <code>&gt;=1.0.0 &lt;2.0.0</code>, <code>1.2.x</code> = <code>&gt;=1.2.0 &lt;1.3.0</code>. <code>^</code>, <code>~</code>, prerelease/build suffixes and combined ranges are errors.</li>
+      <li><code>resolve-ranges</code> selects one version per name, newest satisfying version first, with deterministic depth-first backtracking, and prints formatVersion 3 JSON. Unsatisfiable requirements print the conflicting chains.</li>
+      <li><code>--max-attempts</code> is a positive integer (default 10,000); exceeding it is a "search limit reached" error.</li>
+      <li><code>--lock</code> uses only the locked versions and verifies ranges, graph and hashes; mismatches are errors and are not re-resolved. <code>update-lock</code> re-resolves and creates or replaces the lock.</li>
+      <li>The full rules are in the Package Specification (decision 0070).</li>
+    </ul>
 
     <hr />
 

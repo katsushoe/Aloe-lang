@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe Package Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="4" />
+  <meta name="edit-version" content="5" />
   <meta name="edit-date" content="2026-11-05T06:58:46+09:00" />
   <style>
     :root {
@@ -372,7 +372,7 @@ package-db.json          // Package database (see chapter 4)
 </code></pre>
     <ul>
       <li><code>name</code> … Name of the dependent package.</li>
-      <li><code>versionRange</code> … Required version range (the format is defined in the build tool specification).</li>
+      <li><code>versionRange</code> … Required version range (syntax: <a href="#transitive-version-ranges">decision 0070 ranges</a>, also in the build tool specification).</li>
       <li>Dependency resolution is primarily the responsibility of build tools,
           but <code>.meta.json</code> is used as the source of this information.</li>
     </ul>
@@ -703,7 +703,13 @@ package-db.json          // Package database (see chapter 4)
 aloec package-db lock --name NAME --version-range "&gt;=1.0.0 &lt;2.0.0" --out aloe.lock.json [--package-db INDEX]
 aloec package-db verify-lock --lock aloe.lock.json [--package-db INDEX]</pre>
 <p>Lock creation requires exactly one version option. The selected root is pinned exactly; later higher versions and unrelated index changes do not update it. The new UTF-8 JSON file is atomically created without overwriting an existing destination; its parent directory must exist. Successful lock output is the lock JSON. Verification returns the current exact plan as JSON; mismatches/missing content/malformed input fail with nonzero exit status and do not modify index, lock or packages.</p>
-<p>Schema: kind=aloe-package-lock, formatVersion=1, exact root{name,version}, packages in canonical dependency-first DFS order. Each package has name, version, abcSha256, metaSha256 and sorted exact dependencies{name,version}. Hashes are lowercase64-character SHA256 hex. No paths/URLs are stored. Unknown/duplicate/missing fields, invalid identities/hashes, duplicate names, cycles, incomplete/unreachable graphs and noncanonical order are errors. Verification resolves only the exact locked root through the current local index, then compares all identities, dependencies and raw-content hashes. Byte-identical relocation is allowed; metadata whitespace changes invalidate its hash. Transitive ranges/backtracking, acquisition, installation, publisher trust/signatures remain separate. Library APIs are CreateLock, CreateRangeLock, WriteLock, ReadLock and VerifyLock. See <a href="../decisions/0046-reproducible-local-package-lock.md">decision0046</a>.</p></section>
+<p>Schema: kind=aloe-package-lock, formatVersion=1, exact root{name,version}, packages in canonical dependency-first DFS order. Each package has name, version, abcSha256, metaSha256 and sorted exact dependencies{name,version}. Hashes are lowercase64-character SHA256 hex. No paths/URLs are stored. Unknown/duplicate/missing fields, invalid identities/hashes, duplicate names, cycles, incomplete/unreachable graphs and noncanonical order are errors. Verification resolves only the exact locked root through the current local index, then compares all identities, dependencies and raw-content hashes. Byte-identical relocation is allowed; metadata whitespace changes invalidate its hash. Transitive ranges/backtracking (<a href="#transitive-version-ranges">decision 0070</a>), acquisition, installation, publisher trust/signatures remain separate. Library APIs are CreateLock, CreateRangeLock, WriteLock, ReadLock and VerifyLock. See <a href="../decisions/0046-reproducible-local-package-lock.md">decision0046</a>.</p></section>
+<section id="transitive-version-ranges"><h3>Transitive version ranges (decision 0070)</h3>
+<pre>aloec package-db resolve-ranges --name NAME --version-range RANGE [--max-attempts 10000] [--lock aloe.lock.json] [--package-db INDEX]
+aloec package-db update-lock --name NAME --version-range RANGE --out aloe.lock.json [--max-attempts 10000] [--package-db INDEX]</pre>
+<p>The root range and every metadata <code>versionRange</code> use one syntax: exact <code>1.2.3</code>, lower bound <code>&gt;=1.2.3</code>, interval <code>&gt;=1.2.3 &lt;2.0.0</code> (one ASCII space, lower inclusive, upper exclusive), and wildcards <code>1.x</code> (= <code>&gt;=1.0.0 &lt;2.0.0</code>) and <code>1.2.x</code> (= <code>&gt;=1.2.0 &lt;1.3.0</code>). Version parts follow decision 0031. <code>^</code>, <code>~</code>, prerelease/build suffixes and combined ranges are syntax errors.</p>
+<p>One version is selected per package name across the whole graph. The resolver takes the unselected required name that is first in ordinal order and tries its versions that satisfy every current requirement, newest first; when a selection contradicts another requirement it backtracks depth first to the previous choice. The same index always gives the same result. Each tried version counts as one attempt; past the limit (default 10,000, <code>--max-attempts</code>) resolution fails with "search limit reached". Cycles are errors. An unsatisfiable graph reports the first contradiction as requirement chains, for example <code>app 1.0.0 → a 1.4.0 requires c &gt;=2.0.0</code> and <code>app 1.0.0 → b 0.3.0 requires c &gt;=1.0.0 &lt;2.0.0</code>.</p>
+<p>The result is formatVersion 3: requestedName, requestedRange, indexSha256, attempts, lockUsed, root, and packages in canonical dependency-first order, each with name, version, abcPath, metaPath, abcSha256, metaSha256, the satisfied requirements (requiredBy, range; requiredBy is null for the request) and its selected dependencies. It has no timestamps. With <code>--lock</code>, the locked versions are the only candidates: each must satisfy every range, the locked graph and hashes must match, and any mismatch is an error without silent re-resolution. <code>update-lock</code> is the explicit command that resolves again and writes the lock (decision 0046 format), replacing an existing file atomically. formatVersion 1 (<code>resolve --version</code>), formatVersion 2 (<code>resolve --version-range</code>), <code>lock</code> and <code>verify-lock</code> keep their exact-only meaning. Resolution reads only the local index and never modifies it. Library APIs are AloePackageVersionRange.Parse, ResolveTransitive and UpdateLock. See <a href="../decisions/0070-transitive-version-ranges.md">decision 0070</a>.</p></section>
 </main>
 </div>
 <section id="root-range-selection"><h3>Local root interval selection (decision 0038)</h3>
