@@ -635,7 +635,22 @@ aloec cache clean --unused [--lock &lt;aloe.lock.json&gt;]... [--package-db &lt;
       <li><code>repo fetch</code> reuses a cached archive with the indexed hash; otherwise it copies the archive into a uniquely named temporary file in the cache folder while hashing, and publishes it under its hash only when the hash matches the index. Mismatches, read failures and interruptions delete the temporary file. Concurrent fetches of the same package are safe.</li>
       <li>Every use recomputes the cached file hash; a file whose content no longer matches its name is not used. <code>cache verify</code> reports such files and exits with 1; nothing is deleted automatically.</li>
       <li><code>--offline</code> reads no source: it uses the last fetched copy of each source index and the cached archives, and fails when a package is not cached.</li>
-      <li><code>cache clean</code> deletes all cached archives and indexes. <code>cache clean --unused</code> keeps archives referenced by the given lock files (name, version and content hashes) or package indexes (name and version) and deletes the rest; until project files (decision 0073) exist, the project is given by these files.</li>
+      <li><code>cache clean</code> deletes all cached archives and indexes. <code>cache clean --unused</code> keeps archives referenced by the given lock files (name, version and content hashes) or package indexes (name and version) and deletes the rest; projects are given by these files (for a decision 0073 project, its <code>aloe.lock.json</code> and <code>.aloe/package-db.json</code>).</li>
+    </ul>
+
+    <h3>7.4 Implemented project restore / install / remove / update (decision 0073)</h3>
+    <pre><code>aloec restore [project] [--source &lt;folder&gt;]... [--packages-dir &lt;dir&gt;] [--no-package-db-update] [--offline] [--cache &lt;dir&gt;]
+aloec install &lt;name&gt;[@&lt;range&gt;] [--project &lt;dir&gt;] [--source &lt;folder&gt;]... [--global] [restore options]
+aloec remove &lt;name&gt; [--project &lt;dir&gt;] [restore options]
+aloec update [name] [--project &lt;dir&gt;] [restore options]
+</code></pre>
+    <ul>
+      <li>The project is the folder holding <code>aloe.config.json</code> (format in the Package Specification). <code>--source</code> replaces the configured <code>sources</code>; without either, restore fails.</li>
+      <li><code>restore</code> uses <code>aloe.lock.json</code> when present (its versions and hashes must still match; otherwise run <code>update</code>) and otherwise resolves with decision 0070 and creates the lock. Archives come through the decision 0072 cache and are extracted to <code>.aloe/packages/&lt;name&gt;/&lt;version&gt;/package.abc</code> and <code>package.meta.json</code>; <code>.aloe/package-db.json</code> is updated unless <code>--no-package-db-update</code>. Installed packages whose hashes match are kept; changed ones are extracted again.</li>
+      <li><code>install</code> adds the dependency or updates its range and re-resolves only what it affects; without <code>@range</code> it records <code>&lt;major&gt;.x</code> of the resolved version. <code>remove</code> drops the dependency and deletes packages no longer used. <code>update</code> resolves again ignoring the lock, for one package or all.</li>
+      <li>Extraction happens in a temporary folder; the packages folder, <code>package-db.json</code>, the lock and the configuration are switched only when everything succeeded. A failure leaves the previous state.</li>
+      <li><code>aloec build</code> / <code>aloec run</code> find the nearest <code>aloe.config.json</code> above the source file and require the lock and unchanged installed packages (<code>--packages-dir</code> for another location); otherwise they fail with “run aloec restore”. A project without dependencies needs no lock.</li>
+      <li>Packages contain only bytecode and metadata; installation runs no package scripts. <code>install --global</code> installs a tool and its dependencies into <code>&lt;install root&gt;\data\global-packages</code> and is not used for project resolution.</li>
     </ul>
 
     <hr />

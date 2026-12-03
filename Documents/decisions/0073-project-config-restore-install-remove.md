@@ -3,7 +3,7 @@
 Status: Accepted (option A)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user response「A」
-Implementation status: Not implemented (after 0070-0072). Product acceptance requires `.local/package-install-<date>/acceptance.json`.
+Implementation status: Implemented 2026-12-03 (AloeProject / AloeDependencySolver; aloec restore / install / remove / update, build / run revalidation; ProjectPackageTests; bilingual build tools 7.4 and package specification). Product acceptance: `.local/package-install-20261203/acceptance.json`.
 Rubric: P10 (Dependency plan application/install/uninstall and revalidation). Also defines the project configuration file format, which no specification defined.
 
 ## 問題

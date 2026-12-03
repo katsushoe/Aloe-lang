@@ -46,9 +46,19 @@ public sealed class AloePackageCache
     /// With <paramref name="offline"/>, only cached indexes and archives are used.
     /// </summary>
     public AloeCachedPackage Acquire(IReadOnlyList<string> sources, string name, string version, bool offline = false)
+        => Acquire(Listings(sources, offline), name, version, offline);
+
+    /// <summary>The listings of every source in order: source indexes (saving their copies) or, offline, the cached copies.</summary>
+    internal IReadOnlyList<AloeRepositoryListing> Listings(IReadOnlyList<string> sources, bool offline)
     {
         var folders = AloePackageRepository.RequireFolders(sources);
-        var listing = AloePackageRepository.FindIn(offline ? CachedListings(folders) : SourceListings(folders), name, version);
+        return (offline ? CachedListings(folders) : SourceListings(folders)).ToArray();
+    }
+
+    /// <summary>Acquires one identity from listings already read by <see cref="Listings"/>.</summary>
+    internal AloeCachedPackage Acquire(IReadOnlyList<AloeRepositoryListing> listings, string name, string version, bool offline)
+    {
+        var listing = AloePackageRepository.FindIn(listings, name, version);
         var sha = listing.Package.Sha256;
         var path = ArchivePath(sha);
         var reused = File.Exists(path);

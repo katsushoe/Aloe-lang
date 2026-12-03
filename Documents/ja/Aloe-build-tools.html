@@ -628,7 +628,22 @@ aloec cache clean --unused [--lock &lt;aloe.lock.json&gt;]... [--package-db &lt;
       <li><code>repo fetch</code> は索引のハッシュと同じファイルがキャッシュにあれば再利用する。なければキャッシュと同じフォルダー内の一意な名前の一時ファイルへSHA-256を計算しながらコピーし、索引の値と一致した場合だけハッシュの名前で公開する。不一致・読み取り失敗・中断では一時ファイルを消す。同じパッケージの同時取得も安全。</li>
       <li>キャッシュのファイルは使うたびにハッシュを再計算し、ファイル名と一致しなければ使わない。<code>cache verify</code> はそのようなファイルを報告して終了コード1を返す。自動削除はしない。</li>
       <li><code>--offline</code> は取得元を読まず、各取得元の索引を最後に取得した写しとキャッシュのアーカイブだけを使う。キャッシュにない場合はエラー。</li>
-      <li><code>cache clean</code> はキャッシュのアーカイブと索引をすべて削除する。<code>cache clean --unused</code> は、指定したロックファイル（名前・版・内容のハッシュ）または索引（名前・版）から参照されるものを残し、残りを削除する。プロジェクトファイル（決定0073）ができるまでは、これらのファイルの指定でプロジェクトを表す。</li>
+      <li><code>cache clean</code> はキャッシュのアーカイブと索引をすべて削除する。<code>cache clean --unused</code> は、指定したロックファイル（名前・版・内容のハッシュ）または索引（名前・版）から参照されるものを残し、残りを削除する。プロジェクトはこれらのファイルの指定で表す（決定0073のプロジェクトでは、その <code>aloe.lock.json</code> と <code>.aloe/package-db.json</code>）。</li>
+    </ul>
+
+    <h3>7.4 実装済みのプロジェクトの restore / install / remove / update（決定0073）</h3>
+    <pre><code>aloec restore [project] [--source &lt;folder&gt;]... [--packages-dir &lt;dir&gt;] [--no-package-db-update] [--offline] [--cache &lt;dir&gt;]
+aloec install &lt;name&gt;[@&lt;range&gt;] [--project &lt;dir&gt;] [--source &lt;folder&gt;]... [--global] [restoreのオプション]
+aloec remove &lt;name&gt; [--project &lt;dir&gt;] [restoreのオプション]
+aloec update [name] [--project &lt;dir&gt;] [restoreのオプション]
+</code></pre>
+    <ul>
+      <li>プロジェクトは <code>aloe.config.json</code>（形式はパッケージ仕様）があるフォルダーです。<code>--source</code> を指定すると設定の <code>sources</code> の代わりに使います。どちらもない場合はエラーです。</li>
+      <li><code>restore</code> は <code>aloe.lock.json</code> があればその版を使い（版とハッシュが一致しない場合は <code>update</code> が必要）、なければ決定0070で解決してロックファイルを作成します。アーカイブは決定0072のキャッシュ経由で取得し、<code>.aloe/packages/&lt;name&gt;/&lt;version&gt;/package.abc</code> と <code>package.meta.json</code> に展開し、<code>--no-package-db-update</code> がなければ <code>.aloe/package-db.json</code> を更新します。ハッシュが一致する導入済みのものは展開し直さず、変更されたものは展開し直します。</li>
+      <li><code>install</code> は依存関係を追加（既にあれば範囲を更新）し、関係する部分だけを再解決します。<code>@範囲</code> を省略すると、解決した版の <code>&lt;major&gt;.x</code> を記録します。<code>remove</code> は依存関係を外し、使われなくなったパッケージを削除します。<code>update</code> はロックファイルを無視して、指定したパッケージまたは全体を再解決します。</li>
+      <li>展開は一時フォルダーで行い、すべて成功した場合だけ導入先・<code>package-db.json</code>・ロックファイル・設定ファイルを切り替えます。失敗した場合は前の状態のまま残ります。</li>
+      <li><code>aloec build</code> / <code>aloec run</code> はソースファイルから上へ最も近い <code>aloe.config.json</code> を探し、ロックファイルと変更のない導入済みパッケージを要求します（別の導入先は <code>--packages-dir</code>）。満たさない場合は「run aloec restore」のエラーになります。依存関係のないプロジェクトにはロックファイルは不要です。</li>
+      <li>パッケージはバイトコードとメタデータだけで、導入時にパッケージ側の処理は実行しません。<code>install --global</code> はツールとその依存関係を <code>&lt;インストールルート&gt;\data\global-packages</code> に導入し、プロジェクトの解決には使いません。</li>
     </ul>
 
     <hr />

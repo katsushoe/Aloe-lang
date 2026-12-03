@@ -27,6 +27,10 @@ internal static class Program
                 "pack" => Pack(args),
                 "repo" => Repo(args),
                 "cache" => Cache(args),
+                "restore" => ProjectCommand(args),
+                "install" => ProjectCommand(args),
+                "remove" => ProjectCommand(args),
+                "update" => ProjectCommand(args),
                 _ => UnknownCommand(args[0])
             };
         }
@@ -42,12 +46,13 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("Usage: aloec build <source.aloe> [-o output.aloebc] [--source-root dir] [--package-root dir]...");
+            Console.Error.WriteLine("Usage: aloec build <source.aloe> [-o output.aloebc] [--source-root dir] [--package-root dir]... [--packages-dir dir]");
             return 1;
         }
 
         var sourcePath = RequireSourceFile(args[1]);
-        var options = ParseSourceOptions(args, allowOutput: true, out var output);
+        var options = ParseSourceOptions(args, allowOutput: true, out var output, out var packagesDir);
+        RevalidateProject(sourcePath, packagesDir);
         var outputPath = output ?? Path.ChangeExtension(sourcePath, ".aloebc");
         logger.Info($"Compile: {sourcePath} -> {outputPath}");
 
@@ -64,12 +69,13 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("Usage: aloec run <source.aloe> [--source-root dir] [--package-root dir]...");
+            Console.Error.WriteLine("Usage: aloec run <source.aloe> [--source-root dir] [--package-root dir]... [--packages-dir dir]");
             return 1;
         }
 
         var sourcePath = RequireSourceFile(args[1]);
-        var options = ParseSourceOptions(args, allowOutput: false, out _);
+        var options = ParseSourceOptions(args, allowOutput: false, out _, out var packagesDir);
+        RevalidateProject(sourcePath, packagesDir);
         logger.Info($"Compile and run: {sourcePath}");
         var bytes = new AloeCompiler().CompileFilesToAloeBc(sourcePath, options);
         var vm = AloeVmLoader.FromAloeBc(bytes);
@@ -79,15 +85,16 @@ internal static class Program
     }
 
     // Decision 0058 phase 2: --source-root (default: the entry file's folder) and repeatable --package-root.
-    private static AloeSourceOptions ParseSourceOptions(string[] args, bool allowOutput, out string? outputPath)
+    private static AloeSourceOptions ParseSourceOptions(string[] args, bool allowOutput, out string? outputPath, out string? packagesDir)
     {
         outputPath = null;
+        packagesDir = null;
         string? sourceRoot = null;
         var packageRoots = new List<string>();
         for (var i = 2; i < args.Length; i++)
         {
             var name = args[i];
-            if (!(allowOutput && name is "-o" or "--output") && name is not ("--source-root" or "--package-root"))
+            if (!(allowOutput && name is "-o" or "--output") && name is not ("--source-root" or "--package-root" or "--packages-dir"))
                 throw new ArgumentException($"Unknown option: {name}");
             if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                 throw new ArgumentException($"Option {name} requires a value.");
@@ -101,6 +108,10 @@ internal static class Program
                 case "--package-root":
                     packageRoots.Add(Path.GetFullPath(value));
                     break;
+                case "--packages-dir":
+                    if (packagesDir != null) throw new ArgumentException("Option --packages-dir is given more than once.");
+                    packagesDir = Path.GetFullPath(value);
+                    break;
                 default:
                     if (outputPath != null) throw new ArgumentException($"Option {name} is given more than once.");
                     outputPath = Path.GetFullPath(value);
@@ -108,6 +119,96 @@ internal static class Program
             }
         }
         return new AloeSourceOptions { SourceRoot = sourceRoot, PackageRoots = packageRoots };
+    }
+
+    // Decision 0073 item 8: a project with dependencies must have its locked packages installed unchanged.
+    private static void RevalidateProject(string sourcePath, string? packagesDir)
+    {
+        var project = AloeProject.FindProjectDirectory(Path.GetDirectoryName(sourcePath)!);
+        if (project != null) AloeProject.Verify(project, packagesDir);
+    }
+
+    private static int ProjectCommand(string[] args)
+    {
+        var command = args[0].ToLowerInvariant();
+        var sources = new List<string>();
+        string? project = null, packagesDir = null, cacheRoot = null, target = null;
+        bool noDbUpdate = false, offline = false, global = false;
+        var attempts = AloePackageDatabase.DefaultResolutionAttemptLimit;
+        for (var i = 1; i < args.Length; i++)
+        {
+            var name = args[i];
+            switch (name)
+            {
+                case "--no-package-db-update" when !noDbUpdate: noDbUpdate = true; continue;
+                case "--offline" when !offline: offline = true; continue;
+                case "--global" when command == "install" && !global: global = true; continue;
+            }
+            if (!name.StartsWith("--", StringComparison.Ordinal))
+            {
+                if (target != null) throw new ArgumentException($"aloec {command} takes at most one positional argument.");
+                target = name;
+                continue;
+            }
+            if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException($"Option {name} requires a value.");
+            var value = args[++i];
+            switch (name)
+            {
+                case "--source": sources.Add(value); break;
+                case "--project" when project == null: project = value; break;
+                case "--packages-dir" when packagesDir == null: packagesDir = value; break;
+                case "--cache" when cacheRoot == null: cacheRoot = value; break;
+                case "--max-attempts":
+                    if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out attempts) || attempts < 1)
+                        throw new ArgumentException("Option --max-attempts requires a positive integer.");
+                    break;
+                default: throw new ArgumentException($"Unknown or repeated {command} option: {name}");
+            }
+        }
+        if (command == "restore" && target != null)
+        {
+            if (project != null) throw new ArgumentException("Give the project either as the argument or with --project.");
+            project = target;
+            target = null;
+        }
+        var options = new AloeProjectOptions
+        {
+            Sources = sources,
+            PackagesDirectory = packagesDir == null ? null : Path.GetFullPath(packagesDir),
+            NoPackageDbUpdate = noDbUpdate,
+            Offline = offline,
+            Cache = cacheRoot == null ? null : new AloePackageCache(cacheRoot),
+            AttemptLimit = attempts
+        };
+        var projectDir = Path.GetFullPath(project ?? Environment.CurrentDirectory);
+        string? packageName = null, range = null;
+        if (target != null)
+        {
+            var at = target.IndexOf('@');
+            packageName = at < 0 ? target : target[..at];
+            range = at < 0 ? null : target[(at + 1)..];
+        }
+        if (global)
+        {
+            if (project != null || packagesDir != null || noDbUpdate) throw new ArgumentException("--global cannot be combined with project options.");
+            if (packageName == null) throw new ArgumentException("Usage: aloec install --global <name>[@range] --source <folder>");
+            var installed = AloeProject.InstallGlobal(packageName, range ?? ">=0.0.0", options);
+            Console.WriteLine($"Installed globally: {string.Join(", ", installed.Select(i => $"{i.Name}@{i.Version}"))}");
+            return 0;
+        }
+        AloeProjectResult result = command switch
+        {
+            "restore" => AloeProject.Restore(projectDir, options),
+            "install" => AloeProject.Install(projectDir, packageName ?? throw new ArgumentException("Usage: aloec install <name>[@range]"), range, options),
+            "remove" => range == null
+                ? AloeProject.Remove(projectDir, packageName ?? throw new ArgumentException("Usage: aloec remove <name>"), options)
+                : throw new ArgumentException("aloec remove takes a package name without a range."),
+            _ => range == null ? AloeProject.Update(projectDir, packageName, options) : throw new ArgumentException("aloec update takes a package name without a range.")
+        };
+        Console.WriteLine($"{command}: {result.Lock.Packages.Count} package(s); extracted {result.Extracted.Count}, kept {result.Kept.Count}, removed {result.Removed.Count}" +
+                          (result.LockCreated ? "; created aloe.lock.json" : ""));
+        return 0;
     }
 
     private static int PackageDb(string[] args)
@@ -385,8 +486,8 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.WriteLine("Aloe Compiler CLI");
-        Console.WriteLine("  aloec build <source.aloe> [-o output.aloebc] [--source-root dir] [--package-root dir]...");
-        Console.WriteLine("  aloec run <source.aloe> [--source-root dir] [--package-root dir]...");
+        Console.WriteLine("  aloec build <source.aloe> [-o output.aloebc] [--source-root dir] [--package-root dir]... [--packages-dir dir]");
+        Console.WriteLine("  aloec run <source.aloe> [--source-root dir] [--package-root dir]... [--packages-dir dir]");
         Console.WriteLine("  aloec package-db <list|add|remove|resolve|lock|verify-lock> [--package-db path]");
         Console.WriteLine("  aloec package-db lock --name name (--version 1.2.3 | --version-range range) --out aloe.lock.json [--package-db path]");
         Console.WriteLine("  aloec package-db verify-lock --lock aloe.lock.json [--package-db path]");
@@ -396,6 +497,10 @@ internal static class Program
         Console.WriteLine("  aloec repo verify --source <folder> [--source <folder>...] --name name --version 1.2.3");
         Console.WriteLine("  aloec repo fetch --source <folder> [--source <folder>...] --name name --version 1.2.3 [--offline] [--cache dir]");
         Console.WriteLine("  aloec cache <list|verify|clean> [--cache dir]");
+        Console.WriteLine("  aloec restore [project] [--source folder]... [--packages-dir dir] [--no-package-db-update] [--offline] [--cache dir]");
+        Console.WriteLine("  aloec install <name>[@range] [--project dir] [--source folder]... [--global] [...restore options]");
+        Console.WriteLine("  aloec remove <name> [--project dir] [...restore options]");
+        Console.WriteLine("  aloec update [name] [--project dir] [...restore options]");
         Console.WriteLine("  aloec cache clean --unused [--lock aloe.lock.json]... [--package-db package-db.json]... [--cache dir]");
         Console.WriteLine("  aloec package-db resolve-ranges --name name --version-range \"1.x\" [--max-attempts 10000] [--lock aloe.lock.json] [--package-db path]");
         Console.WriteLine("  aloec package-db update-lock --name name --version-range \">=1.2.0 <2.0.0\" --out aloe.lock.json [--max-attempts 10000] [--package-db path]");

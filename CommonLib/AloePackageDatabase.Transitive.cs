@@ -77,132 +77,56 @@ public static partial class AloePackageDatabase
         }
     }
 
-    private sealed record Requirement(AloePackageIdentity? RequiredBy, string Target, AloePackageVersionRange Range);
-
     private sealed record CandidateMetadata(string AbcPath, string MetaPath, byte[] MetaBytes,
         IReadOnlyList<(string Name, AloePackageVersionRange Range)> Dependencies);
 
-    private sealed class TransitiveSolver(string directory, AloePackageDatabaseDocument database, int attemptLimit,
-        IReadOnlyDictionary<string, string>? locked)
+    /// <summary>The decision 0070 solver over a local package index whose dependencies come from each .meta.json.</summary>
+    private sealed class TransitiveSolver
     {
-        private readonly Dictionary<string, List<Requirement>> requirements = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, string> selected = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, List<string>> chains = new(StringComparer.Ordinal);
+        private readonly string directory;
+        private readonly AloeDependencySolver solver;
         private readonly Dictionary<AloePackageIdentity, CandidateMetadata> metadata = new();
-        private readonly Dictionary<string, string[]> versions = database.Packages
-            .Where(entry => AloePackageVersionRange.IsExactVersion(entry.Version))
-            .GroupBy(entry => entry.Name, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key,
-                group => group.Select(entry => entry.Version)
-                    .OrderByDescending(version => version, Comparer<string>.Create(AloePackageVersionRange.Compare)).ToArray(),
-                StringComparer.Ordinal);
-        private readonly Dictionary<AloePackageIdentity, AloePackageEntry> entries = database.Packages
-            .ToDictionary(entry => new AloePackageIdentity(entry.Name, entry.Version));
-        private AloePackageResolutionConflict? firstConflict;
+        private readonly Dictionary<string, string[]> versions;
+        private readonly Dictionary<AloePackageIdentity, AloePackageEntry> entries;
 
-        public int Attempts { get; private set; }
+        public TransitiveSolver(string directory, AloePackageDatabaseDocument database, int attemptLimit,
+            IReadOnlyDictionary<string, string>? locked)
+        {
+            this.directory = directory;
+            versions = database.Packages
+                .Where(entry => AloePackageVersionRange.IsExactVersion(entry.Version))
+                .GroupBy(entry => entry.Name, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key,
+                    group => group.Select(entry => entry.Version)
+                        .OrderByDescending(version => version, Comparer<string>.Create(AloePackageVersionRange.Compare)).ToArray(),
+                    StringComparer.Ordinal);
+            entries = database.Packages.ToDictionary(entry => new AloePackageIdentity(entry.Name, entry.Version));
+            solver = new AloeDependencySolver(
+                name => versions.TryGetValue(name, out var all) ? all : [],
+                identity => Load(identity).Dependencies,
+                attemptLimit, locked, lockedExists: entries.ContainsKey);
+        }
+
+        public int Attempts => solver.Attempts;
 
         public (AloePackageIdentity Root, IReadOnlyList<AloeTransitivePackage> Packages) Run(string name, AloePackageVersionRange range)
         {
-            Require(new Requirement(null, name, range));
-            if (!Solve())
-                throw new AloePackageResolutionException(firstConflict ??
-                    new AloePackageResolutionConflict(name, [$"request requires {name} {range.Text}"]));
-            var root = new AloePackageIdentity(name, selected[name]);
-            return (root, Order(root));
-        }
-
-        private bool Solve()
-        {
-            var next = requirements.Keys.Where(target => !selected.ContainsKey(target))
-                .OrderBy(target => target, StringComparer.Ordinal).FirstOrDefault();
-            if (next is null) return true;
-            var wanted = requirements[next];
-            var candidates = Candidates(next, wanted);
-            if (candidates.Length == 0)
+            solver.Solve(null, [(name, range)]);
+            var root = new AloePackageIdentity(name, solver.Selected[name]);
+            var packages = solver.Order([name]).Select(node =>
             {
-                firstConflict ??= Conflict(next);
-                return false;
-            }
-            foreach (var version in candidates)
-            {
-                if (++Attempts > attemptLimit)
-                    throw new AloePackageResolutionException(
-                        $"Package resolution search limit reached after {attemptLimit} attempts; raise the limit with --max-attempts.");
-                var identity = new AloePackageIdentity(next, version);
-                var candidate = Load(identity);
-                selected[next] = version;
-                chains[next] = [.. ChainOf(wanted[0].RequiredBy), $"{next} {version}"];
-                var added = new List<Requirement>();
-                var consistent = true;
-                foreach (var dependency in candidate.Dependencies)
-                {
-                    var requirement = new Requirement(identity, dependency.Name, dependency.Range);
-                    Require(requirement);
-                    added.Add(requirement);
-                    if (selected.TryGetValue(dependency.Name, out var chosen) && !dependency.Range.Contains(chosen))
-                    {
-                        firstConflict ??= Conflict(dependency.Name);
-                        consistent = false;
-                        break;
-                    }
-                }
-                if (consistent && Solve()) return true;
-                for (var i = added.Count - 1; i >= 0; i--)
-                {
-                    var list = requirements[added[i].Target];
-                    list.RemoveAt(list.Count - 1);
-                    if (list.Count == 0) requirements.Remove(added[i].Target);
-                }
-                selected.Remove(next);
-                chains.Remove(next);
-            }
-            return false;
-        }
-
-        private string[] Candidates(string name, List<Requirement> wanted)
-        {
-            if (locked is not null)
-            {
-                if (!locked.TryGetValue(name, out var version))
-                    throw new InvalidDataException($"The lock does not contain required package '{name}'; run update-lock to resolve again.");
-                var violated = wanted.FirstOrDefault(requirement => !requirement.Range.Contains(version));
-                if (violated is not null)
-                    throw new InvalidDataException(
-                        $"Locked version '{name}@{version}' does not satisfy '{violated.Range.Text}' required by " +
-                        $"{Describe(violated.RequiredBy)}; run update-lock to resolve again.");
-                if (!entries.ContainsKey(new AloePackageIdentity(name, version)))
-                    throw new KeyNotFoundException($"Locked package '{name}' version '{version}' was not found.");
-                return [version];
-            }
-            return versions.TryGetValue(name, out var all)
-                ? all.Where(version => wanted.All(requirement => requirement.Range.Contains(version))).ToArray()
-                : [];
-        }
-
-        private void Require(Requirement requirement)
-        {
-            if (!requirements.TryGetValue(requirement.Target, out var list))
-                requirements[requirement.Target] = list = [];
-            list.Add(requirement);
-        }
-
-        private IEnumerable<string> ChainOf(AloePackageIdentity? identity) =>
-            identity is null ? [] : chains[identity.Name];
-
-        private string Describe(AloePackageIdentity? identity) =>
-            identity is null ? "the request" : string.Join(" → ", chains[identity.Name]);
-
-        private AloePackageResolutionConflict Conflict(string name)
-        {
-            var lines = requirements[name].Select(requirement => requirement.RequiredBy is null
-                ? $"request requires {name} {requirement.Range.Text}"
-                : $"{string.Join(" → ", chains[requirement.RequiredBy.Name])} requires {name} {requirement.Range.Text}").ToList();
-            if (selected.TryGetValue(name, out var chosen))
-                lines.Add($"{string.Join(" → ", chains[name])} was selected");
-            else if (!versions.ContainsKey(name))
-                lines.Add($"no indexed version of {name}");
-            return new AloePackageResolutionConflict(name, lines);
+                var candidate = metadata[node.Identity];
+                using var abc = File.OpenRead(candidate.AbcPath);
+                return new AloeTransitivePackage(node.Identity.Name, node.Identity.Version, candidate.AbcPath, candidate.MetaPath,
+                    Convert.ToHexString(SHA256.HashData(abc)).ToLowerInvariant(),
+                    Convert.ToHexString(SHA256.HashData(candidate.MetaBytes)).ToLowerInvariant(),
+                    solver.RequirementsOf(node.Identity.Name)
+                        .Select(requirement => new AloeSatisfiedRequirement(requirement.RequiredBy, requirement.Range.Text))
+                        .OrderBy(requirement => requirement.RequiredBy?.Name ?? "", StringComparer.Ordinal)
+                        .ThenBy(requirement => requirement.Range, StringComparer.Ordinal).ToArray(),
+                    node.Dependencies);
+            }).ToArray();
+            return (root, packages);
         }
 
         private CandidateMetadata Load(AloePackageIdentity identity)
@@ -220,48 +144,6 @@ public static partial class AloePackageDatabase
                 .OrderBy(dependency => dependency.Name, StringComparer.Ordinal)
                 .ThenBy(dependency => dependency.Range.Text, StringComparer.Ordinal).ToArray();
             return metadata[identity] = new CandidateMetadata(abcPath, metaPath, metaBytes, dependencies);
-        }
-
-        private IReadOnlyList<AloeTransitivePackage> Order(AloePackageIdentity root)
-        {
-            var result = new List<AloeTransitivePackage>();
-            var states = new Dictionary<string, byte>(StringComparer.Ordinal);
-            var path = new List<AloePackageIdentity>();
-            var work = new Stack<(AloePackageIdentity Identity, bool Complete)>();
-            work.Push((root, false));
-            while (work.TryPop(out var item))
-            {
-                var identity = item.Identity;
-                var candidate = metadata[identity];
-                var dependencies = candidate.Dependencies.Select(dependency => dependency.Name).Distinct(StringComparer.Ordinal)
-                    .Select(dependency => new AloePackageIdentity(dependency, selected[dependency])).ToArray();
-                if (item.Complete)
-                {
-                    path.RemoveAt(path.Count - 1);
-                    states[identity.Name] = 2;
-                    using var abc = File.OpenRead(candidate.AbcPath);
-                    result.Add(new AloeTransitivePackage(identity.Name, identity.Version, candidate.AbcPath, candidate.MetaPath,
-                        Convert.ToHexString(SHA256.HashData(abc)).ToLowerInvariant(),
-                        Convert.ToHexString(SHA256.HashData(candidate.MetaBytes)).ToLowerInvariant(),
-                        requirements[identity.Name]
-                            .Select(requirement => new AloeSatisfiedRequirement(requirement.RequiredBy, requirement.Range.Text))
-                            .OrderBy(requirement => requirement.RequiredBy?.Name ?? "", StringComparer.Ordinal)
-                            .ThenBy(requirement => requirement.Range, StringComparer.Ordinal).ToArray(),
-                        dependencies));
-                    continue;
-                }
-                if (states.TryGetValue(identity.Name, out var state))
-                {
-                    if (state == 2) continue;
-                    var cycle = string.Join(" -> ", path.Append(identity).Select(node => $"{node.Name}@{node.Version}"));
-                    throw new InvalidDataException($"Package dependency cycle: {cycle}");
-                }
-                states[identity.Name] = 1;
-                path.Add(identity);
-                work.Push((identity, true));
-                for (var i = dependencies.Length - 1; i >= 0; i--) work.Push((dependencies[i], false));
-            }
-            return result;
         }
     }
 }
