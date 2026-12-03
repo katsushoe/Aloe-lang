@@ -3,7 +3,7 @@
 Status: Accepted (option A)
 Date: 2026-11-22 JST
 Adopted: 2026-11-22 JST, user response「A」 (including removal of Blowfish)
-Implementation status: Not implemented. Product acceptance requires `.local/aes-gcm-<date>/acceptance.json`.
+Implementation status: Implemented and accepted 2026-12-02 JST (evidence `.local/aes-gcm-20261202/acceptance.json`). Built-in filter indices -49 (AESencrypt) and -50 (AESdecrypt) reuse PipeBindFilter with the key array as an extra operand; no syscall, opcode or AloeBC container change. The key must be a byte[] local or parameter; the `filter(...)` form is rejected because it cannot carry the key.
 Rubric: F20 (AES public context/mode contract and implementation); F21 (Blowfish public context/mode contract and implementation) is closed by removal from the specification.
 
 ## 問題

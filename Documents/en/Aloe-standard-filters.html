@@ -221,7 +221,7 @@
           <strong>NOTE:</strong> All code examples in this document are Aloe pseudo code and
           may be updated in the future as the language specification evolves.
         </div>        <div class="note">
-          <strong>Implementation status:</strong> This catalog remains a draft. The current compiler supports user-declared filters as <code>source | filter(name) | destination;</code> and the pipeline-only shorthand <code>source |: name | destination;</code>; documented parameterized standard filters use <code>source |: name: "argument" | destination;</code>. The standard <code>tolower</code> and <code>toupper</code> filters are implemented for <code>pipe&lt;string&gt;</code>, using culture-independent invariant case mapping. The <code>ltrim</code>, <code>rtrim</code>, and <code>trim</code> filters remove leading, trailing, or both-side Unicode whitespace, and <code>lineSplit</code> splits string chunks at LF boundaries while preserving partial lines across chunks. The <code>camelcase</code>, <code>pascalcase</code>, and <code>snakecase</code> filters split input into whitespace-separated words, normalize casing invariantly, and join words without separators or with underscores as appropriate. The <code>startswith</code> and <code>contains</code> filters pass matching strings using ordinal comparison; <code>strstr</code> passes only strings containing the argument and outputs the suffix beginning at its first occurrence. The <code>join</code> filter concatenates its input with the specified separator and emits one string, including an empty string for empty input. The <code>quote_meta</code> filter escapes regular-expression metacharacters for use in a literal pattern. The <code>utf8</code> filter consumes all bytes, strictly decodes UTF-8 across chunk boundaries, and emits one string (empty input emits an empty string; invalid sequences raise a VM exception). The VM implements <code>md4</code> as a full-stream byte filter that emits 16 digest bytes in order for legacy interoperability only, and implements <code>sha1</code> and <code>sha256</code> as full-stream byte filters that emit 20 and 32 digest bytes in order, respectively; MD4 and SHA-1 are not suitable for security-sensitive use. It also implements <code>crc32</code> as a full-stream byte filter that emits the CRC-32/ISO-HDLC value as four big-endian bytes; CRC32 is an integrity checksum, not a cryptographic hash. The VM also supports <code>pipe&lt;byte&gt;</code> and implements <code>bin2hex</code>, which consumes the byte stream and emits one uppercase hexadecimal string; empty input emits an empty string. It also implements <code>base64encode</code> over the complete byte stream using the standard Base64 alphabet without line breaks; empty input emits an empty string. The <code>base64decode</code> filter concatenates the complete input string stream, decodes standard Base64, and emits bytes in order; empty input emits no bytes, and invalid data raises a VM exception. URL component filters apply UTF-8 percent encoding/decoding as described below; malformed escapes or decoded UTF-8 raise a VM exception. The <code>htmlspecialchars</code> and <code>htmlspecialchars_decode</code> text filters implement the fixed canonical entity mapping described below. The <code>html_entity_decode</code> filter decodes recognized named and numeric HTML character references per input string and preserves unrecognized references and decodes only once rather than recursively processing newly produced text; it does not sanitize markup. <code>strip_tags</code> removes complete comments and markup-like spans whose tag names begin with an ASCII letter; quotes protect embedded <code>&gt;</code> in attributes. It preserves ordinary text such as <code>2 &lt; 3</code> and unterminated candidates. Each pipe string value is processed independently, so markup is not carried across chunks. Script/style contents remain as text after surrounding tags are removed. This filter is not an HTML sanitizer or a security boundary. The VM also implements <code>csvenode</code> for <code>pipe&lt;string[]&gt;</code>, with the CSV record and escaping rules in section 3.2.1. The VM implements <code>csvdecode</code> per input string using the strict record grammar in section 3.2.2; malformed records raise a VM exception. The VM also implements <code>parse_str</code> per item with form-style decoding into <code>map&lt;string, string&gt;</code>, and <code>number_format(spec)</code> for <code>pipe&lt;decimal&gt;</code> using invariant-culture .NET decimal formatting. Other listed standard filters remain unimplemented. This draft also references <code>uint32</code>, <code>BlowfishContext</code>, and <code>AESContext</code> without defining their public type contracts. The examples below are conceptual and are not all executable with the current compiler.
+          <strong>Implementation status:</strong> This catalog remains a draft. The current compiler supports user-declared filters as <code>source | filter(name) | destination;</code> and the pipeline-only shorthand <code>source |: name | destination;</code>; documented parameterized standard filters use <code>source |: name: "argument" | destination;</code>. The standard <code>tolower</code> and <code>toupper</code> filters are implemented for <code>pipe&lt;string&gt;</code>, using culture-independent invariant case mapping. The <code>ltrim</code>, <code>rtrim</code>, and <code>trim</code> filters remove leading, trailing, or both-side Unicode whitespace, and <code>lineSplit</code> splits string chunks at LF boundaries while preserving partial lines across chunks. The <code>camelcase</code>, <code>pascalcase</code>, and <code>snakecase</code> filters split input into whitespace-separated words, normalize casing invariantly, and join words without separators or with underscores as appropriate. The <code>startswith</code> and <code>contains</code> filters pass matching strings using ordinal comparison; <code>strstr</code> passes only strings containing the argument and outputs the suffix beginning at its first occurrence. The <code>join</code> filter concatenates its input with the specified separator and emits one string, including an empty string for empty input. The <code>quote_meta</code> filter escapes regular-expression metacharacters for use in a literal pattern. The <code>utf8</code> filter consumes all bytes, strictly decodes UTF-8 across chunk boundaries, and emits one string (empty input emits an empty string; invalid sequences raise a VM exception). The VM implements <code>md4</code> as a full-stream byte filter that emits 16 digest bytes in order for legacy interoperability only, and implements <code>sha1</code> and <code>sha256</code> as full-stream byte filters that emit 20 and 32 digest bytes in order, respectively; MD4 and SHA-1 are not suitable for security-sensitive use. It also implements <code>crc32</code> as a full-stream byte filter that emits the CRC-32/ISO-HDLC value as four big-endian bytes; CRC32 is an integrity checksum, not a cryptographic hash. The VM also supports <code>pipe&lt;byte&gt;</code> and implements <code>bin2hex</code>, which consumes the byte stream and emits one uppercase hexadecimal string; empty input emits an empty string. It also implements <code>base64encode</code> over the complete byte stream using the standard Base64 alphabet without line breaks; empty input emits an empty string. The <code>base64decode</code> filter concatenates the complete input string stream, decodes standard Base64, and emits bytes in order; empty input emits no bytes, and invalid data raises a VM exception. URL component filters apply UTF-8 percent encoding/decoding as described below; malformed escapes or decoded UTF-8 raise a VM exception. The <code>htmlspecialchars</code> and <code>htmlspecialchars_decode</code> text filters implement the fixed canonical entity mapping described below. The <code>html_entity_decode</code> filter decodes recognized named and numeric HTML character references per input string and preserves unrecognized references and decodes only once rather than recursively processing newly produced text; it does not sanitize markup. <code>strip_tags</code> removes complete comments and markup-like spans whose tag names begin with an ASCII letter; quotes protect embedded <code>&gt;</code> in attributes. It preserves ordinary text such as <code>2 &lt; 3</code> and unterminated candidates. Each pipe string value is processed independently, so markup is not carried across chunks. Script/style contents remain as text after surrounding tags are removed. This filter is not an HTML sanitizer or a security boundary. The VM also implements <code>csvenode</code> for <code>pipe&lt;string[]&gt;</code>, with the CSV record and escaping rules in section 3.2.1. The VM implements <code>csvdecode</code> per input string using the strict record grammar in section 3.2.2; malformed records raise a VM exception. The VM also implements <code>parse_str</code> per item with form-style decoding into <code>map&lt;string, string&gt;</code>, and <code>number_format(spec)</code> for <code>pipe&lt;decimal&gt;</code> using invariant-culture .NET decimal formatting. Other listed standard filters remain unimplemented. The VM implements <code>AESencrypt</code> / <code>AESdecrypt</code> as AES-256-GCM with a <code>byte[]</code> key variable (section 5.4); Blowfish is removed. This draft also references <code>uint32</code> without defining its public type contract. The examples below are conceptual and are not all executable with the current compiler.
         </div>
       </section>
 
@@ -292,7 +292,7 @@ stdin
         <ul>
           <li>Consume the entire input pipe before producing output (e.g. <code>sort</code>, <code>shuffle</code>, <code>zip</code>)</li>
           <li>Pass through only a subset of the input (e.g. <code>if</code>, <code>startswith</code>, <code>contains</code>)</li>
-          <li>Maintain internal state (e.g. ciphers with contexts like <code>AESencrypt</code>)</li>
+          <li>Take a non-string argument (e.g. the <code>byte[]</code> key of <code>AESencrypt: key</code>)</li>
         </ul>
 
         <p>
@@ -561,28 +561,40 @@ stdin
     |: base64decode
     | fileBytes;</code></pre>
 
-        <h3>5.4 Symmetric cryptography: Blowfish / AES</h3>
+        <h3>5.4 Symmetric cryptography: AES-256-GCM</h3>
 
-        <h4>5.4.1 Blowfish: <code>blowfishencrypt</code> / <code>blowfishdecrypt</code></h4>
+        <h4>5.4.1 <code>AESencrypt</code> / <code>AESdecrypt</code></h4>
         <p class="sig">
           Namespace: <code>aloe.crypto.cipher</code><br>
-          filter blowfishencrypt(ctx: BlowfishContext) : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;<br>
-          filter blowfishdecrypt(ctx: BlowfishContext) : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;
+          filter AESencrypt: key : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;<br>
+          filter AESdecrypt: key : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;
         </p>
-        <p>
-          Uses a <code>BlowfishContext</code> containing key, IV, mode, etc., to perform
-          encryption and decryption.
-        </p>
+        <ul>
+          <li>The only mode is AES-256-GCM. CBC, ECB, CTR and other modes, and 128/192-bit keys, are not provided. There is no <code>AESContext</code> type.</li>
+          <li>Syntax: <code>source |: AESencrypt: key | sealedBytes;</code> and <code>sealedBytes |: AESdecrypt: key | plain;</code>. <code>key</code> must be a <code>byte[]</code> variable (a local or a parameter); a string literal, another type or the <code>filter(...)</code> form is a compile error. The key is copied when the pipeline statement runs, and a key whose length is not 32 is a VM error.</li>
+          <li>Nonce: each encryption draws a new 96-bit nonce from a cryptographic random number generator. There is no way to supply a nonce.</li>
+          <li>Output format: <code>0x01</code> (format version) + 12-byte nonce + ciphertext + 16-byte tag. No additional authenticated data is used. The output is 29 bytes longer than the plaintext.</li>
+          <li>Both filters buffer their input until it is closed, then write the result and close the output. <code>AESdecrypt</code> writes plaintext only after the tag verifies. A different format version, input shorter than 29 bytes, or a tag mismatch (modified data or a wrong key) is a VM error with no plaintext written; error messages never contain the key, plaintext or ciphertext.</li>
+          <li>The plaintext limit is 64 MiB; longer input is a VM error.</li>
+          <li>Key hygiene: the VM overwrites its internal key copy with zeros after use, but the language <code>byte[]</code> itself may be moved or copied by the GC, so erasure from memory is not guaranteed. A key written directly in the source remains in the AloeBC file; load keys at run time instead.</li>
+          <li>Browser (browser-wasm) runs raise a VM error because AES-GCM is unavailable there. Direct WASM output does not support these filters.</li>
+          <li>Not provided yet: key derivation from passwords (PBKDF2 and so on), additional authenticated data, a chunked format for large data, a dedicated key type.</li>
+        </ul>
+        <pre><code>function main(args: string[]): int {
+    let key: byte[] = loadKey();          // 32 bytes from a key store, not from the source
+    let plain: pipe&lt;byte&gt; = pipe&lt;byte&gt;.create();
+    let sealedBytes: pipe&lt;byte&gt; = pipe&lt;byte&gt;.create();
+    plain |: AESencrypt: key | sealedBytes;
+    // ...
+    let opened: pipe&lt;byte&gt; = pipe&lt;byte&gt;.create();
+    sealedBytes |: AESdecrypt: key | opened;
+    return 0;
+}</code></pre>
 
-        <h4>5.4.2 AES: <code>AESencrypt</code> / <code>AESdecrypt</code></h4>
-        <p class="sig">
-          Namespace: <code>aloe.crypto.cipher</code><br>
-          filter AESencrypt(ctx: AESContext) : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;<br>
-          filter AESdecrypt(ctx: AESContext) : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;
-        </p>
+        <h4>5.4.2 Blowfish (removed)</h4>
         <p>
-          Performs encryption/decryption using AES (e.g. CBC / GCM). Supported modes and
-          padding details are defined by <code>AESContext</code>.
+          <code>blowfishencrypt</code> / <code>blowfishdecrypt</code> and <code>BlowfishContext</code> are removed (decision 0061):
+          Blowfish's 64-bit block is weak for large data (Sweet32) and .NET has no implementation. These names are unknown filters and are compile errors.
         </p>
       </section>
 

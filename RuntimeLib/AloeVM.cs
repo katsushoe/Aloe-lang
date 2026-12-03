@@ -93,8 +93,10 @@ namespace Aloe.RuntimeLib
             public SortFilterSchema? SortSchema { get; }
             public OptionSortSchema? OptionSortSchema { get; init; }
             public ConditionalStageSchema? ConditionalSchema { get; init; }
-            public bool IsBuiltinFilter => FunctionIndex is >= -48 and <= -1;
+            public bool IsBuiltinFilter => FunctionIndex is >= -50 and <= -1;
             public ResultFilterInfo? Result { get; init; }
+            /// <summary>Decision 0061: the AES key copied at bind time; zeroed and cleared after use.</summary>
+            public byte[]? Key { get; set; }
             public long OutputPipeId { get; }
             public VmExecutionContext? Task { get; set; }
         }
@@ -1557,9 +1559,12 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.PipeBindFilter:
                     {
                         var functionIndexValue = Pop();
-                        if (!functionIndexValue.IsInt || functionIndexValue.AsInt < -48 || functionIndexValue.AsInt >= _module.Functions.Count)
+                        if (!functionIndexValue.IsInt || functionIndexValue.AsInt < -50 || functionIndexValue.AsInt >= _module.Functions.Count)
                             throw new VmException("PipeBindFilter expects a valid filter function index.");
                         string? stringArgument = null;
+                        byte[]? aesKey = null;
+                        if (IsAesFilter((int)functionIndexValue.AsInt))
+                            aesKey = ReadAesKey(Pop(), (int)functionIndexValue.AsInt);
                         if (functionIndexValue.AsInt is -7 or -8 or -9 or -10 or -30 or -34 or -35 or -43 or -44)
                         {
                             var argumentValue = Pop();
@@ -1702,6 +1707,14 @@ namespace Aloe.RuntimeLib
                             if (input.TypeName != "pipe<byte>" || output.TypeName != "pipe<byte>")
                                 throw new VmException($"The {ArchiveFilterName((int)functionIndexValue.AsInt)} standard filter requires pipe<byte> input and output.");
                         }
+                        else if (IsAesFilter((int)functionIndexValue.AsInt))
+                        {
+                            if (input.TypeName != "pipe<byte>" || output.TypeName != "pipe<byte>")
+                            {
+                                System.Security.Cryptography.CryptographicOperations.ZeroMemory(aesKey);
+                                throw new VmException($"The {AesFilterName((int)functionIndexValue.AsInt)} standard filter requires pipe<byte> input and output.");
+                            }
+                        }
                         else if (functionIndexValue.AsInt == -42)
                         {
                             if (input.TypeName != "pipe<byte>" || output.TypeName != "pipe<byte>")
@@ -1710,7 +1723,7 @@ namespace Aloe.RuntimeLib
                         else if ((functionIndexValue.AsInt is >= -20 and <= -1 or -22 or -23 or -25 or -26) &&
                             (input.TypeName != "pipe<string>" || output.TypeName != "pipe<string>"))
                             throw new VmException("Standard string filters require pipe<string> input and output.");
-                        input.Filters.Add(new FilterBinding((int)functionIndexValue.AsInt, outputValue.AsObjectId, stringArgument, jsonSchema, sortSchema) { OptionSortSchema = optionSortSchema, ConditionalSchema = conditionalSchema });
+                        input.Filters.Add(new FilterBinding((int)functionIndexValue.AsInt, outputValue.AsObjectId, stringArgument, jsonSchema, sortSchema) { OptionSortSchema = optionSortSchema, ConditionalSchema = conditionalSchema, Key = aesKey });
                         if (input.IsClosed || input.Values.Count > 0)
                             SchedulePipeFilters(inputValue.AsObjectId, input);
                         break;
@@ -1979,6 +1992,11 @@ namespace Aloe.RuntimeLib
             if (IsArchiveFilter(context.Binding!.FunctionIndex))
             {
                 RunArchiveFilterQuantum(context);
+                return;
+            }
+            if (IsAesFilter(context.Binding!.FunctionIndex))
+            {
+                RunAesFilterQuantum(context);
                 return;
             }
             if (context.Binding!.FunctionIndex == -44)

@@ -219,7 +219,7 @@
           <strong>NOTE:</strong> ここでのコード例はすべて Aloe の擬似コードであり、
           将来の言語仕様の変更に合わせて更新される可能性がある。
         </div>        <div class="note">
-          <strong>実装状況：</strong>本書のフィルター一覧はドラフトです。現行コンパイラーはユーザー定義filterを <code>source | filter(name) | destination;</code>、pipeline専用短縮構文を <code>source |: name | destination;</code> で呼び出せます。引数付き標準フィルターは <code>source |: name: "argument" | destination;</code> を使います。 型付きJSONデコーダーには <code>source |: json: User | users;</code> を使います。標準フィルターでは <code>pipe&lt;string&gt;</code> 用の <code>tolower</code> と <code>toupper</code> を実装し、カルチャーに依存しない不変カルチャーの大小文字変換を行います。さらに <code>ltrim</code>、<code>rtrim</code>、<code>trim</code> は各文字列の先頭、末尾または両端にあるUnicode空白を除去し、<code>lineSplit</code> は文字列チャンクをLFで分割してチャンク間の未完了行を保持します。<code>camelcase</code>、<code>pascalcase</code>、<code>snakecase</code> はUnicode空白で区切った単語を不変カルチャーで大小文字正規化し、適切な形式で連結します。<code>startswith</code> と <code>contains</code> は序数比較で一致する文字列を通し、<code>strstr</code> は引数を含む文字列だけを通して最初の一致位置以降を出力します。<code>join</code> は入力文字列を指定区切りで連結し、1つの文字列を出力します。空入力の場合も空文字列を1つ出力します。<code>quote_meta</code> は正規表現メタ文字をリテラルパターン用にエスケープします。<code>utf8</code>はbyte列全体をチャンク境界を維持して厳密にUTF-8復号し、文字列を1つ出力します（空入力は空文字列、不正byte列はVM例外）。VMは<code>md4</code>、<code>sha1</code>、<code>sha256</code>をbyte列全体に対するハッシュfilterとして実装し、ハッシュ値の16、20、32byteを順番に出力します。MD4とSHA-1は旧式互換用途だけで使用し、セキュリティ用途には使用しないでください。<code>crc32</code>もbyte列全体に対するfilterとして実装し、CRC-32/ISO-HDLC値をbig-endianの4byteで出力します。CRC32は誤り検出用のチェックサムで、暗号学的ハッシュではありません。VMは <code>pipe&lt;byte&gt;</code> に対応し、<code>bin2hex</code> は全byteを消費して大文字の16進文字列を1つ出力します。空入力では空文字列を出力します。 さらに<code>base64encode</code>はbyte列全体を標準Base64形式（改行なし）へ変換します。空入力では空文字列を出力します。<code>base64decode</code>は入力文字列全体を連結して標準Base64を復号し、順番にbyteを出力します。空入力はbyteを出力せず、不正データはVM例外になります。 URL componentフィルターは以下のUTF-8 percent encode/decode規則を使用し、不正escapeまたは復号後の不正UTF-8はVM例外になります。<code>htmlspecialchars</code>と<code>htmlspecialchars_decode</code>は以下の固定entity表記を実装しています。<code>html_entity_decode</code>は認識できる名前付き・数値HTML文字参照を復号して未知の参照を保持し、生成文字列を再帰的に復号せず1回だけ処理します。markupのsanitizeは行いません。<code>strip_tags</code>は文字列ごとに完結したcommentとmarkup風の区間を除去し、通常のless-than文字と未完了候補は保持します。VMは<code>pipe&lt;string[]&gt;</code>用の<code>csvenode</code>を実装し、3.2.1のCSVレコード規則に従います。<code>csvdecode</code>も各入力文字列を独立したレコードとして解析し、不正レコードではVM例外になります。<code>parse_str</code>は各項目をフォーム形式でデコードして<code>map&lt;string, string&gt;</code>に変換し、<code>number_format(spec)</code>は<code>pipe&lt;decimal&gt;</code>を不変カルチャーの.NET decimal書式で整形します。このほか、限定サブセットとして <code>sort</code>、<code>shuffle</code>、<code>json</code> を実装しています。sortは<code>pipe&lt;int&gt;</code>および序数昇順の<code>pipe&lt;string&gt;</code>の引数なし形式と、宣言済みstructの直下のint keyを指定する<code>sort: .Field</code>をサポートします。条件・switch、他のsort key/要素型、archive、CRC32、対称暗号は未実装です。strip_tagsはHTML sanitizerではありません。また、<code>uint32</code>、<code>BlowfishContext</code>、<code>AESContext</code>を参照していますが、公開型としての契約は定義されていません。以下の例は概念例であり、現行コンパイラーでは実行できないものを含みます。
+          <strong>実装状況：</strong>本書のフィルター一覧はドラフトです。現行コンパイラーはユーザー定義filterを <code>source | filter(name) | destination;</code>、pipeline専用短縮構文を <code>source |: name | destination;</code> で呼び出せます。引数付き標準フィルターは <code>source |: name: "argument" | destination;</code> を使います。 型付きJSONデコーダーには <code>source |: json: User | users;</code> を使います。標準フィルターでは <code>pipe&lt;string&gt;</code> 用の <code>tolower</code> と <code>toupper</code> を実装し、カルチャーに依存しない不変カルチャーの大小文字変換を行います。さらに <code>ltrim</code>、<code>rtrim</code>、<code>trim</code> は各文字列の先頭、末尾または両端にあるUnicode空白を除去し、<code>lineSplit</code> は文字列チャンクをLFで分割してチャンク間の未完了行を保持します。<code>camelcase</code>、<code>pascalcase</code>、<code>snakecase</code> はUnicode空白で区切った単語を不変カルチャーで大小文字正規化し、適切な形式で連結します。<code>startswith</code> と <code>contains</code> は序数比較で一致する文字列を通し、<code>strstr</code> は引数を含む文字列だけを通して最初の一致位置以降を出力します。<code>join</code> は入力文字列を指定区切りで連結し、1つの文字列を出力します。空入力の場合も空文字列を1つ出力します。<code>quote_meta</code> は正規表現メタ文字をリテラルパターン用にエスケープします。<code>utf8</code>はbyte列全体をチャンク境界を維持して厳密にUTF-8復号し、文字列を1つ出力します（空入力は空文字列、不正byte列はVM例外）。VMは<code>md4</code>、<code>sha1</code>、<code>sha256</code>をbyte列全体に対するハッシュfilterとして実装し、ハッシュ値の16、20、32byteを順番に出力します。MD4とSHA-1は旧式互換用途だけで使用し、セキュリティ用途には使用しないでください。<code>crc32</code>もbyte列全体に対するfilterとして実装し、CRC-32/ISO-HDLC値をbig-endianの4byteで出力します。CRC32は誤り検出用のチェックサムで、暗号学的ハッシュではありません。VMは <code>pipe&lt;byte&gt;</code> に対応し、<code>bin2hex</code> は全byteを消費して大文字の16進文字列を1つ出力します。空入力では空文字列を出力します。 さらに<code>base64encode</code>はbyte列全体を標準Base64形式（改行なし）へ変換します。空入力では空文字列を出力します。<code>base64decode</code>は入力文字列全体を連結して標準Base64を復号し、順番にbyteを出力します。空入力はbyteを出力せず、不正データはVM例外になります。 URL componentフィルターは以下のUTF-8 percent encode/decode規則を使用し、不正escapeまたは復号後の不正UTF-8はVM例外になります。<code>htmlspecialchars</code>と<code>htmlspecialchars_decode</code>は以下の固定entity表記を実装しています。<code>html_entity_decode</code>は認識できる名前付き・数値HTML文字参照を復号して未知の参照を保持し、生成文字列を再帰的に復号せず1回だけ処理します。markupのsanitizeは行いません。<code>strip_tags</code>は文字列ごとに完結したcommentとmarkup風の区間を除去し、通常のless-than文字と未完了候補は保持します。VMは<code>pipe&lt;string[]&gt;</code>用の<code>csvenode</code>を実装し、3.2.1のCSVレコード規則に従います。<code>csvdecode</code>も各入力文字列を独立したレコードとして解析し、不正レコードではVM例外になります。<code>parse_str</code>は各項目をフォーム形式でデコードして<code>map&lt;string, string&gt;</code>に変換し、<code>number_format(spec)</code>は<code>pipe&lt;decimal&gt;</code>を不変カルチャーの.NET decimal書式で整形します。このほか、限定サブセットとして <code>sort</code>、<code>shuffle</code>、<code>json</code> を実装しています。sortは<code>pipe&lt;int&gt;</code>および序数昇順の<code>pipe&lt;string&gt;</code>の引数なし形式と、宣言済みstructの直下のint keyを指定する<code>sort: .Field</code>をサポートします。条件・switch、他のsort key/要素型、archive、CRC32は未実装です。<code>AESencrypt</code> / <code>AESdecrypt</code> は <code>byte[]</code> の鍵変数を使うAES-256-GCMとして実装済みで（5.4節）、Blowfishは削除しました。strip_tagsはHTML sanitizerではありません。また、<code>uint32</code>を参照していますが、公開型としての契約は定義されていません。以下の例は概念例であり、現行コンパイラーでは実行できないものを含みます。
         </div>
       </section>
 
@@ -289,7 +289,7 @@ stdin
         <ul>
           <li>入力パイプをすべて消費してから出力を流す（例: <code>sort</code>, <code>shuffle</code>, <code>zip</code>）</li>
           <li>入力の一部だけを通す（例: <code>if</code>, <code>startswith</code>, <code>contains</code>）</li>
-          <li>内部状態を持つ（例: 暗号コンテキスト付き <code>AESencrypt</code>）</li>
+          <li>文字列以外の引数を取る（例: <code>AESencrypt: key</code> の <code>byte[]</code> 鍵）</li>
         </ul>
 
         <p>
@@ -543,27 +543,40 @@ stdin
     |: base64decode
     | fileBytes;</code></pre>
 
-        <h3>5.4 共通暗号: Blowfish / AES</h3>
+        <h3>5.4 共通暗号: AES-256-GCM</h3>
 
-        <h4>5.4.1 Blowfish: <code>blowfishencrypt</code> / <code>blowfishdecrypt</code></h4>
+        <h4>5.4.1 <code>AESencrypt</code> / <code>AESdecrypt</code></h4>
         <p class="sig">
           Namespace: <code>aloe.crypto.cipher</code><br>
-          filter blowfishencrypt(ctx: BlowfishContext) : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;<br>
-          filter blowfishdecrypt(ctx: BlowfishContext) : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;
+          filter AESencrypt: key : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;<br>
+          filter AESdecrypt: key : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;
         </p>
-        <p>
-          コンテキスト <code>ctx</code> に鍵・IV・モード等を保持し、それに従って暗号化／復号を行う。
-        </p>
+        <ul>
+          <li>方式はAES-256-GCMだけです。CBC、ECB、CTRなど他のモードと、鍵長128/192ビットは提供しません。<code>AESContext</code> 型はありません。</li>
+          <li>構文は <code>source |: AESencrypt: key | sealedBytes;</code> と <code>sealedBytes |: AESdecrypt: key | plain;</code> です。<code>key</code> は <code>byte[]</code> の変数（ローカル変数または引数）でなければならず、文字列リテラル、他の型、<code>filter(...)</code> 形式はコンパイルエラーです。鍵はパイプライン文の実行時に複製され、長さが32でない場合はVMエラーです。</li>
+          <li>ノンス: 暗号化のたびに、暗号学的乱数で96ビットのノンスを新しく生成します。ノンスを指定する方法はありません。</li>
+          <li>出力形式: <code>0x01</code>（形式の版）+ ノンス12バイト + 暗号文 + タグ16バイト。追加認証データは使いません。出力は平文より29バイト長くなります。</li>
+          <li>どちらも入力がcloseされるまでバッファし、変換後に出力してcloseします。<code>AESdecrypt</code> はタグの検証が成功した後にだけ平文を出力します。形式の版が違う、29バイトより短い、タグが一致しない（改ざん・鍵違い）場合は、平文を1バイトも出力せずにVMエラーとし、エラーメッセージに鍵・平文・暗号文の内容を含めません。</li>
+          <li>平文の最大長は64 MiBで、超えた場合はVMエラーです。</li>
+          <li>鍵の後始末: VMは使用後に内部の鍵コピーをゼロで上書きしますが、言語の <code>byte[]</code> 自体はGCで移動・複製され得るため、メモリから確実に消えることは保証しません。ソースに鍵を直接書くとAloeBCに残るため、鍵は実行時に読み込んでください。</li>
+          <li>ブラウザー版（browser-wasm）ではAES-GCMが使えないため、実行時にVMエラーになります。WASM直接出力では使えません。</li>
+          <li>未提供: パスワードからの鍵生成（PBKDF2等）、追加認証データ、大きなデータ向けの分割形式、鍵専用の型。</li>
+        </ul>
+        <pre><code>function main(args: string[]): int {
+    let key: byte[] = loadKey();          // 32バイト。ソースに直接書かず鍵の保管場所から読み込む
+    let plain: pipe&lt;byte&gt; = pipe&lt;byte&gt;.create();
+    let sealedBytes: pipe&lt;byte&gt; = pipe&lt;byte&gt;.create();
+    plain |: AESencrypt: key | sealedBytes;
+    // ...
+    let opened: pipe&lt;byte&gt; = pipe&lt;byte&gt;.create();
+    sealedBytes |: AESdecrypt: key | opened;
+    return 0;
+}</code></pre>
 
-        <h4>5.4.2 AES: <code>AESencrypt</code> / <code>AESdecrypt</code></h4>
-        <p class="sig">
-          Namespace: <code>aloe.crypto.cipher</code><br>
-          filter AESencrypt(ctx: AESContext) : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;<br>
-          filter AESdecrypt(ctx: AESContext) : pipe&lt;byte&gt; -&gt; pipe&lt;byte&gt;
-        </p>
+        <h4>5.4.2 Blowfish（削除）</h4>
         <p>
-          AES (CBC / GCM など) による暗号化／復号を行う。具体的なモードやパディングは
-          <code>AESContext</code> の定義に依存する。
+          <code>blowfishencrypt</code> / <code>blowfishdecrypt</code> と <code>BlowfishContext</code> は削除しました（決定0061）。
+          Blowfishは64ビットのブロック長で大量データに弱点（Sweet32）があり、.NETにも実装がないためです。これらの名前は未知のフィルターとしてコンパイルエラーになります。
         </p>
       </section>
 

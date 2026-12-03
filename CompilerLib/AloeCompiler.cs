@@ -142,7 +142,8 @@ namespace Aloe.CompilerLib
             FunctionSignature? Function,
             int FunctionIndex,
             string? StringArgument = null,
-            IReadOnlyList<FilterErrorHandler>? ErrorHandlers = null);
+            IReadOnlyList<FilterErrorHandler>? ErrorHandlers = null,
+            int? KeySlot = null);
 
 
         private sealed class ClassSignature
@@ -435,6 +436,9 @@ namespace Aloe.CompilerLib
                 _filterByName.Add("unzip", new FilterSignature("unzip", "pipe<byte>", "pipe<byte>", null, -46));
                 _filterByName.Add("tar", new FilterSignature("tar", "pipe<byte>", "pipe<byte>", null, -47));
                 _filterByName.Add("untar", new FilterSignature("untar", "pipe<byte>", "pipe<byte>", null, -48));
+                // Decision 0061: AES-256-GCM; the key is a byte[] variable given as the shorthand argument.
+                _filterByName.Add("AESencrypt", new FilterSignature("AESencrypt", "pipe<byte>", "pipe<byte>", null, -49));
+                _filterByName.Add("AESdecrypt", new FilterSignature("AESdecrypt", "pipe<byte>", "pipe<byte>", null, -50));
 
                 CollectEnumSignatures();
                 CollectStructSignatures();
@@ -2660,12 +2664,25 @@ namespace Aloe.CompilerLib
                                     StringArgument = System.Text.Json.JsonSerializer.Serialize(keySchema)
                                 };
                             }
+                            else if (shorthandFilter.FunctionIndex is -49 or -50)
+                            {
+                                var keyToken = Current;
+                                if (keyToken.Kind != TokenKind.Identifier || !TryResolveLocal(keyToken.Lexeme, out var keyLocal) ||
+                                    keyLocal.Type != ExprType.Object || keyLocal.ClassName != "byte[]")
+                                    throw Error(keyToken, $"Filter '{shorthandFilter.Name}' requires a byte[] variable as its key (|: {shorthandFilter.Name}: key).");
+                                Advance();
+                                shorthandFilter = shorthandFilter with { KeySlot = keyLocal.Slot };
+                            }
                             else
                                 throw Error(filterName, $"Filter '{shorthandFilter.Name}' does not accept an argument.");
                         }
                         else if (shorthandFilter.FunctionIndex is -7 or -8 or -9 or -10 or -30 or -34)
                         {
                             throw Error(filterName, $"Filter '{shorthandFilter.Name}' requires a string argument.");
+                        }
+                        else if (shorthandFilter.FunctionIndex is -49 or -50)
+                        {
+                            throw Error(filterName, $"Filter '{shorthandFilter.Name}' requires a byte[] variable as its key (|: {shorthandFilter.Name}: key).");
                         }
                         filters.Add(shorthandFilter);
                         continue;
@@ -2790,6 +2807,9 @@ namespace Aloe.CompilerLib
                             Emit(EnumOpcode.LoadLocal, outputSlot);
                             if (filter.FunctionIndex is -7 or -8 or -9 or -10 or -30 or -34 or -35 or -43 or -44)
                                 Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(filter.StringArgument!)));
+                            if (filter.FunctionIndex is -49 or -50)
+                                Emit(EnumOpcode.LoadLocal, filter.KeySlot ?? throw Error(sourceToken,
+                                    $"Filter '{filter.Name}' requires a byte[] variable as its key (|: {filter.Name}: key)."));
                             EmitIntConstant(filter.FunctionIndex);
                             Emit(EnumOpcode.Syscall, (int)EnumSyscall.PipeBindFilter);
                         }
