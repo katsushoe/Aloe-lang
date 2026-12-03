@@ -36,6 +36,8 @@ public sealed partial class AloeCompiler
                 start++;
                 end--;
             }
+            if (allowLocal && TryGetNonthrowingStructLiteral(start, end, speculativeTypes, out var literalShape))
+                return (ExprType.Struct, literalShape);
             if (start >= end || (!allowLocal && end - start < 3) ||
                 TokenAt(start).Kind != TokenKind.Identifier) return null;
             var name = TokenAt(start).Lexeme;

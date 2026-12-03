@@ -17,6 +17,7 @@ public sealed class InterfaceStructBindingFlowTests
     [TestCase("var alias=payload; try { alias=payload; return alias; } catch { marker=new Plain(); }")]
     [TestCase("while(flag) { let alias: Leaf=payload; try { return alias; } catch { marker=new Plain(); } break; }")]
     [TestCase("if(flag) { try { var alias=payload; return alias; } catch { marker=new Plain(); } }")]
+    [TestCase("try { var alias=Leaf { value: 42 }; return alias; } catch { marker=new Plain(); }")] // L29: complete literal
     public void ExistingImmutableStructBindingsPreserveReturnFlow(string body)
         => Safe(Source(body));
 
@@ -28,7 +29,6 @@ public sealed class InterfaceStructBindingFlowTests
     [TestCase("try { var alias=make(); return alias; } catch { marker=new Plain(); }")]
     [TestCase("try { var alias=refs[0]; return alias; } catch { marker=new Plain(); }")]
     [TestCase("var box=new Box(); try { let alias: Leaf=box.inner; return alias; } catch { marker=new Plain(); }")]
-    [TestCase("try { var alias=Leaf { value: 42 }; return alias; } catch { marker=new Plain(); }")]
     [TestCase("var alias=payload; while(flag) { var alias=new Box(); try { return alias.inner; } catch { marker=new Plain(); } break; }")]
     public void CallsAllocationIndexPropertyAndShadowsRemainConservative(string body)
         => Conservative(Source(body));

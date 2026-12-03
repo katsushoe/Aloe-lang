@@ -11,6 +11,7 @@ public sealed class InterfaceStructReturnFlowTests
     [TestCase("try { try { return payload; } catch { } } catch { marker=new Plain(); }")]
     [TestCase("while(flag) { try { return payload; } catch { marker=new Plain(); } break; }")]
     [TestCase("let alias: Leaf=payload; try { return alias; } catch { marker=new Plain(); }")]
+    [TestCase("try { return Leaf { value: 42 }; } catch { marker=new Plain(); }")] // L29: complete literal
     public void ExistingStructValueReturnExcludesUnreachableCatch(string body)
         => AssertSafe(Source(body));
 
@@ -27,7 +28,6 @@ public sealed class InterfaceStructReturnFlowTests
 
     [TestCase("try { return make(); } catch { marker=new Plain(); }")]
     [TestCase("try { return use(payload); } catch { marker=new Plain(); }")]
-    [TestCase("try { return Leaf { value: 42 }; } catch { marker=new Plain(); }")]
     [TestCase("try { return refs[0]; } catch { marker=new Plain(); }")]
     [TestCase("var box=new Box(); try { return box.inner; } catch { marker=new Plain(); }")]
     [TestCase("while(flag) { var payload=new Box(); try { return payload.inner; } catch { marker=new Plain(); } break; }")]

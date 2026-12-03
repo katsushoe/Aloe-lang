@@ -35,6 +35,7 @@ public sealed class InterfaceStructFieldFlowTests
     [TestCase("while(flag) { try { return payload.value; } catch { marker=new Plain(); } break; }")]
     [TestCase("try { if(flag) { return payload.value; } else { return payload.value; } } catch { marker=new Plain(); }")]
     [TestCase("try { try { var copy=payload.value; return copy; } catch { } } catch { marker=new Plain(); }")]
+    [TestCase("try { var copy=Payload { value: 42 }; return copy.value; } catch { marker=new Plain(); }")] // L29: complete literal
     public void ExistingStructBindingsComposeWithControlFlow(string body)
         => AssertSafe(Source("int","42",body));
 
@@ -44,7 +45,6 @@ public sealed class InterfaceStructFieldFlowTests
     [TestCase("try { return use(payload); } catch { marker=new Plain(); }")]
     [TestCase("try { var copy=make(); return copy.value; } catch { marker=new Plain(); }")]
     [TestCase("try { var copy=points[0]; return copy.value; } catch { marker=new Plain(); }")]
-    [TestCase("try { var copy=Payload { value: 42 }; return copy.value; } catch { marker=new Plain(); }")]
     [TestCase("while(flag) { var payload=new Box(); try { return payload.value; } catch { marker=new Plain(); } break; }")]
     [TestCase("try { var payload=new Box(); return payload.value; } catch { marker=new Plain(); }")]
     public void ThrowingCallsPropertiesIndexesAndShadowsStayConservative(string body)

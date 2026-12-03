@@ -18,7 +18,8 @@ public sealed partial class AloeCompiler
                 end--;
             }
             if (end - start != 1)
-                return GetNonthrowingStructFieldReadType(start, end, localTypes);
+                return GetNonthrowingStructFieldReadType(start, end, localTypes) ??
+                    GetNonthrowingCompositeType(start, end, localTypes);
             // Ordinary parsing validates these literals before emitting a direct constant load.
             // Recognizing their kind does not prove arithmetic, conversions or casts safe.
             var literalType = TokenAt(start).Kind switch
