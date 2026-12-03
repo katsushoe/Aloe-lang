@@ -4,7 +4,7 @@ Status: Accepted (option A)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user response「A」
 Implementation status: Implemented 2026-12-03 (AloePackageArchive, AloePackageRepository, `aloec pack`, `aloec repo add|list|verify`, PackageRepositoryTests, EN/JA package spec and build tools 6.4). Product acceptance: `.local/package-repository-20261203/acceptance.json`.
-Rubric: P08 (External registry protocol and metadata retrieval). Publisher trust/signatures (former P11) are deferred to the HTTPS extension decision.
+Rubric: P08 (External registry protocol and metadata retrieval). Publisher trust/signatures (P11): no signatures, decided by 0078.
 
 ## 問題
 
@@ -24,7 +24,7 @@ Rubric: P08 (External registry protocol and metadata retrieval). Publisher trust
    - `aloe-repo.json`（索引）: `formatVersion: 1` と、各パッケージの `name`、`version`、`file`（リポジトリからの相対パス、区切りは `/`）、`sha256`（アーカイブのSHA-256、小文字16進）、`dependencies`（名前と `versionRange`。`.meta.json` の写し）の配列。名前と版の組は一意です。
    - 版の書き方は決定0031の3つの数字、範囲の書き方は決定0070に従います。
 3. アーカイブ（`.aloepkg`）は `aloe pack` の出力で、ZIP形式の中に `package.abc` と `package.meta.json` を含みます（任意で `README` 等の文書）。ZIPの付加情報（日時・権限）は決定0057と同じく固定し、同じ入力から同じアーカイブを作ります。展開後の合計サイズ上限は既定64 MiBです。
-4. 信頼（第1段階）: フォルダーを管理する人を信頼する前提とします。取得したアーカイブのSHA-256を索引の値と照合し、一致しなければエラーにして使いません（改ざん・破損の検出）。アーカイブ内の `package.meta.json` の名前・版・依存関係が索引と一致することも検証します。署名と公開者の信頼は、HTTPS対応の決定で扱います。
+4. 信頼（第1段階）: フォルダーを管理する人を信頼する前提とします。取得したアーカイブのSHA-256を索引の値と照合し、一致しなければエラーにして使いません（改ざん・破損の検出）。アーカイブ内の `package.meta.json` の名前・版・依存関係が索引と一致することも検証します。署名はしません（決定0078）。
 5. 複数の取得元: `--source` を複数指定した場合は指定順に探し、最初に見つかったものを使います。同じ名前・版が複数の取得元にあり、SHA-256が異なる場合はエラーです（取り違えの防止）。
 6. 公開: `aloe repo add --repo <folder> <package.aloepkg>` が、アーカイブを所定の場所へコピーし、索引を作り直します。既存の同じ名前・版をハッシュの異なるアーカイブで上書きすることは拒否します（同じハッシュなら何もしません）。アップロード、認証、検索APIは設けません。
 7. 索引の書き換えは、一時ファイルに完全に書いてから置き換える方式とし、書き込み途中の索引を他の利用者が読まないようにします。
@@ -32,7 +32,7 @@ Rubric: P08 (External registry protocol and metadata retrieval). Publisher trust
 
 ## 将来のHTTPS対応（本決定の範囲外）
 
-同じ構成をHTTPSの静的な配信に置けるようにします。その際、索引の署名と公開者の信頼の方針を別の決定で定めます。
+同じ構成をHTTPSの静的な配信に置けるようにします。信頼の方針は決定0078（署名はせず、取得元を信頼してハッシュで照合する）を引き継ぎます。
 
 ## 受入テスト（実装時）
 
