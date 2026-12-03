@@ -71,7 +71,8 @@ internal static class Program
         var bytes = new AloeCompiler().CompileFilesToAloeBc(sourcePath, options);
         var vm = AloeVmLoader.FromAloeBc(bytes);
         vm.RunFromEntryPoint();
-        return 0;
+        // Decision 0076: the exit() code, otherwise main's return value.
+        return vm.ProcessExitCode;
     }
 
     // Decision 0058 phase 2: --source-root (default: the entry file's folder) and repeatable --package-root.

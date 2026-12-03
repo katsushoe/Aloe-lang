@@ -1801,6 +1801,12 @@ namespace Aloe.CompilerLib
                     return true;
                 }
 
+                if (IsExitStatement())
+                {
+                    ParseExitStatement();
+                    return true;
+                }
+
 
                 if (Current.Lexeme == "tick" && Peek(1).Kind == TokenKind.LParen)
                 {

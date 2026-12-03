@@ -208,6 +208,9 @@ namespace Aloe.CommonLib.Constants
         /// <summary>Decision 0068: pop function index, schema constant (JSON: type, filter, stage, unwrap), output pipe
         /// and input pipe; bind a user filter whose output is pipe&lt;Result&lt;T&gt;&gt;.</summary>
         PipeBindResultFilter = 77,
+        /// <summary>Decision 0076: pop the int exit code; stop the VM immediately (aloe.system.exit). Valid only in the
+        /// main execution context outside Tick processing; no catch or finally runs.</summary>
+        ProcessExit = 78,
 
         // 将来拡張:
         // WriteStderr = 2,

@@ -531,6 +531,15 @@ function main(args: string[]): int {
         </ul>
       </li>
     </ul>
+    <p>決定0076（実装済み）：</p>
+    <ul>
+      <li>呼べるのは <code>main</code> と、mainから同期的に呼ばれた自由関数（Tickの外）だけです。classのメソッド内はコンパイルエラー、Object・Taskのコード、フィルター、Tickの処理中、エラーハンドラからの呼び出しはVMエラーです。</li>
+      <li><code>exit</code> は例外ではなく、<code>catch</code> で捕捉できず、<code>finally</code> も実行しません。VMはその場で停止します。</li>
+      <li>未処理のCallBufferと待機中のパイプ・フィルターは破棄し、デッドロックとして扱いません。標準出力・標準エラー出力はflushします。<code>set_error_handler</code> は呼ばれません。</li>
+      <li>終了コードはそのまま使います（int32、範囲検査なし）。<code>aloec run</code> と <code>aloevm</code> は、<code>exit</code> が呼ばれればそのコードを、呼ばれなければ <code>main</code> の戻り値を返します。実行時エラーは1です。</li>
+      <li>REPLでは、その入力の実行を止めて <code>exit code N</code> を表示し、セッションを <code>:reset</code> と同じ状態に初期化します。REPL自体は終了しません。</li>
+      <li>importは不要です。利用者が同名の関数 <code>exit</code> を宣言した場合は利用者の宣言が優先され、その場合 <code>aloe.system.exit</code> は他の <code>aloe.system</code> の名前と同じくコンパイルエラー（宣言に隠される）です。直接WASMではコンパイル時に拒否します。</li>
+    </ul>
 
 
     <hr>

@@ -26,7 +26,7 @@ internal static partial class AloeModuleResolver
             "ALOE_INT_MIN", "ALOE_INT_MAX", "ALOE_FLOAT_MIN", "ALOE_FLOAT_MAX", "ALOE_EOL",
             "ALOE_OS", "ALOE_TARGET", "ALOE_BINDIR", "ALOE_PLUGINDIR", "ALOE_DIR_SEPARATOR", "ALOE_MAX_PATHLEN"
         },
-        [SystemNamespace] = new(StringComparer.Ordinal) { "print", "tick", "set_error_handler", "clear_error_handler" },
+        [SystemNamespace] = new(StringComparer.Ordinal) { "print", "tick", "set_error_handler", "clear_error_handler", "exit" },
         [LogNamespace] = new(StringComparer.Ordinal) { "LogLevel", "log", "log_ex" }
     };
 

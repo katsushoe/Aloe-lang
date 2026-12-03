@@ -25,8 +25,10 @@ internal static class Program
             var vm = AloeVmLoader.FromAloeBc(bytes, settings);
             vm.RunFromEntryPoint();
 
-            logger.Info("VM execution completed.");
-            return 0;
+            // Decision 0076: the exit() code, otherwise main's return value.
+            var exitCode = vm.ProcessExitCode;
+            logger.Info($"VM execution completed (exit code {exitCode}).");
+            return exitCode;
         }
         catch (Exception ex)
         {

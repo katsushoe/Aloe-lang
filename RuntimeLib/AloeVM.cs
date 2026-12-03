@@ -606,30 +606,9 @@ namespace Aloe.RuntimeLib
             _callStack.Clear();
             _valueStack.Clear();
             if (!preserveRuntimeState)
-            {
-                lock (_callBufferGate)
-                {
-                    _instanceCallBuffer.Clear();
-                    _staticCallBuffers.Clear();
-                    _readyStaticCallTypes.Clear();
-                    _runningInstanceObjects.Clear();
-                    _runningStaticTypes.Clear();
-                    _tickFailure = null;
-                    _tickFaulted = false;
-                    _tickInFlight = 0;
-                    _tickCoordinatorActive = false;
-                }
-                _pipes.Clear();
-                _readyContexts.Clear();
-                _allContexts.Clear();
-                _runningContext = null;
-                _contextSuspendRequested = false;
-                _suspendCurrentInstruction = false;
-                _tickActive = false;
-                _committedQueryDepth = 0;
-                _synchronousCallDepth = 0;
-            }
+                ResetSchedulerState();
             _haltRequested = false;
+            ExitCode = null;
 
 
             _callStack.Push(frame);
@@ -646,6 +625,12 @@ namespace Aloe.RuntimeLib
             try
             {
                 Run();
+            }
+            catch (AloeProcessExitSignal signal)
+            {
+                // Decision 0076: exit() is a normal termination; the error handler is not called.
+                CompleteProcessExit(signal.Code);
+                return;
             }
             catch (Exception exception)
             {
@@ -668,6 +653,32 @@ namespace Aloe.RuntimeLib
                     $"managedDeltaBytes={managedBytesAtEnd - managedBytesAtStart}, allocatedDeltaBytes={allocatedBytesAtEnd - allocatedBytesAtStart}, " +
                     $"hostGcGen0={gen0Collections}, hostGcGen1={gen1Collections}, hostGcGen2={gen2Collections}.");
             }
+        }
+
+        /// <summary>Clears CallBuffers, Tick bookkeeping, pipes and execution contexts of the previous run.</summary>
+        private void ResetSchedulerState()
+        {
+            lock (_callBufferGate)
+            {
+                _instanceCallBuffer.Clear();
+                _staticCallBuffers.Clear();
+                _readyStaticCallTypes.Clear();
+                _runningInstanceObjects.Clear();
+                _runningStaticTypes.Clear();
+                _tickFailure = null;
+                _tickFaulted = false;
+                _tickInFlight = 0;
+                _tickCoordinatorActive = false;
+            }
+            _pipes.Clear();
+            _readyContexts.Clear();
+            _allContexts.Clear();
+            _runningContext = null;
+            _contextSuspendRequested = false;
+            _suspendCurrentInstruction = false;
+            _tickActive = false;
+            _committedQueryDepth = 0;
+            _synchronousCallDepth = 0;
         }
 
         private FunctionInfo GetEntryFunction()
@@ -855,6 +866,9 @@ namespace Aloe.RuntimeLib
 
         private bool DispatchException(Exception exception)
         {
+            // Decision 0076: exit() is not catchable and runs no finally.
+            if (exception is AloeProcessExitSignal)
+                return false;
             var frames = _callStack.EnumerateFrames().ToArray();
             var framesToUnwind = 0;
             CallFrame? targetFrame = null;
@@ -1115,6 +1129,9 @@ namespace Aloe.RuntimeLib
                     break;
                 case EnumSyscall.LogWrite:
                     WriteSourceLog();
+                    break;
+                case EnumSyscall.ProcessExit:
+                    RequestProcessExit();
                     break;
                 case EnumSyscall.ErrorHandlerSet:
                     SetReportingErrorHandler();

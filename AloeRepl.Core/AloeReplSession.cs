@@ -124,6 +124,9 @@ public sealed class AloeReplSession
     // Output written before a runtime error (for example by a decision 0066 error handler) is kept in the failed result.
     private string _failureOutput = string.Empty;
 
+    // Set by RunIncremental when exit() reset the session, so the submitted statement is not added to the history.
+    private bool _sessionResetByExit;
+
     private string TakeFailureOutput()
     {
         var output = _failureOutput;
@@ -146,6 +149,11 @@ public sealed class AloeReplSession
             var bodyInstructionCount = GetMainBodyInstructionCount(module);
             var visible = RunIncremental(module, _executedInstructionCount, saveLocals: true,
                 compileMs, allocationStart, allocationAfterCompile, managedStartBytes);
+            if (_sessionResetByExit)
+            {
+                _sessionResetByExit = false;
+                return new AloeReplResult(true, visible);
+            }
             _history.Add(statement);
             _executedInstructionCount = bodyInstructionCount;
 
@@ -172,6 +180,7 @@ public sealed class AloeReplSession
             var allocationAfterCompile = System.GC.GetTotalAllocatedBytes(false);
             var fullOutput = RunIncremental(module, _executedInstructionCount, saveLocals: false,
                 compileMs, allocationStart, allocationAfterCompile, managedStartBytes);
+            _sessionResetByExit = false;
             return new AloeReplResult(
                 true,
                 fullOutput);
@@ -265,6 +274,10 @@ public sealed class AloeReplSession
         var allocationAfterRun = System.GC.GetTotalAllocatedBytes(false);
         var managedEndBytes = System.GC.GetTotalMemory(false);
 
+        // Decision 0076: the REPL itself keeps running and reports the exit code.
+        if (vm.ExitCode is int standaloneExitCode)
+            return output.Append($"exit code {standaloneExitCode}").Append('\n').ToString();
+
         if (vm.ValueStack.Count != 1)
             throw new InvalidOperationException(
                 $"REPL main left {vm.ValueStack.Count} values on the VM stack; expected 1 exit code.");
@@ -327,6 +340,14 @@ public sealed class AloeReplSession
         try
         {
             _vm.RunFromEntryPoint(function.EntryIp + instructionOffset, locals, preserveRuntimeState: true);
+
+            // Decision 0076: exit() ends this input, reports the code and resets the session like :reset.
+            if (_vm.ExitCode is int exitRequested)
+            {
+                Reset();
+                _sessionResetByExit = true;
+                return output.Append($"exit code {exitRequested}").Append('\n').Append("Session reset.").Append('\n').ToString();
+            }
 
             if (_vm.ValueStack.Count != 1)
                 throw new InvalidOperationException($"REPL main left {_vm.ValueStack.Count} values on the VM stack; expected 1 exit code.");

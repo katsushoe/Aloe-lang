@@ -533,6 +533,15 @@ function main(args: string[]): int {
         </ul>
       </li>
     </ul>
+    <p>Decision 0076 (implemented):</p>
+    <ul>
+      <li>Callable only from <code>main</code> and free functions it calls synchronously, outside Tick processing. In class methods it is a compile error; from Object or Task code, filters, Tick processing or the error handler it is a VM error.</li>
+      <li><code>exit</code> is not an exception: no <code>catch</code> catches it and no <code>finally</code> runs. The VM stops immediately.</li>
+      <li>Pending CallBuffer entries and waiting pipe/filter contexts are discarded; this is not a deadlock. Standard output and standard error are flushed. <code>set_error_handler</code> is not called.</li>
+      <li>The code is used as is (int32, no range check). <code>aloec run</code> and <code>aloevm</code> return the <code>exit</code> code, otherwise the return value of <code>main</code>; runtime errors return 1.</li>
+      <li>In the REPL, the input stops, <code>exit code N</code> is shown and the session is reset as with <code>:reset</code>; the REPL itself keeps running.</li>
+      <li>No import is needed. A user-declared function named <code>exit</code> takes precedence; <code>aloe.system.exit</code> is then a compile error (hidden by the declaration), as for other <code>aloe.system</code> names. Direct WASM rejects <code>exit</code> at compile time.</li>
+    </ul>
 
 
     <hr>
