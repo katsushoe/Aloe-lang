@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="237">
+  <meta name="edit-version" content="238">
   <meta name="edit-date" content="2026-11-22T17:51:19+09:00">
   <style>
     :root { color-scheme: light dark; }
@@ -605,7 +605,7 @@ function main(args: string[]): int {
     <h3>3.3 enum and int</h3>
     <ul>
       <li>Aloe does not have a parenthesized cast syntax (e.g., <code>(T)x</code>).</li>
-      <li>Type conversions are performed via the <code>as</code> operator (see 15.1).</li>
+      <li>Type conversions are performed via the <code>as</code> operator (see 15.1). Numeric values change type only through <code>to_int</code>, <code>to_float</code>, <code>to_byte</code>, <code>to_char</code> and <code>to_decimal</code> (decision 0080, standard library 4.3).</li>
       <li>Implicit and explicit conversions between enum and int are prohibited.</li>
       <li>Mixing enum and numeric types in an expression is a compile error (except bit ops on bitfield enum).</li>
       <li>Internal representation of enum / bitfield enum is int32.</li>
@@ -1820,7 +1820,7 @@ let i3: int = o as int ifnot throw;  // on failure throw InvalidCastException (s
       </li>
       <li>Omitting <code>ifnot</code> is equivalent to <code>ifnot throw</code>.</li>
       <li><code>ifnot throw</code> throws <code>InvalidCastException</code>.</li>
-      <li><code>as</code> does not perform conversions (no numeric conversions, no parsing, etc.).</li>
+      <li><code>as</code> does not perform conversions (no numeric conversions, no parsing, etc.). Numeric conversion uses the <code>aloe.system</code> functions of decision 0080.</li>
     </ul>
 
 
@@ -1863,7 +1863,7 @@ let i: int = unbox o;        // i = 123, o becomes invalid
 
 
 
-    <div class="note" id="wasm-scalar-subset">Current direct WASM scalar prototype (2026-10-19): synchronous free functions support typed Int, Float, Bool, Byte, Char, and enum parameters, locals, and returns. Int maps to i64, Float to IEEE 754 binary32 (f32), and Bool/Byte/Char to i32; Char is zero-extended from one UTF-16 code unit. Numeric operations with at least one Float accept Float/Int/Byte operands; arithmetic follows VM binary32 promotion, and mixed comparisons widen to f64 to preserve VM int32-vs-float ordering. Float modulo uses binary32-preserving scaled subtraction and follows the dividend sign. It traps for a non-finite dividend, a NaN divisor, or a zero divisor; an infinite divisor follows VM behavior and returns the finite dividend. Other runtime guards trap non-finite results, multiplication/division underflow to zero from nonzero operands, division by zero, out-of-range numeric operands, and non-finite Float parameters. Decimal operations, numeric conversions, Syscalls, arrays, and object operations remain unsupported. Source and AloeBC checks preserve scalar distinctions across shared physical WASM types.</div>
+    <div class="note" id="wasm-scalar-subset">Current direct WASM scalar prototype (2026-10-19): synchronous free functions support typed Int, Float, Bool, Byte, Char, and enum parameters, locals, and returns. Int maps to i64, Float to IEEE 754 binary32 (f32), and Bool/Byte/Char to i32; Char is zero-extended from one UTF-16 code unit. Numeric operations with at least one Float accept Float/Int/Byte operands; arithmetic follows VM binary32 promotion, and mixed comparisons widen to f64 to preserve VM int32-vs-float ordering. Float modulo uses binary32-preserving scaled subtraction and follows the dividend sign. It traps for a non-finite dividend, a NaN divisor, or a zero divisor; an infinite divisor follows VM behavior and returns the finite dividend. Other runtime guards trap non-finite results, multiplication/division underflow to zero from nonzero operands, division by zero, out-of-range numeric operands, and non-finite Float parameters. Decision 0080 numeric conversions without decimal (to_int, to_float, to_byte, to_char) lower to truncation, nearest-binary32 rounding and range guards with the VM results; failures trap. Decimal operations, other Syscalls, arrays, and object operations remain unsupported. Source and AloeBC checks preserve scalar distinctions across shared physical WASM types.</div>
 <div class="note" id="int-bitwise-subset">Current compiler int bitwise subset (2026-10-11): &amp;, | and ^ accept two int operands; unary ~ accepts int; &lt;&lt; and &gt;&gt; accept an int value and int shift count. Results are int. Operands are checked against signed int32 limits at execution, and shift counts must be 0..31. Left shifts discard higher bits; right shifts extend the sign bit. Invalid ranges raise VmException in the VM and trap in direct WASM. Byte, bool, char, float, decimal, normal enums and int/bitfield enum mixing are compile errors. Existing same-type bitfield enum operations retain enum identity. Comparisons bind more tightly than bitwise operators, so write <code>(value &amp; mask) == mask</code> for bit tests.</div>
 
     <h2 id="ch16">16. Exceptions</h2>

@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace Aloe.CompilerLib.Tests;
 
-public sealed class Aloe2WasmTests
+public sealed partial class Aloe2WasmTests
 {
     [TestCase("var n=43; return n-1;",42)]
     [TestCase("return 0x2b-0x1;",42)]

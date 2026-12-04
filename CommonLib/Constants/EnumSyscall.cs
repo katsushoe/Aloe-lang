@@ -211,6 +211,20 @@ namespace Aloe.CommonLib.Constants
         /// <summary>Decision 0076: pop the int exit code; stop the VM immediately (aloe.system.exit). Valid only in the
         /// main execution context outside Tick processing; no catch or finally runs.</summary>
         ProcessExit = 78,
+        /// <summary>Decision 0080: pop an int, byte, char, float or decimal and push aloe.system.to_int(x); integer
+        /// conversion truncates toward zero and a result outside int32 raises OverflowException.</summary>
+        NumericToInt = 79,
+        /// <summary>Decision 0080: pop an int, byte, float or decimal and push the nearest binary32 (to_float).</summary>
+        NumericToFloat = 80,
+        /// <summary>Decision 0080: pop an int, byte, char, float or decimal and push to_byte(x); outside 0..255 after
+        /// truncation raises OverflowException.</summary>
+        NumericToByte = 81,
+        /// <summary>Decision 0080: pop an int, byte or char and push the UTF-16 code unit (to_char); outside 0..65535
+        /// raises OverflowException.</summary>
+        NumericToChar = 82,
+        /// <summary>Decision 0080: pop an int, byte, float or decimal and push to_decimal(x); float uses its shortest
+        /// round-trip decimal text. Outside the decimal range or a nonzero value rounded to zero raises OverflowException.</summary>
+        NumericToDecimal = 83,
 
         // 将来拡張:
         // WriteStderr = 2,

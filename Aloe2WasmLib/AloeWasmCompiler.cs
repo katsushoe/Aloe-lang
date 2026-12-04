@@ -153,7 +153,7 @@ public sealed class AloeWasmCompiler
             var function = module.Functions[functionIndex];
             var usesScratch = module.Code.Skip(function.EntryIp).Take(
                 (functionIndex + 1 < module.Functions.Count ? module.Functions[functionIndex + 1].EntryIp : module.Code.Count) - function.EntryIp)
-                .Any(i => IsBitwise(i.Opcode) || i.Opcode is EnumOpcode.Add or EnumOpcode.Sub or EnumOpcode.Mul or EnumOpcode.Div or EnumOpcode.Mod
+                .Any(i => IsBitwise(i.Opcode) || IsNumericConversion(i) || i.Opcode is EnumOpcode.Add or EnumOpcode.Sub or EnumOpcode.Mul or EnumOpcode.Div or EnumOpcode.Mod
                     or EnumOpcode.CmpEq or EnumOpcode.CmpNe or EnumOpcode.CmpLt or EnumOpcode.CmpLe or EnumOpcode.CmpGt or EnumOpcode.CmpGe);
             var usesFloat = function.ParameterTypes.Contains(EnumValueKind.Float) || function.LocalTypes.Contains(EnumValueKind.Float) ||
                 function.ReturnType == EnumValueKind.Float || module.Code.Skip(function.EntryIp).Take(
@@ -168,6 +168,50 @@ public sealed class AloeWasmCompiler
             body.Position = 0;
             body.CopyTo(s);
         }
+    }
+
+    private static bool IsNumericConversion(Instruction instruction) => instruction.Opcode == EnumOpcode.Syscall &&
+        instruction.Operand0 is (int)EnumSyscall.NumericToInt or (int)EnumSyscall.NumericToFloat or
+            (int)EnumSyscall.NumericToByte or (int)EnumSyscall.NumericToChar;
+
+    /// <summary>
+    /// Decision 0080 without decimal: integer targets truncate toward zero (i64.trunc_f32_s traps beyond i64) and
+    /// trap outside the target range; to_float rounds to the nearest binary32 like the VM.
+    /// </summary>
+    private static void EmitNumericConversion(Stream s, Stack<EnumValueKind> stack, EnumSyscall target, int scratch)
+    {
+        if (stack.Count == 0) throw new InvalidOperationException($"Stack underflow at {target}.");
+        var source = stack.Pop();
+        var accepted = target switch
+        {
+            EnumSyscall.NumericToInt or EnumSyscall.NumericToByte =>
+                source is EnumValueKind.Int or EnumValueKind.Byte or EnumValueKind.Char or EnumValueKind.Float,
+            EnumSyscall.NumericToFloat => source is EnumValueKind.Int or EnumValueKind.Byte or EnumValueKind.Float,
+            _ => source is EnumValueKind.Int or EnumValueKind.Byte or EnumValueKind.Char
+        };
+        if (!accepted) throw new NotSupportedException($"{target} does not accept a {source} operand in direct WASM.");
+        if (target == EnumSyscall.NumericToFloat)
+        {
+            if (source == EnumValueKind.Int) s.WriteByte(0xB4); // f32.convert_i64_s (round to nearest, ties to even)
+            else if (source == EnumValueKind.Byte) s.WriteByte(0xB3); // f32.convert_i32_u
+            stack.Push(EnumValueKind.Float);
+            return;
+        }
+        switch (source)
+        {
+            case EnumValueKind.Byte or EnumValueKind.Char: s.WriteByte(0xAD); break; // i64.extend_i32_u
+            case EnumValueKind.Float: s.WriteByte(0xAE); break; // i64.trunc_f32_s
+        }
+        var (minimum, maximum, result) = target switch
+        {
+            EnumSyscall.NumericToInt => ((long)int.MinValue, (long)int.MaxValue, EnumValueKind.Int),
+            EnumSyscall.NumericToByte => (0L, (long)byte.MaxValue, EnumValueKind.Byte),
+            _ => (0L, (long)char.MaxValue, EnumValueKind.Char)
+        };
+        EmitLocal(s, 0x22, scratch); // local.tee keeps the widened value on the stack
+        EmitRangeGuard(s, scratch, minimum, maximum);
+        if (result != EnumValueKind.Int) s.WriteByte(0xA7); // i32.wrap_i64
+        stack.Push(result);
     }
 
     private static bool IsBitwise(EnumOpcode opcode) => opcode is EnumOpcode.BitAnd or EnumOpcode.BitOr
@@ -313,6 +357,12 @@ public sealed class AloeWasmCompiler
                     {
                         // The direct-WASM subset has no heap objects or async call buffers,
                         // so these barriers have no state to commit, drain, or collect.
+                        break;
+                    }
+                    if (ins.Operand0 is (int)EnumSyscall.NumericToInt or (int)EnumSyscall.NumericToFloat or
+                        (int)EnumSyscall.NumericToByte or (int)EnumSyscall.NumericToChar)
+                    {
+                        EmitNumericConversion(s, stack, (EnumSyscall)ins.Operand0, function.LocalTypes.Count);
                         break;
                     }
                     throw new NotSupportedException("aloe2wasm v0.1 does not yet lower this Syscall; other runtime imports are pending.");

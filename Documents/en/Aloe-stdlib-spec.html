@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Standard Library Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="7">
+  <meta name="edit-version" content="8">
   <meta name="edit-date" content="2026-10-19T05:23:00+09:00">
   <style>
     :root {
@@ -541,6 +541,24 @@ function main(args: string[]): int {
       <li>The code is used as is (int32, no range check). <code>aloec run</code> and <code>aloevm</code> return the <code>exit</code> code, otherwise the return value of <code>main</code>; runtime errors return 1.</li>
       <li>In the REPL, the input stops, <code>exit code N</code> is shown and the session is reset as with <code>:reset</code>; the REPL itself keeps running.</li>
       <li>No import is needed. A user-declared function named <code>exit</code> takes precedence; <code>aloe.system.exit</code> is then a compile error (hidden by the declaration), as for other <code>aloe.system</code> names. Direct WASM rejects <code>exit</code> at compile time.</li>
+    </ul>
+
+
+    <h3>4.3 Numeric conversion</h3>
+<pre><code>namespace aloe.system {
+    function to_int(value): int;         // int, byte, char, float, decimal
+    function to_float(value): float;     // int, byte, float, decimal
+    function to_byte(value): byte;       // int, byte, char, float, decimal
+    function to_char(value): char;       // int, byte, char
+    function to_decimal(value): decimal; // int, byte, float, decimal
+}
+</code></pre>
+    <p>Decision 0080 (implemented):</p>
+    <ul>
+      <li>These are the only numeric conversions. <code>as</code> still performs no conversion, and no implicit conversion is added. Other operand types (bool, string, enum, struct, object and so on) are compile errors; parsing strings is a separate feature.</li>
+      <li>Conversions to int, byte and char truncate toward zero. <code>char</code> converts to and from its UTF-16 code unit. Conversions to float round to the nearest binary32 (ties to even). <code>to_decimal</code> of a float uses its shortest round-trip decimal text (0.1 becomes 0.1); int and byte convert exactly.</li>
+      <li>A result outside the target range (int32, 0..255, 0..65535, the decimal range), or a nonzero value that would round to zero, raises <code>OverflowException</code> at run time, also for constant arguments.</li>
+      <li>No import is needed; a user-declared function of the same name takes precedence. Direct WASM implements every conversion that does not involve decimal with the same results; failures trap. Calls involving decimal are rejected by direct WASM at compile time.</li>
     </ul>
 
 

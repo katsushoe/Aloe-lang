@@ -1137,6 +1137,13 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.ProcessExit:
                     RequestProcessExit();
                     break;
+                case EnumSyscall.NumericToInt:
+                case EnumSyscall.NumericToFloat:
+                case EnumSyscall.NumericToByte:
+                case EnumSyscall.NumericToChar:
+                case EnumSyscall.NumericToDecimal:
+                    Push(AloeNumericConversion.Convert(syscallId, Pop()));
+                    break;
                 case EnumSyscall.ErrorHandlerSet:
                     SetReportingErrorHandler();
                     break;

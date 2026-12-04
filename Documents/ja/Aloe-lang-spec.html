@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="237">
+  <meta name="edit-version" content="238">
   <meta name="edit-date" content="2026-11-22T17:51:19+09:00">
   <style>
     :root { color-scheme: light dark; }
@@ -717,6 +717,7 @@ function main(args: string[]): int {
     <ul>
       <li>Aloe にはキャスト構文がない。</li>
       <li>enum と int の暗黙 / 明示変換はいずれも禁止。</li>
+      <li>数値の型は <code>to_int</code>、<code>to_float</code>、<code>to_byte</code>、<code>to_char</code>、<code>to_decimal</code> でだけ変えられる（決定0080、標準ライブラリ仕様4.3）。</li>
       <li>enum と数値型の混在式はコンパイルエラー（bitfield enum のビット演算を除く）。</li>
       <li>内部表現としては enum / bitfield enum はすべて int32。</li>
     </ul>
@@ -2069,7 +2070,7 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
         </ul>
       </li>
       <li><code>ifnot</code> を省略した場合は <code>ifnot throw</code> と同義とする。</li>
-      <li><strong>型変換は行わない。</strong> 数値型同士の変換、文字列パース等は行わない（パースは Parse / TryParse を用いる）。</li>
+      <li><strong>型変換は行わない。</strong> 数値型同士の変換、文字列パース等は行わない（パースは Parse / TryParse を用いる）。数値の変換は決定0080の <code>aloe.system</code> の関数で行う。</li>
       <li><code>ifnot</code> 節は、キャストが失敗した場合にのみ評価する。</li>
     </ul>
 
@@ -2106,7 +2107,7 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
 
 
 
-    <div class="note" id="wasm-scalar-subset">現行の直接WASMスカラープロトタイプ（2026-10-19）：同期free functionは、型付きInt／Float／Bool／Byte／Char／enumの引数、local、戻り値に対応します。Intはi64、FloatはIEEE 754 binary32（f32）、Bool／Byte／Charはi32へ対応付け、CharはUTF-16コード単位1個をゼロ拡張します。Floatを1つ以上含む数値演算はFloat／Int／Byteオペランドに対応します。算術演算はVMと同じbinary32へ昇格し、混在比較はf64へ拡張してint32対FloatのVM順序を保ちます。Float剰余はbinary32の精度を保つ段階的な2倍化と減算で実行し、被除数の符号を維持します。非有限被除数、NaNの除数、ゼロ除数はtrapになります。無限大の除数ではVMと同様に有限な被除数を返します。その他、非有限結果、非ゼロオペランドによる乗除算結果のゼロへのunderflow、ゼロ除算、範囲外数値オペランド、非有限Float引数も実行時guardでtrapになります。decimal演算、数値変換、Syscall、配列、object操作は未対応です。ソースとAloeBCの型検査は、物理WASM型が同じscalar種別も区別します。</div>
+    <div class="note" id="wasm-scalar-subset">現行の直接WASMスカラープロトタイプ（2026-10-19）：同期free functionは、型付きInt／Float／Bool／Byte／Char／enumの引数、local、戻り値に対応します。Intはi64、FloatはIEEE 754 binary32（f32）、Bool／Byte／Charはi32へ対応付け、CharはUTF-16コード単位1個をゼロ拡張します。Floatを1つ以上含む数値演算はFloat／Int／Byteオペランドに対応します。算術演算はVMと同じbinary32へ昇格し、混在比較はf64へ拡張してint32対FloatのVM順序を保ちます。Float剰余はbinary32の精度を保つ段階的な2倍化と減算で実行し、被除数の符号を維持します。非有限被除数、NaNの除数、ゼロ除数はtrapになります。無限大の除数ではVMと同様に有限な被除数を返します。その他、非有限結果、非ゼロオペランドによる乗除算結果のゼロへのunderflow、ゼロ除算、範囲外数値オペランド、非有限Float引数も実行時guardでtrapになります。決定0080の数値変換のうち decimal を使わないもの（to_int、to_float、to_byte、to_char）は、切り捨て・最も近いbinary32への丸め・範囲検査に変換され、VMと同じ結果になります。失敗はtrapです。decimal演算、その他のSyscall、配列、object操作は未対応です。ソースとAloeBCの型検査は、物理WASM型が同じscalar種別も区別します。</div>
 <div class="note" id="int-bitwise-subset">現行コンパイラのintビット演算（2026-10-11）：int同士の &amp;、|、^、intの単項 ~、intとintシフト数による &lt;&lt;、&gt;&gt; に対応し、結果はintです。オペランドは実行時に符号付きint32範囲を検査し、シフト数は0..31に限定します。左シフトは上位ビットを捨て、右シフトは符号を拡張します。範囲外はVMでVmException、直接WASMでtrapとなります。byte・bool・char・float・decimal・通常enumやint/bitfield enumの混在はコンパイルエラーです。bitfield enum同士の既存演算は型を保持します。比較はビット演算より優先されるため、ビット判定は <code>(value &amp; mask) == mask</code> と書きます。</div>
 
     <h2 id="ch16">16. Exceptions（例外）</h2>

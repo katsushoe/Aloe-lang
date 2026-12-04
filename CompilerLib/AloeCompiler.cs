@@ -4101,6 +4101,9 @@ namespace Aloe.CompilerLib
                     return _structs.ContainsKey(Peek(1).Lexeme) ? ParseNewStruct() : ParseNewObject();
 
 
+                if (IsNumericConversionCall())
+                    return ParseNumericConversion();
+
                 if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.LParen)
                     return ParseFunctionCall(requireValue: true);
 

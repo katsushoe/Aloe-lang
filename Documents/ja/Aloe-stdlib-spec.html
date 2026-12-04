@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 標準ライブラリ仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="7">
+  <meta name="edit-version" content="8">
   <meta name="edit-date" content="2026-10-19T05:23:00+09:00">
   <style>
     :root {
@@ -539,6 +539,24 @@ function main(args: string[]): int {
       <li>終了コードはそのまま使います（int32、範囲検査なし）。<code>aloec run</code> と <code>aloevm</code> は、<code>exit</code> が呼ばれればそのコードを、呼ばれなければ <code>main</code> の戻り値を返します。実行時エラーは1です。</li>
       <li>REPLでは、その入力の実行を止めて <code>exit code N</code> を表示し、セッションを <code>:reset</code> と同じ状態に初期化します。REPL自体は終了しません。</li>
       <li>importは不要です。利用者が同名の関数 <code>exit</code> を宣言した場合は利用者の宣言が優先され、その場合 <code>aloe.system.exit</code> は他の <code>aloe.system</code> の名前と同じくコンパイルエラー（宣言に隠される）です。直接WASMではコンパイル時に拒否します。</li>
+    </ul>
+
+
+    <h3>4.3 数値の変換</h3>
+<pre><code>namespace aloe.system {
+    function to_int(value): int;         // int, byte, char, float, decimal
+    function to_float(value): float;     // int, byte, float, decimal
+    function to_byte(value): byte;       // int, byte, char, float, decimal
+    function to_char(value): char;       // int, byte, char
+    function to_decimal(value): decimal; // int, byte, float, decimal
+}
+</code></pre>
+    <p>決定0080（実装済み）：</p>
+    <ul>
+      <li>数値の型を変える方法はこれらの関数だけです。<code>as</code> は変換をしないままで、暗黙の変換も追加しません。それ以外の引数の型（bool、string、enum、struct、object など）はコンパイルエラーです。文字列の解析は別の機能とします。</li>
+      <li>int・byte・char への変換は0方向へ切り捨てます。<code>char</code> はUTF-16のコード単位の値と相互に変換します。float への変換は最も近いbinary32に丸めます（同じ距離なら偶数側）。float の <code>to_decimal</code> は、元に戻せる最短の10進表記の値にします（0.1は0.1）。int と byte は正確に変換します。</li>
+      <li>結果が変換先の範囲（int32、0〜255、0〜65535、decimal の範囲）の外になる場合と、0でない値が0に丸められる場合は、実行時に <code>OverflowException</code> になります。引数が定数でも同じです。</li>
+      <li>import は不要で、同じ名前のユーザー定義関数が優先されます。直接WASMは、decimal を使わないすべての変換を同じ結果で実装し、失敗はtrapになります。decimal を使う呼び出しは、直接WASMではコンパイルエラーです。</li>
     </ul>
 
 
