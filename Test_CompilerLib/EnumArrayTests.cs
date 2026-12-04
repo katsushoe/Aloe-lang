@@ -100,7 +100,7 @@ function main(args: string[]): int {
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function main(args: string[]): int { " + statement + " return 0; }"), statement);
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function take(values: Other[]): int { return 0; } function main(args: string[]): int { return take([Color.Red]); }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function wrong(): Other[] { return [Color.Red]; } function main(args: string[]): int { return 0; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(declarations + " function main(args: string[]): int { var values = [Color.Red]; return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(declarations + " function main(args: string[]): int { var values = [Color.Red]; return 0; }"));
     }
 
     [Test]

@@ -242,7 +242,7 @@ function main(args: string[]): int {
         => Assert.That(Run(Pipeline("int", "int", "|: (. * 3 > 5)", "1", "2", "3")), Is.EqualTo("2\n3\n"));
 
     [Test]
-    public void DirectWasm_RejectsStringConcatenation()
-        => Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(
+    public void DirectWasm_AcceptsStringConcatenation()
+        => Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(
             "function main(args: string[]): int {\n    let s: string = \"a\" + \"b\";\n    return 0;\n}\n"));
 }

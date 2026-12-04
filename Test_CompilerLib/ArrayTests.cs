@@ -118,7 +118,7 @@ function main(args: string[]): int {
         foreach (var statement in statements)
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args: string[]): int { " + statement + " return 0; }"), statement);
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("struct S { field values: int[]; } function main(args: string[]): int { return 0; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var values = [1]; return values[0]; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var values = [1]; return values[0]; }"));
         foreach (var statement in new[] { "return values[-1];", "return values[1];", "values[2147483648] = 2; return 0;", "values[0] = 2147483648; return 0;" })
             Assert.Throws<VmException>(() => Run("function main(args: string[]): int { var values = [1]; " + statement + " }"), statement);
         Assert.Throws<VmException>(() => Run("function main(args: string[]): int { var values = [2147483648]; return 0; }"));

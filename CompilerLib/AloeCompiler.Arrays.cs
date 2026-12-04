@@ -204,6 +204,8 @@ public sealed partial class AloeCompiler
             Expect(close);
             if (elementType == null) throw Error(token, "An empty array literal requires a supported array declaration or assignment context.");
             var name = (elementType is ExprType.Enum or ExprType.Struct || elementType == ExprType.Object && elementName != null ? elementName : FormatType(elementType.Value)) + (isList ? "()" : isSet ? "{}" : "[]");
+            if (_forWasm && TypeMetadataKind(ExprType.Object, name) == null)
+                throw Error(token, "Direct WASM supports arrays of int, float, bool, byte, char, enum and string only.");
             var runtimeName = RuntimeArrayName(name);
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(runtimeName)));
             EmitIntConstant(count);

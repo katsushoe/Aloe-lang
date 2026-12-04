@@ -72,7 +72,6 @@ function main(args: string[]): int {
         Assert.That(error!.Message, Does.Contain("Cannot write to const local"));
     }
 
-    [TestCase("string", "\"a\"")]
     [TestCase("decimal", "1.5:d")]
     public void Const_UnsupportedWasmTypesRemainRejected(string type, string literal)
         => Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(
@@ -836,7 +835,7 @@ function main(args: string[]): int {
     {
         var bodies = new[]
         {
-            "var value = 1.5:d; return 0;", "var value = \"text\"; return 0;"
+            "var value = 1.5:d; return 0;", "var value = (1, 2); return 0;"
         };
         foreach (var body in bodies)
         {
@@ -850,7 +849,7 @@ function main(args: string[]): int {
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(classSource));
         const string interfaceSource = "interface I { method run(): void; } function main(args: string[]): int { return 0; }";
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(interfaceSource));
-        const string unusedFunction = "function helper(value: string): void {} function main(args: string[]): int { return 0; }";
+        const string unusedFunction = "function helper(value: decimal): void {} function main(args: string[]): int { return 0; }";
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(unusedFunction));
     }
 
@@ -1129,10 +1128,10 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void Compile_StringConstant_IsRejectedExplicitly()
+    public void Compile_DecimalConstant_IsRejectedExplicitly()
     {
         var module = new Module(
-            constants: new[] { AloeValue.FromString("hello") },
+            constants: new[] { AloeValue.FromDecimal(1.5m) },
             code: new[] { new Instruction(EnumOpcode.PushConst, 0), new Instruction(EnumOpcode.Halt) },
             functions: new[]
             {

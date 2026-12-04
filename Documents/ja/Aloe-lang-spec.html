@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="238">
+  <meta name="edit-version" content="239">
   <meta name="edit-date" content="2026-11-22T17:51:19+09:00">
   <style>
     :root { color-scheme: light dark; }
@@ -487,7 +487,7 @@ print(x);
       <li><strong>代入は値コピーとして観測される。</strong> 実装は内部共有などの最適化を行ってよいが、その有無は仕様上観測できない。</li>
       <li><strong>string は不変（immutable）</strong>であり、既存の string の内容を書き換える操作は存在しない。連結や置換は新しい string を返す。</li>
       <li><strong>比較演算子 <code>==</code> は内容比較</strong>である（参照比較ではない）。</li>
-      <li><strong>連結演算子 <code>+</code></strong>（決定0077）：両辺が string の場合だけ連結し、新しい string を返す。片方だけが string の式（<code>"n=" + 3</code> など）はコンパイルエラーで、暗黙の文字列変換はしない。直接WASMでは未対応。</li>
+      <li><strong>連結演算子 <code>+</code></strong>（決定0077）：両辺が string の場合だけ連結し、新しい string を返す。片方だけが string の式（<code>"n=" + 3</code> など）はコンパイルエラーで、暗黙の文字列変換はしない。直接WASMでも使えます（決定0081）。</li>
       <li><strong>値型に対する破棄は言語仕様として持たない。</strong></li>
       <li><code>object</code> へ代入する場合、string は常に <code>String</code> box object に boxing される（2.4参照）。</li>
     </ul>
@@ -1116,7 +1116,7 @@ const AppName: string = "Aloe VM";
       <li><code>const</code> 変数は再代入不可。</li>
       <li>const には型注釈が必須。</li>
     </ul>
-<div class="note" id="local-scalar-const-subset">ローカルscalar constの実装範囲（2026-11-04）: <code>const name: T = expression;</code> は型注釈と初期化式を必須とし、int・bool/boolean・byte・char・float・decimal・stringに対応する。宣言へ実行が到達するたびに初期化式を1回評価し、通常の型指定letと同じ変換・値域検査・例外規則を使う。コンパイル時評価は要求しない。値の読み取り・コピーは通常どおり行えるが、再代入と<code>swap</code>のどちらかの対象にすることは、<code>swap(name,name)</code>も含めて拒否する。内側の同名宣言は別の束縛で、初期化式では外側の値を参照する。グローバル・名目型・参照型・コレクション・pipeの定数は対象外。直接WASMは既存のint/bool/byte/char/floatのみで、decimal/stringは未対応。深い不変性の保証やopcode・syscallの追加は行わない。<a href="../decisions/0041-local-scalar-const.md">決定0041</a>を参照。</div>
+<div class="note" id="local-scalar-const-subset">ローカルscalar constの実装範囲（2026-11-04）: <code>const name: T = expression;</code> は型注釈と初期化式を必須とし、int・bool/boolean・byte・char・float・decimal・stringに対応する。宣言へ実行が到達するたびに初期化式を1回評価し、通常の型指定letと同じ変換・値域検査・例外規則を使う。コンパイル時評価は要求しない。値の読み取り・コピーは通常どおり行えるが、再代入と<code>swap</code>のどちらかの対象にすることは、<code>swap(name,name)</code>も含めて拒否する。内側の同名宣言は別の束縛で、初期化式では外側の値を参照する。グローバル・名目型・参照型・コレクション・pipeの定数は対象外。直接WASMは既存のint/bool/byte/char/floatのみで、stringは決定0081で対応し、decimalは未対応。深い不変性の保証やopcode・syscallの追加は行わない。<a href="../decisions/0041-local-scalar-const.md">決定0041</a>を参照。</div>
 
 
 
@@ -2001,7 +2001,7 @@ enum Code {
 
 
     <h2 id="ch14">14. swap Keyword（swap キーワード）</h2>
-<div class="note" id="local-scalar-swap-subset">採用済みローカルscalar swap（決定0040、2026-11-04）: swap(a,b); は同じ宣言型のローカル変数または引数の識別子2つを受け付けます。対象型はint・bool・byte・char・float・decimal・stringです。両方を読み取ってから書き込み、正確な値を保持します。同じslot同士は何もしません。同名変数は通常の字句スコープで解決します。暗黙変換・boxing・名目型の消去は行いません。field・property・添字・関数呼び出し・複合式と、参照型・enum・structは対象外です。直接WASMは既存のint・bool・byte・char・floatに対応し、decimal・stringは引き続き未対応です。将来の変更不可bindingはswapによる書き込みも拒否する必要があります。既存のstack転送で実現し、runtime・bytecodeは変更しません。</div>
+<div class="note" id="local-scalar-swap-subset">採用済みローカルscalar swap（決定0040、2026-11-04）: swap(a,b); は同じ宣言型のローカル変数または引数の識別子2つを受け付けます。対象型はint・bool・byte・char・float・decimal・stringです。両方を読み取ってから書き込み、正確な値を保持します。同じslot同士は何もしません。同名変数は通常の字句スコープで解決します。暗黙変換・boxing・名目型の消去は行いません。field・property・添字・関数呼び出し・複合式と、参照型・enum・structは対象外です。直接WASMは既存のint・bool・byte・char・floatに対応し、stringも決定0081で対応しました。decimalは未対応です。将来の変更不可bindingはswapによる書き込みも拒否する必要があります。既存のstack転送で実現し、runtime・bytecodeは変更しません。</div>
 <pre><code>var a = 10;
 var b = 20;
 swap (a, b);
@@ -2107,7 +2107,8 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
 
 
 
-    <div class="note" id="wasm-scalar-subset">現行の直接WASMスカラープロトタイプ（2026-10-19）：同期free functionは、型付きInt／Float／Bool／Byte／Char／enumの引数、local、戻り値に対応します。Intはi64、FloatはIEEE 754 binary32（f32）、Bool／Byte／Charはi32へ対応付け、CharはUTF-16コード単位1個をゼロ拡張します。Floatを1つ以上含む数値演算はFloat／Int／Byteオペランドに対応します。算術演算はVMと同じbinary32へ昇格し、混在比較はf64へ拡張してint32対FloatのVM順序を保ちます。Float剰余はbinary32の精度を保つ段階的な2倍化と減算で実行し、被除数の符号を維持します。非有限被除数、NaNの除数、ゼロ除数はtrapになります。無限大の除数ではVMと同様に有限な被除数を返します。その他、非有限結果、非ゼロオペランドによる乗除算結果のゼロへのunderflow、ゼロ除算、範囲外数値オペランド、非有限Float引数も実行時guardでtrapになります。決定0080の数値変換のうち decimal を使わないもの（to_int、to_float、to_byte、to_char）は、切り捨て・最も近いbinary32への丸め・範囲検査に変換され、VMと同じ結果になります。失敗はtrapです。decimal演算、その他のSyscall、配列、object操作は未対応です。ソースとAloeBCの型検査は、物理WASM型が同じscalar種別も区別します。</div>
+    <div class="note" id="wasm-scalar-subset">現行の直接WASMスカラープロトタイプ（2026-10-19）：同期free functionは、型付きInt／Float／Bool／Byte／Char／enumの引数、local、戻り値に対応します。Intはi64、FloatはIEEE 754 binary32（f32）、Bool／Byte／Charはi32へ対応付け、CharはUTF-16コード単位1個をゼロ拡張します。Floatを1つ以上含む数値演算はFloat／Int／Byteオペランドに対応します。算術演算はVMと同じbinary32へ昇格し、混在比較はf64へ拡張してint32対FloatのVM順序を保ちます。Float剰余はbinary32の精度を保つ段階的な2倍化と減算で実行し、被除数の符号を維持します。非有限被除数、NaNの除数、ゼロ除数はtrapになります。無限大の除数ではVMと同様に有限な被除数を返します。その他、非有限結果、非ゼロオペランドによる乗除算結果のゼロへのunderflow、ゼロ除算、範囲外数値オペランド、非有限Float引数も実行時guardでtrapになります。決定0080の数値変換のうち decimal を使わないもの（to_int、to_float、to_byte、to_char）は、切り捨て・最も近いbinary32への丸め・範囲検査に変換され、VMと同じ結果になります。失敗はtrapです。文字列と配列は決定0081（次の注記）に従います。decimal演算、その他のSyscall、object操作は未対応です。ソースとAloeBCの型検査は、物理WASM型が同じscalar種別も区別します。</div>
+    <div class="note" id="wasm-string-array-values">直接WASMの文字列・配列（決定0081）：string と、固定長の int[]・float[]・bool[]・byte[]・char[]・string[]・enum の配列を、ローカル変数と、モジュール内部の関数どうしの引数・戻り値で使えます。対応する操作は、文字列リテラル、<code>+</code>、<code>==</code>／<code>!=</code>、<code>print</code> と、配列リテラル、添字の読み書き、<code>Length</code>、<code>foreach</code>、同一性の比較で、結果はVMと同じです。範囲外の添字はtrapです。値は WebAssembly GC の参照で、回収は実行環境が行います。そのため、このモジュールには WasmGC に対応した実行環境（Node.js 22、Chrome 119 以降）が必要です。スカラーだけのモジュールには不要です。<code>print(string)</code> はホスト関数 <code>aloe.print_string(externref)</code> を呼び、ホストはエクスポートされた <code>aloe_string_length(ref): i32</code> と <code>aloe_string_char(ref, i32): i32</code>（UTF-16コード単位）で中身を読みます。文字列・配列を引数か戻り値に持つ関数はエクスポートしません。配列リテラルは10000要素までです。通常のコンパイルで作った .aloebc には文字列・配列の型情報がないため、aloe2wasm にはソースを渡してください。List・Set・Map、入れ子・decimal・struct・object の配列は未対応です。</div>
 <div class="note" id="int-bitwise-subset">現行コンパイラのintビット演算（2026-10-11）：int同士の &amp;、|、^、intの単項 ~、intとintシフト数による &lt;&lt;、&gt;&gt; に対応し、結果はintです。オペランドは実行時に符号付きint32範囲を検査し、シフト数は0..31に限定します。左シフトは上位ビットを捨て、右シフトは符号を拡張します。範囲外はVMでVmException、直接WASMでtrapとなります。byte・bool・char・float・decimal・通常enumやint/bitfield enumの混在はコンパイルエラーです。bitfield enum同士の既存演算は型を保持します。比較はビット演算より優先されるため、ビット判定は <code>(value &amp; mask) == mask</code> と書きます。</div>
 
     <h2 id="ch16">16. Exceptions（例外）</h2>

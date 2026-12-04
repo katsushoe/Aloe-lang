@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace Aloe.CompilerLib.Tests;
 
-public sealed class WasmPrintTests
+public sealed partial class WasmPrintTests
 {
     [Test]
     public void ScalarPrintImportsPreserveTypesOrderCallsAndAloeBc()
@@ -176,7 +176,7 @@ result = { propagated, calls, next: String(instance.exports.main()) };
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("ALOE_TEST_NODE") ?? "node")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            UseShellExecute = false, CreateNoWindow = true
+            UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8
         };
         start.ArgumentList.Add("-e");
         start.ArgumentList.Add("const fs = require('node:fs'); const module = new WebAssembly.Module(Buffer.from(fs.readFileSync(0, 'utf8'), 'base64')); let result;\n" + script + "\nprocess.stdout.write(JSON.stringify(result));");

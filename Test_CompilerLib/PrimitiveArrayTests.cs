@@ -97,7 +97,7 @@ function main(args: string[]): int {
         ];
         foreach (var statement in statements)
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args: string[]): int { " + statement + " return 0; }"), statement);
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var values = [1.5]; return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var values = [1.5]; return 0; }"));
     }
 
     [Test]

@@ -97,7 +97,7 @@ function main(args: string[]): int {
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + "function main(args: string[]): int { " + statement + " return 0; }"), statement);
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             "struct S { field x: int; construct() { foreach (value in [1]) { this.x = value; } } } function main(args: string[]): int { return 0; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(declarations +
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(declarations +
             "function main(args: string[]): int { foreach (value in values()) { return value; } return 0; }"));
     }
 

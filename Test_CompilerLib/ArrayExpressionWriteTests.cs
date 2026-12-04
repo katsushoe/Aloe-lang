@@ -108,7 +108,7 @@ function main(args: string[]): int {
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(getter + "function main(args: string[]): int { return 0; }"));
         foreach (var statement in new[] { "values()[-1] = 2;", "values()[1] = 2;", "values()[0] = 2147483648;" })
             Assert.Throws<VmException>(() => Run(declarations + "function main(args: string[]): int { " + statement + " return 0; }"), statement);
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(declarations + "function main(args: string[]): int { values()[0] = 1; return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(declarations + "function main(args: string[]): int { values()[0] = 1; return 0; }"));
     }
 
     private static (long ExitCode, string Output) Run(string source, bool collectDuringOperands = false)

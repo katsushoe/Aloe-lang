@@ -330,33 +330,19 @@ namespace Aloe.CompilerLib
 
                     var parameterCount = function.Parameters.Count +
                         (function.DeclaringClass != null && !function.IsStaticMethod || function.DeclaringStruct != null ? 1 : 0);
+                    var locals = Enumerable.Range(0, _nextLocalSlot)
+                        .Select(slot => _localTypes.TryGetValue(slot, out var localType)
+                            ? TypeMetadataKind(localType, _declaredLocals.GetValueOrDefault(slot)?.ClassName) : null).ToArray();
+                    var returnKind = TypeMetadataKind(function.ReturnType, function.ReturnClassName);
                     var canEmitTypes = function.DeclaringClass == null &&
-                        (function.ReturnType == ExprType.Void || IsWasmType(function.ReturnType)) &&
-                        _localTypes.Count == _nextLocalSlot &&
-                        _localTypes.Values.All(IsWasmType);
+                        (function.ReturnType == ExprType.Void || returnKind != null) && locals.All(kind => kind != null);
                     if (_forWasm && !canEmitTypes)
-                        throw new AloeCompileException($"Direct WASM source compilation requires Int/Float/Bool/Byte/Char/enum parameters, locals and returns in '{function.Name}'.");
+                        throw new AloeCompileException($"Direct WASM source compilation requires Int/Float/Bool/Byte/Char/enum/string parameters, locals and returns, or arrays of them, in '{function.Name}'.");
                     if (canEmitTypes)
                     {
-                        var locals = Enumerable.Range(0, _nextLocalSlot)
-                            .Select(slot => _localTypes[slot] switch
-                            {
-                                ExprType.Bool => EnumValueKind.Bool,
-                                ExprType.Byte => EnumValueKind.Byte,
-                                ExprType.Char => EnumValueKind.Char,
-                                ExprType.Float => EnumValueKind.Float,
-                                _ => EnumValueKind.Int
-                            }).ToArray();
+                        var kinds = locals.Select(kind => kind!.Value).ToArray();
                         functionInfos[function.Index] = new FunctionInfo(function.Name, entryIp,
-                            locals.Take(parameterCount).ToArray(), locals,
-                            function.ReturnType == ExprType.Void ? null : function.ReturnType switch
-                            {
-                                ExprType.Bool => EnumValueKind.Bool,
-                                ExprType.Byte => EnumValueKind.Byte,
-                                ExprType.Char => EnumValueKind.Char,
-                                ExprType.Float => EnumValueKind.Float,
-                                _ => EnumValueKind.Int
-                            });
+                            kinds.Take(parameterCount).ToArray(), kinds, returnKind);
                     }
                     else
                         functionInfos[function.Index] = new FunctionInfo(function.Name, entryIp, parameterCount, _nextLocalSlot);
@@ -3446,8 +3432,6 @@ namespace Aloe.CompilerLib
                     if (op.Kind == TokenKind.Plus && type == ExprType.String && right == ExprType.String)
                     {
                         // Decision 0077: string + string concatenates; no implicit conversion of other types.
-                        if (_forWasm)
-                            throw Error(op, "String concatenation is unsupported by direct WASM.");
                         Emit(EnumOpcode.Add);
                         leftName = null;
                         _lastExpressionClassName = null;
@@ -4641,7 +4625,28 @@ namespace Aloe.CompilerLib
                 };
 
 
-            private static bool IsWasmType(ExprType type) => type is ExprType.Int or ExprType.Float or ExprType.Bool or ExprType.Byte or ExprType.Char or ExprType.Enum;
+            /// <summary>Function type metadata; strings and arrays (decision 0081) are described only for direct WASM.</summary>
+            private EnumValueKind? TypeMetadataKind(ExprType type, string? className) => type switch
+            {
+                ExprType.Int or ExprType.Enum => EnumValueKind.Int,
+                ExprType.Float => EnumValueKind.Float,
+                ExprType.Bool => EnumValueKind.Bool,
+                ExprType.Byte => EnumValueKind.Byte,
+                ExprType.Char => EnumValueKind.Char,
+                ExprType.String when _forWasm => EnumValueKind.String,
+                ExprType.Object when _forWasm && className?.EndsWith("[]", StringComparison.Ordinal) == true &&
+                    TryGetArrayElementType(className, out var element) => element switch
+                {
+                    ExprType.Int or ExprType.Enum => EnumValueKind.IntArray,
+                    ExprType.Float => EnumValueKind.FloatArray,
+                    ExprType.Bool => EnumValueKind.BoolArray,
+                    ExprType.Byte => EnumValueKind.ByteArray,
+                    ExprType.Char => EnumValueKind.CharArray,
+                    ExprType.String => EnumValueKind.StringArray,
+                    _ => null
+                },
+                _ => null
+            };
 
             private LocalInfo DeclareImplicitLocal(string name, ExprType type, string? className = null)
             {

@@ -102,7 +102,7 @@ function main(args: string[]): int {
         ];
         foreach (var statement in statements)
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args: string[]): int { " + statement + " return 0; }"), statement);
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var words = [\"one\"]; return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var words = [\"one\"]; return 0; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args: string[]): int { return args.Length; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("class Box { field words: string[]; construct(words: string[]) { this.words = words; } public property First: string { get { this.words[0] = \"new\"; return \"old\"; } } } function main(args: string[]): int { return 0; }"));
         Assert.Throws<VmException>(() => Run("function mutate(words: string[]): string { words[0] = \"new\"; return \"old\"; } class Box { field words: string[]; construct(words: string[]) { this.words = words; } public property First: string { get { return mutate(this.words); } } } function main(args: string[]): int { var box = new Box([\"old\"]); print(box.First); return 0; }"));

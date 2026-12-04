@@ -43,6 +43,14 @@ namespace Aloe.CommonLib.Constants
         /// <summary>VM-local Task identity, separate from ordinary Object handles.</summary>
         Task = 11,
 
+        // 決定0081: 関数の型情報だけで使う配列の種類（実行時の値の Kind は Object）。enum の配列は IntArray。
+        IntArray = 20,
+        FloatArray = 21,
+        BoolArray = 22,
+        ByteArray = 23,
+        CharArray = 24,
+        StringArray = 25,
+
         // 以降は将来拡張用（Task / Pipe / Result など）
         // Pipe   = 12,
         // Result = 13,
