@@ -258,7 +258,8 @@ function main(args: string[]): int {
         // Decision 0065: try/catch/finally is allowed inside async method bodies.
         Assert.DoesNotThrow(() => new AloeCompiler().Compile(
             "class C { public async method run(): void { try { print(1); } catch { } } } function main(args: string[]): int { return 0; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(
+        // Decision 0082: direct WASM supports try/catch.
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(
             "function main(args: string[]): int { try { print(1); } catch { } return 0; }"));
     }
 

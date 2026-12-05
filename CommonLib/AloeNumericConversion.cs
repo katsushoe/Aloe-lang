@@ -45,11 +45,11 @@ public static class AloeNumericConversion
             EnumValueKind.Char => value.AsChar,
             EnumValueKind.Float => double.IsFinite(value.AsFloat) && Math.Abs(value.AsFloat) < 1e20
                 ? (decimal)Math.Truncate(value.AsFloat)
-                : throw new OverflowException($"The float value is outside the {target} range."),
+                : throw new OverflowException($"The value is outside the {target} range."),
             _ => Math.Truncate(value.AsDecimal)
         };
         if (truncated < minimum || truncated > maximum)
-            throw new OverflowException($"The value {truncated.ToString(CultureInfo.InvariantCulture)} is outside the {target} range.");
+            throw new OverflowException($"The value is outside the {target} range.");
         return (long)truncated;
     }
 

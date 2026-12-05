@@ -1466,7 +1466,7 @@ namespace Aloe.CompilerLib
                         }
                         if (_structs.ContainsKey(token.Lexeme))
                         {
-                            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
+                            RequireWasmStruct(token, token.Lexeme);
                             className = token.Lexeme;
                             return ExprType.Struct;
                         }
@@ -2250,10 +2250,7 @@ namespace Aloe.CompilerLib
 
             private bool ParseTryCatchCore()
             {
-                var tryToken = Advance();
-                if (_forWasm)
-                    throw Error(tryToken, "Direct WASM source compilation does not support exception handling.");
-
+                Advance(); // try
                 Emit(EnumOpcode.Block);
                 _controlDepth++;
                 var tryInstruction = EmitPlaceholder(EnumOpcode.TryBegin);
@@ -4245,7 +4242,7 @@ namespace Aloe.CompilerLib
                 var member = Expect(TokenKind.Identifier);
                 var field = ResolveStructField(structName, member);
                 Emit(EnumOpcode.LoadLocal, 0);
-                Emit(EnumOpcode.StructGet, field.Index);
+                EmitStructGet(field);
                 var type = field.Type;
                 var className = field.ClassName;
                 while (Check(TokenKind.Dot))
@@ -4255,7 +4252,7 @@ namespace Aloe.CompilerLib
                     if (type != ExprType.Struct)
                         throw Error(nestedMember, "Nested this.field reads require a struct field.");
                     var nestedField = ResolveStructField(className, nestedMember);
-                    Emit(EnumOpcode.StructGet, nestedField.Index);
+                    EmitStructGet(nestedField);
                     type = nestedField.Type;
                     className = nestedField.ClassName;
                 }
@@ -4588,7 +4585,7 @@ namespace Aloe.CompilerLib
                         }
                         if (_structs.ContainsKey(token.Lexeme))
                         {
-                            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
+                            RequireWasmStruct(token, token.Lexeme);
                             className = token.Lexeme;
                             return ExprType.Struct;
                         }
@@ -4634,6 +4631,7 @@ namespace Aloe.CompilerLib
                 ExprType.Byte => EnumValueKind.Byte,
                 ExprType.Char => EnumValueKind.Char,
                 ExprType.String when _forWasm => EnumValueKind.String,
+                ExprType.Struct when _forWasm => EnumValueKind.Struct, // exception values only (decision 0082)
                 ExprType.Object when _forWasm && className?.EndsWith("[]", StringComparison.Ordinal) == true &&
                     TryGetArrayElementType(className, out var element) => element switch
                 {

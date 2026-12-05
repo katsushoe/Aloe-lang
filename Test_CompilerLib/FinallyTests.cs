@@ -311,8 +311,8 @@ function main(args: string[]): int { return Box.choose(); }
         => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(declarations + " function main(args: string[]): int { return 0; }"));
 
     [Test]
-    public void DirectWasmFinallyRemainsRejected()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm(
+    public void DirectWasmAcceptsFinally()
+        => Assert.DoesNotThrow(()=>new AloeCompiler().CompileForWasm(
             "function main(args: string[]): int { try { return 1; } finally { print(2); } }"));
 
     [TestCase("try { print(1); } finally { value=new Plain(); }")]

@@ -16,7 +16,7 @@ public sealed partial class AloeCompiler
                 var token = Advance();
                 var sourceName = _lastExpressionClassName;
                 var targetType = ParseTypeName(out var targetName);
-                if (_forWasm)
+                if (_forWasm && !(type == ExprType.Struct && targetType == ExprType.Struct))
                 {
                     if (targetType != type || targetType is not (ExprType.Int or ExprType.Float or
                         ExprType.Bool or ExprType.Byte or ExprType.Char))

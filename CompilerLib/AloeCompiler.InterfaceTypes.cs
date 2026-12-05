@@ -65,10 +65,10 @@ public sealed partial class AloeCompiler
         private ExprType ParseReferenceTypeTest(ExprType operandType, string? operandClassName)
         {
             var operatorToken = Advance();
-            if (_forWasm)
-                throw Error(operatorToken, "Reference type tests are unsupported by direct WASM.");
             if (operandType == ExprType.Struct && IsExceptionValueType(operandClassName))
                 return ParseExceptionTypeTest(operatorToken);
+            if (_forWasm)
+                throw Error(operatorToken, "Reference type tests are unsupported by direct WASM.");
             if (operandType != ExprType.Object || IsPipeTypeName(operandClassName))
                 throw Error(operatorToken, "The 'is' operator requires a class/object/array reference operand.");
 

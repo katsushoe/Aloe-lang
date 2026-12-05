@@ -72,10 +72,22 @@ public sealed partial class AloeCompiler
 
         private bool IsExceptionType(string? name) => name != null && _exceptionTypes.ContainsKey(name);
 
-        // Built-in ExceptionInfo and built-in exception types are always registered; anything else came from source.
+        // Built-in structs are always registered and exceptions are supported by direct WASM; anything else came from source.
         private bool HasSourceStructTypes()
             => _structs.Keys.Any(name => name != "ExceptionInfo" && name != "CallInfo" && name != "Error" && !IsResultTypeName(name) &&
-                !(_exceptionTypes.TryGetValue(name, out var info) && info.IsBuiltin));
+                !IsExceptionType(name));
+
+        // Decision 0082: direct WASM supports exception values; other structs remain unsupported.
+        private void RequireWasmStruct(AloeToken token, string name)
+        {
+            if (_forWasm && !IsExceptionValueType(name))
+                throw Error(token, "Direct WASM supports exception values only, not other structs.");
+        }
+
+        // Direct WASM needs the field's kind to unbox it; the VM ignores the second operand.
+        private void EmitStructGet(FieldSignature field)
+            => _code.Add(new Instruction(EnumOpcode.StructGet, field.Index,
+                _forWasm ? (int)(TypeMetadataKind(field.Type, field.ClassName) ?? EnumValueKind.Unknown) : 0));
 
         private void RejectExceptionMember(StructSignature signature, AloeToken token)
         {

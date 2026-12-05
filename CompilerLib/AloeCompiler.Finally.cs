@@ -56,14 +56,14 @@ public sealed partial class AloeCompiler
             var clause = FindFinallyClause(_position);
             if (clause == null) return ParseTryCatchCore();
             var token = Current;
-            if (_forWasm || _currentFunction is { IsPublicAsync: true } or { IsPublicStaticAsync: true })
-                throw Error(token, "finally requires synchronous non-WASM code.");
+            if (_currentFunction is { IsPublicAsync: true } or { IsPublicStaticAsync: true })
+                throw Error(token, "finally requires synchronous code.");
             if (_constructingStruct != null || _currentFunction?.DeclaringStruct != null)
                 throw Error(token, "finally is unsupported in struct code in this free-function/class subset.");
 
             var kindSlot = AllocateFinallyTemp(ExprType.Int);
             var returnSlot = _currentFunction!.ReturnType == ExprType.Void
-                ? -1 : AllocateFinallyTemp(_currentFunction.ReturnType);
+                ? -1 : AllocateFinallyTemp(_currentFunction.ReturnType, _currentFunction.ReturnClassName);
             EmitIntConstant(0);
             Emit(EnumOpcode.StoreLocal, kindSlot);
             // All protected normal exits branch out of this label. The VM expires handlers
@@ -117,10 +117,11 @@ public sealed partial class AloeCompiler
             return bodyCanContinue && finallyCanContinue;
         }
 
-        private int AllocateFinallyTemp(ExprType type)
+        private int AllocateFinallyTemp(ExprType type, string? className = null)
         {
             var slot = _nextLocalSlot++;
             _localTypes.Add(slot, type);
+            _declaredLocals.Add(slot, new LocalInfo(slot, type, className));
             return slot;
         }
 

@@ -8,7 +8,7 @@ namespace Aloe.Aloe2Wasm;
 /// <summary>
 /// Minimal AloeBC -> WebAssembly backend for the v0.1 core subset.
 /// Supported values: Int(i64), Float(f32), Bool(i32), Byte(i32), Char(i32 UTF-16 code unit),
-/// and strings and arrays as WasmGC references (decision 0081). Supported control flow is structured.
+/// and strings, arrays and exception values as WasmGC references (decisions 0081 and 0082). Supported control flow is structured.
 /// </summary>
 public sealed partial class AloeWasmCompiler
 {
@@ -18,26 +18,34 @@ public sealed partial class AloeWasmCompiler
         if (module.TaskTypes.Count != 0) throw new NotSupportedException("Direct WASM does not support Task entry metadata.");
         ValidateModule(module);
 
+        var layout = Layout.Create(module);
         // Reuse stack-type validation to discover only the typed output imports used by this module.
         var printImports = new List<EnumValueKind>();
         for (var i = 0; i < module.Functions.Count; i++)
-            EmitFunctionBody(Stream.Null, module, i, printImports, collectPrintImports: true);
+            EmitFunctionBody(new CodeStream(layout.Exceptions), module, i, printImports, collectPrintImports: true);
+        if (layout.Exceptions != null) layout.Exceptions.FirstHelper = printImports.Count + module.Functions.Count;
 
         using var output = new MemoryStream();
         output.Write(new byte[] { 0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00 });
 
-        var usesReferences = UsesReferences(module);
-        WriteSection(output, 1, section => WriteTypeSection(section, module, printImports, usesReferences));
+        WriteSection(output, 1, section => WriteTypeSection(section, module, printImports, layout));
         if (printImports.Count > 0)
-            WriteSection(output, 2, section => WritePrintImportSection(section, module, printImports, usesReferences));
-        WriteSection(output, 3, section => WriteFunctionSection(section, module, printImports.Count, usesReferences));
+            WriteSection(output, 2, section => WritePrintImportSection(section, module, printImports, layout));
+        WriteSection(output, 3, section => WriteFunctionSection(section, module, printImports.Count, layout));
+        if (layout.Exceptions != null)
+            WriteSection(output, 13, section => // one tag whose type follows all other types
+            {
+                WriteU32(section, 1);
+                section.WriteByte(0x00);
+                WriteU32(section, (uint)(layout.GcTypes + module.Functions.Count + printImports.Count + layout.Helpers.Length));
+            });
         if (module.Code.Any(instruction => instruction.Opcode == EnumOpcode.Syscall &&
             instruction.Operand0 is (int)EnumSyscall.GCSetDebug or (int)EnumSyscall.GCGetDebug))
             WriteSection(output, 6, WriteGcDebugGlobalSection);
-        WriteSection(output, 7, section => WriteExportSection(section, module, printImports));
-        if (usesReferences) WriteSection(output, 12, section => WriteU32(section, 1)); // data count, required by array.new_data
-        WriteSection(output, 10, section => WriteCodeSection(section, module, printImports, usesReferences));
-        if (usesReferences) WriteSection(output, 11, section => WriteStringDataSection(section, module));
+        WriteSection(output, 7, section => WriteExportSection(section, module, printImports, layout));
+        if (layout.UsesReferences) WriteSection(output, 12, section => WriteU32(section, 1)); // data count, required by array.new_data
+        WriteSection(output, 10, section => WriteCodeSection(section, module, printImports, layout));
+        if (layout.UsesReferences) WriteSection(output, 11, section => WriteStringDataSection(section, module, layout));
         return output.ToArray();
     }
 
@@ -64,10 +72,11 @@ public sealed partial class AloeWasmCompiler
             throw new NotSupportedException($"aloe2wasm v0.1 does not support {kind} in {where}.");
     }
 
-    private static void WriteTypeSection(Stream s, Module module, List<EnumValueKind> printImports, bool usesReferences)
+    private static void WriteTypeSection(Stream s, Module module, List<EnumValueKind> printImports, Layout layout)
     {
-        WriteU32(s, (uint)(module.Functions.Count + printImports.Count + (usesReferences ? GcTypeCount + Helpers.Length : 0)));
-        if (usesReferences) WriteGcTypes(s);
+        WriteU32(s, (uint)(module.Functions.Count + printImports.Count + layout.GcTypes + layout.Helpers.Length + (layout.Exceptions == null ? 0 : 1)));
+        if (layout.UsesReferences) WriteGcTypes(s);
+        if (layout.Exceptions != null) WriteExceptionGcTypes(s);
         foreach (var f in module.Functions)
         {
             s.WriteByte(0x60);
@@ -90,8 +99,7 @@ public sealed partial class AloeWasmCompiler
             WriteValueType(s, kind == EnumValueKind.String ? ExternRef : ToWasmValueType(kind));
             WriteU32(s, 0);
         }
-        if (!usesReferences) return;
-        foreach (var helper in Helpers)
+        foreach (var helper in layout.Helpers)
         {
             s.WriteByte(0x60);
             WriteU32(s, (uint)helper.Parameters.Length);
@@ -99,9 +107,13 @@ public sealed partial class AloeWasmCompiler
             WriteU32(s, helper.Result.HasValue ? 1u : 0u);
             if (helper.Result is { } result) WriteValueType(s, result);
         }
+        if (layout.Exceptions == null) return;
+        s.WriteByte(0x60); // exception tag: one exception value
+        WriteU32(s, 1); WriteValueType(s, NullableReference(RecordType));
+        WriteU32(s, 0);
     }
 
-    private static void WritePrintImportSection(Stream s, Module module, List<EnumValueKind> printImports, bool usesReferences)
+    private static void WritePrintImportSection(Stream s, Module module, List<EnumValueKind> printImports, Layout layout)
     {
         WriteU32(s, (uint)printImports.Count);
         for (var i = 0; i < printImports.Count; i++)
@@ -118,25 +130,31 @@ public sealed partial class AloeWasmCompiler
                 _ => throw new InvalidOperationException("Unsupported print import type.")
             });
             s.WriteByte(0x00); // function import; defined function types retain their original indices
-            WriteU32(s, (uint)((usesReferences ? GcTypeCount : 0) + module.Functions.Count + i));
+            WriteU32(s, (uint)(layout.GcTypes + module.Functions.Count + i));
         }
     }
 
-    private static void WriteFunctionSection(Stream s, Module module, int importCount, bool usesReferences)
+    private static void WriteFunctionSection(Stream s, Module module, int importCount, Layout layout)
     {
-        var firstType = usesReferences ? GcTypeCount : 0;
-        var helperCount = usesReferences ? Helpers.Length : 0;
-        WriteU32(s, (uint)(module.Functions.Count + helperCount));
+        var firstType = layout.GcTypes;
+        var helperCount = layout.Helpers.Length;
+        var wrappers = ExportWrappers(module, layout);
+        WriteU32(s, (uint)(module.Functions.Count + helperCount + wrappers.Length));
         for (var i = 0; i < module.Functions.Count; i++)
             WriteU32(s, (uint)(firstType + i));
         for (var i = 0; i < helperCount; i++)
             WriteU32(s, (uint)(firstType + module.Functions.Count + importCount + i));
+        foreach (var function in wrappers)
+            WriteU32(s, (uint)(firstType + function));
     }
 
-    private static void WriteExportSection(Stream s, Module module, List<EnumValueKind> printImports)
+    private static void WriteExportSection(Stream s, Module module, List<EnumValueKind> printImports, Layout layout)
     {
         var exports = new List<(string Name, int Index)>();
         var used = new HashSet<string>(StringComparer.Ordinal);
+        var wrappers = ExportWrappers(module, layout);
+        int Exported(int function) => layout.Exceptions == null ? function
+            : module.Functions.Count + layout.Helpers.Length + Array.IndexOf(wrappers, function);
         if (printImports.Contains(EnumValueKind.String))
         {
             // Host accessors for the opaque reference passed to aloe.print_string.
@@ -147,9 +165,9 @@ public sealed partial class AloeWasmCompiler
         {
             if (HasReferenceSignature(module.Functions[i])) continue; // the host boundary stays scalar-only
             var name = string.IsNullOrWhiteSpace(module.Functions[i].Name) ? $"fn{i}" : module.Functions[i].Name;
-            if (used.Add(name)) exports.Add((name, i));
+            if (used.Add(name)) exports.Add((name, Exported(i)));
         }
-        if (!HasReferenceSignature(module.Functions[module.EntryPointIndex]) && used.Add("_start")) exports.Add(("_start", module.EntryPointIndex));
+        if (!HasReferenceSignature(module.Functions[module.EntryPointIndex]) && used.Add("_start")) exports.Add(("_start", Exported(module.EntryPointIndex)));
 
         WriteU32(s, (uint)exports.Count);
         foreach (var export in exports)
@@ -170,12 +188,13 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x0B); // initializer end
     }
 
-    private static void WriteCodeSection(Stream s, Module module, List<EnumValueKind> printImports, bool usesReferences)
+    private static void WriteCodeSection(Stream s, Module module, List<EnumValueKind> printImports, Layout layout)
     {
-        WriteU32(s, (uint)(module.Functions.Count + (usesReferences ? Helpers.Length : 0)));
+        var wrappers = ExportWrappers(module, layout);
+        WriteU32(s, (uint)(module.Functions.Count + layout.Helpers.Length + wrappers.Length));
         for (var functionIndex = 0; functionIndex < module.Functions.Count; functionIndex++)
         {
-            using var body = new MemoryStream();
+            using var body = new CodeStream(layout.Exceptions);
             var function = module.Functions[functionIndex];
             var usesScratch = module.Code.Skip(function.EntryIp).Take(
                 (functionIndex + 1 < module.Functions.Count ? module.Functions[functionIndex + 1].EntryIp : module.Code.Count) - function.EntryIp)
@@ -185,17 +204,25 @@ public sealed partial class AloeWasmCompiler
                 function.ReturnType == EnumValueKind.Float || module.Code.Skip(function.EntryIp).Take(
                     (functionIndex + 1 < module.Functions.Count ? module.Functions[functionIndex + 1].EntryIp : module.Code.Count) - function.EntryIp)
                     .Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 is (int)EnumSyscall.NumericToFloat or (int)EnumSyscall.ArrayGet ||
+                        i.Opcode == EnumOpcode.StructGet && i.Operand1 == (int)EnumValueKind.Float ||
                         i.Opcode == EnumOpcode.PushConst && (uint)i.Operand0 < (uint)module.Constants.Count && module.Constants[i.Operand0].Kind == EnumValueKind.Float ||
                         i.Opcode == EnumOpcode.Call && (uint)i.Operand0 < (uint)module.Functions.Count && module.Functions[i.Operand0].ReturnType == EnumValueKind.Float);
-            WriteLocals(body, function, usesScratch, usesFloat);
-            EmitFunctionBody(body, module, functionIndex, printImports);
+            var functionEnd = functionIndex + 1 < module.Functions.Count ? module.Functions[functionIndex + 1].EntryIp : module.Code.Count;
+            var records = layout.Exceptions == null ? 0 // one for type tests and casts, and one per try
+                : 1 + Enumerable.Range(function.EntryIp, functionEnd - function.EntryIp).Count(ip => module.Code[ip].Opcode == EnumOpcode.TryBegin);
+            WriteLocals(body, function, usesScratch, usesFloat, records);
+            EmitFunctionBody(body, module, functionIndex, printImports,
+                firstRecord: function.LocalCount + (usesScratch ? 2 : 0) + (usesFloat ? 7 : 0));
+            if (layout.Exceptions != null) body.WriteByte(0x00); // unreachable: every path has returned or thrown
             body.WriteByte(0x0B); // function end
 
             WriteU32(s, (uint)body.Length);
             body.Position = 0;
             body.CopyTo(s);
         }
-        if (usesReferences) WriteHelperBodies(s);
+        foreach (var helper in layout.Helpers) WriteBody(s, layout, helper.Body);
+        foreach (var function in wrappers)
+            WriteBody(s, layout, body => EmitExportWrapper(body, module.Functions[function], function + printImports.Count));
     }
 
     private static bool IsNumericConversion(Instruction instruction) => instruction.Opcode == EnumOpcode.Syscall &&
@@ -228,6 +255,8 @@ public sealed partial class AloeWasmCompiler
         switch (source)
         {
             case EnumValueKind.Byte or EnumValueKind.Char: s.WriteByte(0xAD); break; // i64.extend_i32_u
+            case EnumValueKind.Float when Exceptions(s) != null:
+                s.Write(new byte[] { 0xFC, 0x04 }); break; // i64.trunc_sat_f32_s: the range guard reports the failure
             case EnumValueKind.Float: s.WriteByte(0xAE); break; // i64.trunc_f32_s
         }
         var (minimum, maximum, result) = target switch
@@ -237,7 +266,8 @@ public sealed partial class AloeWasmCompiler
             _ => (0L, (long)char.MaxValue, EnumValueKind.Char)
         };
         EmitLocal(s, 0x22, scratch); // local.tee keeps the widened value on the stack
-        EmitRangeGuard(s, scratch, minimum, maximum);
+        EmitRangeGuard(s, scratch, minimum, maximum,
+            new Failure("OverflowException", $"The value is outside the {result.ToString().ToLowerInvariant()} range."));
         if (result != EnumValueKind.Int) s.WriteByte(0xA7); // i32.wrap_i64
         stack.Push(result);
     }
@@ -245,7 +275,7 @@ public sealed partial class AloeWasmCompiler
     private static bool IsBitwise(EnumOpcode opcode) => opcode is EnumOpcode.BitAnd or EnumOpcode.BitOr
         or EnumOpcode.BitXor or EnumOpcode.BitNot or EnumOpcode.BitShiftLeft or EnumOpcode.BitShiftRight;
 
-    private static void WriteLocals(Stream s, FunctionInfo f, bool usesScratch, bool usesFloat)
+    private static void WriteLocals(Stream s, FunctionInfo f, bool usesScratch, bool usesFloat, int records)
     {
         var nonParameters = f.LocalTypes.Skip(f.ParameterCount).ToArray();
         var groups = new List<(uint Count, int Type)>();
@@ -262,6 +292,7 @@ public sealed partial class AloeWasmCompiler
         if (usesScratch) groups.Add((2, 0x7E));
         if (usesFloat) groups.Add((5, 0x7D));
         if (usesFloat) groups.Add((2, 0x7C));
+        if (records > 0) groups.Add(((uint)records, NullableReference(RecordType)));
         WriteU32(s, (uint)groups.Count);
         foreach (var g in groups)
         {
@@ -271,7 +302,7 @@ public sealed partial class AloeWasmCompiler
     }
 
     private static void EmitFunctionBody(Stream s, Module module, int functionIndex,
-        List<EnumValueKind> printImports, bool collectPrintImports = false)
+        List<EnumValueKind> printImports, bool collectPrintImports = false, int firstRecord = 0)
     {
         var function = module.Functions[functionIndex];
         var start = function.EntryIp;
@@ -281,17 +312,25 @@ public sealed partial class AloeWasmCompiler
 
         EmitScalarParameterGuards(s, function);
         var stack = new Stack<EnumValueKind>();
-        var controls = new Stack<int>();
+        var controls = new Stack<ControlFrame>();
+        var catches = FindCatchClauses(module, start, end, firstRecord + 1);
         var firstHelper = printImports.Count + module.Functions.Count;
         for (var ip = start; ip < end; ip++)
         {
             var ins = module.Code[ip];
+            if (catches.TryGetValue(ip, out var clause)) EmitCatchBegin(s, clause, controls, stack);
             switch (ins.Opcode)
             {
                 case EnumOpcode.Nop:
                     s.WriteByte(0x01);
                     break;
                 case EnumOpcode.PushConst:
+                    var consumed = TryEmitExceptionGroup(s, module, function, ip, end, stack, controls, firstRecord);
+                    if (consumed >= 0)
+                    {
+                        ip += consumed;
+                        break;
+                    }
                     if (TryEmitArrayCreate(s, module, ip, end, stack, firstHelper))
                     {
                         ip += 2; // type name, count and ArrayCreate were lowered together
@@ -336,23 +375,40 @@ public sealed partial class AloeWasmCompiler
                 case EnumOpcode.CmpGt: EmitIntCompare(s, stack, 0x55, "CmpGt", function.LocalTypes.Count); break;
                 case EnumOpcode.CmpGe: EmitIntCompare(s, stack, 0x59, "CmpGe", function.LocalTypes.Count); break;
                 case EnumOpcode.Block:
-                    controls.Push(stack.Count); s.WriteByte(0x02); s.WriteByte(0x40); break;
+                    controls.Push(new ControlFrame(stack.Count)); s.WriteByte(0x02); s.WriteByte(0x40); break;
                 case EnumOpcode.Loop:
-                    controls.Push(stack.Count); s.WriteByte(0x03); s.WriteByte(0x40); break;
+                    controls.Push(new ControlFrame(stack.Count)); s.WriteByte(0x03); s.WriteByte(0x40); break;
                 case EnumOpcode.If:
                     RequirePop(stack, EnumValueKind.Bool, "If");
-                    controls.Push(stack.Count); s.WriteByte(0x04); s.WriteByte(0x40); break;
+                    controls.Push(new ControlFrame(stack.Count)); s.WriteByte(0x04); s.WriteByte(0x40); break;
                 case EnumOpcode.Else:
                     if (controls.Count == 0) throw new InvalidOperationException("ELSE without control frame.");
-                    TrimStack(stack, controls.Peek()); s.WriteByte(0x05); break;
+                    TrimStack(stack, controls.Peek().Height); s.WriteByte(0x05); break;
                 case EnumOpcode.End:
                     if (controls.Count == 0) throw new InvalidOperationException("END without control frame.");
-                    TrimStack(stack, controls.Pop()); s.WriteByte(0x0B); break;
+                    TrimStack(stack, controls.Pop().Height); s.WriteByte(0x0B); break;
                 case EnumOpcode.Br:
-                    s.WriteByte(0x0C); WriteU32(s, checked((uint)ins.Operand0)); break;
+                    s.WriteByte(0x0C); WriteU32(s, BranchLabel(controls, ins.Operand0)); break;
                 case EnumOpcode.BrIf:
                     RequirePop(stack, EnumValueKind.Bool, "BrIf");
-                    s.WriteByte(0x0D); WriteU32(s, checked((uint)ins.Operand0)); break;
+                    s.WriteByte(0x0D); WriteU32(s, BranchLabel(controls, ins.Operand0)); break;
+                case EnumOpcode.TryBegin:
+                    EmitTryBegin(s, controls, stack.Count); break;
+                case EnumOpcode.TryEnd:
+                    EmitSyntheticEnd(s, controls, stack); break;
+                case EnumOpcode.CatchEnd:
+                    break; // the caught value belongs to the lexical catch region
+                case EnumOpcode.TryCatch:
+                    EmitCatchTable(s, module, ip, controls, stack); break;
+                case EnumOpcode.Rethrow:
+                    EmitCaught(s, controls); EmitThrow(s); break;
+                case EnumOpcode.StructGet:
+                    RequirePop(stack, EnumValueKind.Struct, "StructGet");
+                    EmitFieldGet(s, ins.Operand0, (EnumValueKind)ins.Operand1);
+                    stack.Push((EnumValueKind)ins.Operand1);
+                    break;
+                case EnumOpcode.StructSet:
+                    EmitFieldSet(s, ins.Operand0, stack); break;
                 case EnumOpcode.Call:
                     EmitCall(s, module, ins.Operand0, stack, printImports.Count); break;
                 case EnumOpcode.Return:
@@ -367,7 +423,7 @@ public sealed partial class AloeWasmCompiler
                         if (stack.Count == 0) throw new InvalidOperationException("Print requires a scalar or string argument.");
                         var kind = stack.Pop();
                         EnsureValueType(kind, "print argument");
-                        if (IsArray(kind)) throw new NotSupportedException("Direct WASM cannot print arrays.");
+                        if (IsArray(kind) || kind == EnumValueKind.Struct) throw new NotSupportedException("Direct WASM cannot print arrays or exception values.");
                         if (kind == EnumValueKind.String) EmitGc(s, 0x1B); // extern.convert_any
                         var importIndex = printImports.IndexOf(kind);
                         if (importIndex < 0)
@@ -377,6 +433,12 @@ public sealed partial class AloeWasmCompiler
                             printImports.Add(kind);
                         }
                         s.WriteByte(0x10); WriteU32(s, (uint)importIndex);
+                        break;
+                    }
+                    if (ins.Operand0 == (int)EnumSyscall.CaughtExceptionInfo)
+                    {
+                        EmitCaught(s, controls); // its first fields are those of ExceptionInfo
+                        stack.Push(EnumValueKind.Struct);
                         break;
                     }
                     if (ins.Operand0 == (int)EnumSyscall.GCSetDebug)
@@ -487,14 +549,14 @@ public sealed partial class AloeWasmCompiler
         var left = unary ? EnumValueKind.Int : PopIntegerOperand(stack, opcode.ToString());
         PromoteTopToInt64(s, right, opcode.ToString());
         EmitLocal(s, 0x21, scratch + 1);
-        EmitRangeGuard(s, scratch + 1, int.MinValue, int.MaxValue);
+        EmitRangeGuard(s, scratch + 1, int.MinValue, int.MaxValue, BitwiseOperand);
         if (opcode is EnumOpcode.BitShiftLeft or EnumOpcode.BitShiftRight)
-            EmitRangeGuard(s, scratch + 1, 0, 31);
+            EmitRangeGuard(s, scratch + 1, 0, 31, ShiftCount);
         if (!unary)
         {
             PromoteTopToInt64(s, left, opcode.ToString());
             EmitLocal(s, 0x21, scratch);
-            EmitRangeGuard(s, scratch, int.MinValue, int.MaxValue);
+            EmitRangeGuard(s, scratch, int.MinValue, int.MaxValue, BitwiseOperand);
             EmitLocal(s, 0x20, scratch);
             s.WriteByte(0xA7); // i32.wrap_i64
         }
@@ -519,7 +581,7 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(opcode); WriteU32(s, checked((uint)index));
     }
 
-    private static void EmitRangeGuard(Stream s, int local, long min, long max)
+    private static void EmitRangeGuard(Stream s, int local, long min, long max, Failure? failure = null)
     {
         EmitLocal(s, 0x20, local);
         s.WriteByte(0x42); WriteS64(s, min);
@@ -529,7 +591,7 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x55); // i64.gt_s
         s.WriteByte(0x72); // i32.or
         s.WriteByte(0x04); s.WriteByte(0x40); // if (no result)
-        s.WriteByte(0x00); // unreachable: reject invalid input rather than wrapping it
+        EmitFailure(s, failure); // reject invalid input rather than wrapping it
         s.WriteByte(0x0B);
     }
 
@@ -541,8 +603,14 @@ public sealed partial class AloeWasmCompiler
         EmitLocal(s, 0x21, scratch + 1);
         PromoteTopToInt64(s, left, opcode.ToString());
         EmitLocal(s, 0x21, scratch);
-        EmitRangeGuard(s, scratch, int.MinValue, int.MaxValue);
-        EmitRangeGuard(s, scratch + 1, int.MinValue, int.MaxValue);
+        EmitRangeGuard(s, scratch, int.MinValue, int.MaxValue, IntOverflow);
+        EmitRangeGuard(s, scratch + 1, int.MinValue, int.MaxValue, IntOverflow);
+        if (opcode is EnumOpcode.Div or EnumOpcode.Mod && Exceptions(s) != null)
+        {
+            EmitLocal(s, 0x20, scratch + 1);
+            s.WriteByte(0x50); // i64.eqz
+            EmitTrapIf(s, opcode == EnumOpcode.Div ? DivisionByZero : ModuloByZero);
+        }
         EmitLocal(s, 0x20, scratch);
         EmitLocal(s, 0x20, scratch + 1);
         // Valid int32 operands fit in i64 intermediates. Signed i64 division
@@ -557,7 +625,7 @@ public sealed partial class AloeWasmCompiler
             _ => throw new InvalidOperationException($"Invalid integer opcode {opcode}.")
         });
         EmitLocal(s, 0x22, scratch); // local.tee: retain the result on the stack
-        EmitRangeGuard(s, scratch, int.MinValue, int.MaxValue);
+        EmitRangeGuard(s, scratch, int.MinValue, int.MaxValue, IntOverflow);
         stack.Push(EnumValueKind.Int);
     }
 
@@ -576,6 +644,20 @@ public sealed partial class AloeWasmCompiler
             EmitFloatModulo(s, stack, scratch);
             return;
         }
+        if (opcode == EnumOpcode.Div && Exceptions(s) != null)
+        {
+            EmitLocal(s, 0x20, scratch + 1);
+            s.WriteByte(0x43); WriteF32(s, 0);
+            s.WriteByte(0x5B); // f32.eq
+            EmitTrapIf(s, DivisionByZero);
+        }
+        var overflow = new Failure("OverflowException", "Floating-point " + opcode switch
+        {
+            EnumOpcode.Add => "addition",
+            EnumOpcode.Sub => "subtraction",
+            EnumOpcode.Mul => "multiplication",
+            _ => "division"
+        } + " overflowed or underflowed.");
         EmitLocal(s, 0x20, scratch);
         EmitLocal(s, 0x20, scratch + 1);
         s.WriteByte(opcode switch
@@ -590,12 +672,12 @@ public sealed partial class AloeWasmCompiler
         EmitLocal(s, 0x20, scratch + 2);
         EmitLocal(s, 0x20, scratch + 2);
         s.WriteByte(0x5C); // f32.ne detects NaN.
-        EmitTrapIf(s);
+        EmitTrapIf(s, overflow);
         EmitLocal(s, 0x20, scratch + 2);
         s.WriteByte(0x8B); // f32.abs
         s.WriteByte(0x43); WriteF32(s, float.MaxValue);
         s.WriteByte(0x5E); // f32.gt detects infinity.
-        EmitTrapIf(s);
+        EmitTrapIf(s, overflow);
         if (opcode is EnumOpcode.Mul or EnumOpcode.Div)
         {
             EmitLocal(s, 0x20, scratch + 2);
@@ -609,7 +691,7 @@ public sealed partial class AloeWasmCompiler
             s.WriteByte(0x5C); // right != 0
             s.WriteByte(0x71); // i32.and
             s.WriteByte(0x71);
-            EmitTrapIf(s);
+            EmitTrapIf(s, overflow);
         }
         stack.Push(EnumValueKind.Float);
     }
@@ -622,7 +704,7 @@ public sealed partial class AloeWasmCompiler
         EmitLocal(s, 0x20, scratch + 1);
         s.WriteByte(0x43); WriteF32(s, 0);
         s.WriteByte(0x5B); // f32.eq
-        EmitTrapIf(s);
+        EmitTrapIf(s, ModuloByZero);
 
         EmitLocal(s, 0x20, scratch);
         s.WriteByte(0x8B); // f32.abs
@@ -713,10 +795,10 @@ public sealed partial class AloeWasmCompiler
         EmitLocal(s, 0x21, floatLocal);
     }
 
-    private static void EmitTrapIf(Stream s)
+    private static void EmitTrapIf(Stream s, Failure? failure = null)
     {
         s.WriteByte(0x04); s.WriteByte(0x40); // if (no result)
-        s.WriteByte(0x00); // unreachable
+        EmitFailure(s, failure);
         s.WriteByte(0x0B);
     }
 
@@ -883,6 +965,7 @@ public sealed partial class AloeWasmCompiler
         EnumValueKind.Byte => 0x7F, // i32, zero-extended byte
         EnumValueKind.Char => 0x7F, // i32, zero-extended UTF-16 code unit
         EnumValueKind.String => NullableReference(StringType),
+        EnumValueKind.Struct => NullableReference(RecordType),
         _ when IsArray(kind) => NullableReference(ArrayType(kind)),
         _ => throw new NotSupportedException($"Unsupported WASM value kind {kind}.")
     };

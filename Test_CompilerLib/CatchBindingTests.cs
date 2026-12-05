@@ -121,10 +121,10 @@ function main(args: string[]): int { object target=new C(); if(target is I) {
 """);
 
     [Test]
-    public void DirectWasmRejectsExceptionInfoButKeepsScalarPrograms()
+    public void DirectWasmAcceptsExceptionInfoAndScalarPrograms()
     {
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { return 42; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var e=ExceptionInfo { Message: \"x\", TypeName: \"y\" }; return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var e=ExceptionInfo { Message: \"x\", TypeName: \"y\" }; return 0; }"));
     }
 
     [Test]

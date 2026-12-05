@@ -22,7 +22,7 @@ public sealed partial class AloeWasmCompiler
 
     private static bool IsArray(EnumValueKind kind) => kind is >= EnumValueKind.IntArray and <= EnumValueKind.StringArray;
 
-    private static bool IsReference(EnumValueKind kind) => kind == EnumValueKind.String || IsArray(kind);
+    private static bool IsReference(EnumValueKind kind) => kind is EnumValueKind.String or EnumValueKind.Struct || IsArray(kind);
 
     private static bool HasReferenceSignature(FunctionInfo function)
         => function.ParameterTypes.Any(IsReference) || function.ReturnType is { } returnType && IsReference(returnType);
@@ -110,7 +110,7 @@ public sealed partial class AloeWasmCompiler
             {
                 EmitElementAddress(s);
                 EmitLocal(s, 0x20, 2);
-                if (type == Int64ArrayType) EmitRangeGuard(s, 2, int.MinValue, int.MaxValue);
+                if (type == Int64ArrayType) EmitRangeGuard(s, 2, int.MinValue, int.MaxValue, ArrayElement);
                 EmitGc(s, 0x0E, type); // array.set
             }));
         }
@@ -121,7 +121,13 @@ public sealed partial class AloeWasmCompiler
     private static void EmitElementAddress(Stream s)
     {
         s.WriteByte(0);
-        EmitRangeGuard(s, 1, 0, int.MaxValue);
+        EmitRangeGuard(s, 1, 0, int.MaxValue, ArrayIndex);
+        if (Exceptions(s) != null)
+        {
+            EmitLocal(s, 0x20, 1); s.WriteByte(0xA7);
+            EmitLength(s, 0); s.WriteByte(0x4F); // i32.ge_u
+            EmitTrapIf(s, ArrayIndex);
+        }
         EmitLocal(s, 0x20, 0);
         EmitLocal(s, 0x20, 1);
         s.WriteByte(0xA7); // i32.wrap_i64
@@ -170,7 +176,7 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x04); s.WriteByte(0x40); // if
         EmitLocal(s, 0x20, 0); EmitLocal(s, 0x20, 1); EmitGc(s, 0x0B, Int64ArrayType);
         EmitLocal(s, 0x21, 2);
-        EmitRangeGuard(s, 2, int.MinValue, int.MaxValue);
+        EmitRangeGuard(s, 2, int.MinValue, int.MaxValue, ArrayElement);
         EmitAdvance(s, 1, depth: 1);
         s.WriteByte(0x0B);
         s.WriteByte(0x0B);
@@ -206,25 +212,24 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x10); WriteU32(s, (uint)(firstHelper + helper));
     }
 
-    private static void WriteHelperBodies(Stream s)
+    private static void WriteBody(Stream s, Layout layout, Action<Stream> emit)
     {
-        foreach (var helper in Helpers)
-        {
-            using var body = new MemoryStream();
-            helper.Body(body);
-            body.WriteByte(0x0B);
-            WriteU32(s, (uint)body.Length);
-            body.Position = 0;
-            body.CopyTo(s);
-        }
+        using var body = new CodeStream(layout.Exceptions);
+        emit(body);
+        body.WriteByte(0x0B);
+        WriteU32(s, (uint)body.Length);
+        body.Position = 0;
+        body.CopyTo(s);
     }
 
     /// <summary>One passive segment holds every string constant as UTF-16LE, in constant order.</summary>
-    private static void WriteStringDataSection(Stream s, Module module)
+    private static void WriteStringDataSection(Stream s, Module module, Layout layout)
     {
         using var data = new MemoryStream();
         foreach (var constant in module.Constants)
             if (constant.Kind == EnumValueKind.String) WriteUtf16(data, constant.AsString);
+        if (layout.Exceptions != null)
+            foreach (var text in layout.Exceptions.Text) WriteUtf16(data, text);
         WriteU32(s, 1);
         s.WriteByte(0x01); // passive
         WriteU32(s, (uint)data.Length);
@@ -320,7 +325,7 @@ public sealed partial class AloeWasmCompiler
     /// <summary>String + and ==/!= compare or combine UTF-16 code units; arrays compare by identity.</summary>
     private static bool TryEmitReferenceBinary(Stream s, EnumOpcode opcode, Stack<EnumValueKind> stack, int firstHelper)
     {
-        if (stack.Count < 2 || !IsReference(stack.Peek()) || stack.ElementAt(1) != stack.Peek()) return false;
+        if (stack.Count < 2 || !IsReference(stack.Peek()) || stack.Peek() == EnumValueKind.Struct || stack.ElementAt(1) != stack.Peek()) return false;
         var kind = stack.Peek();
         if (opcode == EnumOpcode.Add && kind == EnumValueKind.String)
         {

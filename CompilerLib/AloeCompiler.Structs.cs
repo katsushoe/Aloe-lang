@@ -353,7 +353,7 @@ public sealed partial class AloeCompiler
                     throw Error(pathMember, "Nested field assignment requires a struct field.");
                 var child = DeclareImplicitLocal($"$struct${_nextLocalSlot}", field.Type, field.ClassName);
                 Emit(EnumOpcode.LoadLocal, parent.Slot);
-                Emit(EnumOpcode.StructGet, field.Index);
+                EmitStructGet(field);
                 Emit(EnumOpcode.StoreLocal, child.Slot);
                 parents.Add((parent, field, child));
                 parent = child;
@@ -480,7 +480,7 @@ public sealed partial class AloeCompiler
                 var nested = Expect(TokenKind.Identifier);
                 if (field.Type != ExprType.Struct) throw Error(nested, "Nested field reads require a struct.");
                 field = ResolveStructField(field.ClassName, nested);
-                Emit(EnumOpcode.StructGet, field.Index);
+                EmitStructGet(field);
             }
             _lastExpressionClassName = field.ClassName;
             return field.Type;
@@ -568,7 +568,7 @@ public sealed partial class AloeCompiler
             else
             {
                 var field = ResolveStructField(structInfo.Name, member);
-                Emit(EnumOpcode.StructGet, field.Index);
+                EmitStructGet(field);
                 type = field.Type;
                 _lastExpressionClassName = field.ClassName;
             }
@@ -606,7 +606,7 @@ public sealed partial class AloeCompiler
                 else
                 {
                     var field = ResolveStructField(className, member);
-                    Emit(EnumOpcode.StructGet, field.Index);
+                    EmitStructGet(field);
                     type = field.Type;
                     className = field.ClassName;
                     _lastExpressionClassName = className;
@@ -618,7 +618,7 @@ public sealed partial class AloeCompiler
         private ExprType ParseStructLiteral()
         {
             var token = Advance();
-            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
+            RequireWasmStruct(token, token.Lexeme);
             var signature = _structs[token.Lexeme];
             var isException = IsExceptionType(signature.Name);
             Expect(TokenKind.LBrace);
@@ -690,7 +690,7 @@ public sealed partial class AloeCompiler
                 var member = Expect(TokenKind.Identifier);
                 if (type != ExprType.Struct) throw Error(member, "Only structs have struct fields.");
                 var field = ResolveStructField(name, member);
-                Emit(EnumOpcode.StructGet, field.Index);
+                EmitStructGet(field);
                 type = field.Type;
                 name = field.ClassName;
             }
@@ -731,7 +731,7 @@ public sealed partial class AloeCompiler
                 if (field.Type != ExprType.Struct) throw Error(member, "Nested field assignment requires a struct field.");
                 var child = DeclareImplicitLocal($"$struct${_nextLocalSlot}", field.Type, field.ClassName);
                 Emit(EnumOpcode.LoadLocal, parent.Slot);
-                Emit(EnumOpcode.StructGet, field.Index);
+                EmitStructGet(field);
                 Emit(EnumOpcode.StoreLocal, child.Slot);
                 parents.Add((parent, field, child));
                 parent = child;
