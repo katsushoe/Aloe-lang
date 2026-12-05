@@ -219,7 +219,7 @@
         <li><a class="nav-link" data-target="vm-ch5">5. Pipes / filters</a></li>
         <li><a class="nav-link" data-target="vm-ch6">6. AloeBC binary format</a></li>
         <li><a class="nav-link" data-target="vm-ch7">7. Instruction set &amp; WASM</a></li>
-        <li><a class="nav-link" data-target="vm-ch8">8. Object / Tick / CallBuffer execution model</a></li>
+        <li><a class="nav-link" data-target="vm-ch8">8. Object / lock / Tick execution model</a></li>
         <li><a class="nav-link" data-target="vm-ch9">9. Open issues / TODO</a></li>
       </ul>
     </div>
@@ -563,6 +563,7 @@
 
 
       <h3>4.4 Committed / Volatile lifetime of Reference members</h3>
+<div class="note" id="lock-reference-members">Decision 0083: removed in migration step 5 together with Volatile State.</div>
       <ul>
         <li>Object Reference members follow the same Committed / Volatile rules as other members.</li>
         <li>If a Reference member changes during a Tick, the owner Object sees the Volatile Reference while external Properties continue to observe the Committed Reference until Tick end.</li>
@@ -582,6 +583,7 @@
 
 
       <h3>4.6 Destruction Candidates and Runtime Temporary References</h3>
+<div class="note" id="lock-temporary-references">Decision 0083: replaced by 4.11 (deferred reference counting) in migration step 4.</div>
       <ul>
         <li>An Object / Reference Group whose Reference Count reaches 0 is not freed immediately; it is first marked as a Destruction Candidate.</li>
         <li>Destruction occurs after safety checks during Tick-end processing, including Runtime Temporary References and CallBuffer state.</li>
@@ -647,6 +649,17 @@
         It must still preserve Aloe's observable Object ownership, Committed / Volatile State, Strong References held by CallBuffers,
         and Tick-boundary reference/lifetime semantics.
       </div>
+<h3 id="lock-lifetime">4.11 Lifetime under the lock model (decision 0083, target)</h3>
+<p>This section replaces 4.4 and 4.6 when migration step 4 is implemented. Until then the prototype follows 4.1–4.10.</p>
+<ul>
+<li>Only references held in fields, array elements and globals are reference-counted. Locals, arguments, temporaries and function calls do not change counts (deferred reference counting). This replaces the rule in 4.6 that references on the VM stack are counted.</li>
+<li>An object whose count reaches 0 goes into a candidate table. At a safepoint the VM scans the reference-typed slots of every Task stack, using slot maps emitted by the compiler, and frees only the candidates that nothing refers to. If the candidate table is empty, the scan is skipped.</li>
+<li>A reference is a pair of an object-table index and a generation number. Freeing an entry marks the object as no longer needed and advances the generation. Every access compares the generation; a mismatch, a marked object or freed storage raises <code>InvalidReferenceException</code>. A freed entry is reused only after the safepoint.</li>
+<li>Where the compiler proves the same reference was checked just before, the comparison may be skipped.</li>
+<li>There are no raw pointers, no weak references and no explicit free.</li>
+<li>The object-table entry gains lock bookkeeping, created the first time the object is locked (8.17). Volatile State, dirty-field overlays and CallBuffer metadata (4.2) are removed in migration step 5.</li>
+<li>Direct WASM relies on WasmGC references, which never dangle, so it needs no generation check (4.10).</li>
+</ul>
     </section><section id="vm-ch5" class="chapter">
       <h2>5. VM representation of pipes / filters</h2>
 
@@ -1313,15 +1326,16 @@ Section:
     </section>
 
 
-    <!-- 8. Object / Tick / CallBuffer execution model -->
+    <!-- 8. Object / lock / Tick execution model -->
     <section id="vm-ch8" class="chapter">
-      <h2>8. Object / Tick / CallBuffer execution model</h2>
+      <h2>8. Object / lock / Tick execution model</h2>
 
 
       <p>
         AloeVM may execute async Commands on multiple VMThreads, but the ownership unit for Mutable State is an <strong>Object</strong>, not a Task.
         Another Object obtains state through public properties and requests state changes through public async methods.
       </p>
+<div class="note" id="lock-model-status">Decision 0083 (accepted 2026-12-05) replaces the Volatile State / CallBuffer / Tick Commit model of this chapter with lock-based synchronization. Sections 8.17–8.21 define the target model. Sections 8.1–8.16 describe the model the prototype implements today; they stay in effect until migration step 5 removes it. Migration steps: 3 lock / guarded / own / owners alongside the CallBuffer; 4 deferred reference counting, generation-numbered references, stack slot maps and safepoint checks; 5 removal of Volatile State / CallBuffer / Tick Commit / Quiescence; 6 direct WASM. Each step gets its own decision record. Host synchronous queries (8.15) stay.</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1518,6 +1532,37 @@ tick() return
         68 ExceptionTypeTest, 69 ExceptionCast and 70 ErrorHandlerRethrow are appended, and opcodes, existing syscall numbers and the
         AloeBC container are unchanged.
       </p>
+<h3 id="lock-execution">8.17 lock execution (decision 0083, target)</h3>
+<ul>
+<li><code>lock(x)</code> gives mutual exclusion per object, with the same meaning as in C#. The VM keeps only the lock bookkeeping: owner context and re-entry count. It is created the first time the object is locked.</li>
+<li>Re-entry from the same context increments the count and does not wait.</li>
+<li>Leaving a lock block, including by an exception, releases one level. Writes are not undone.</li>
+<li><code>guarded</code>, <code>own</code> and <code>owners</code> are compile-time rules (language spec 19.17–19.19). The VM does not check them at run time and does nothing for an own block.</li>
+<li>Reads and writes without a lock access the current value. Values of 64 bits or less and references are not torn; <code>decimal</code> and struct values may be torn (as in C#).</li>
+<li>Method calls execute immediately on the caller's stack. There is no queued call.</li>
+</ul>
+<h3 id="lock-tasks-safepoints">8.18 Tasks and safepoints</h3>
+<ul>
+<li>A Task can keep running across Ticks, like a C# thread or Task.</li>
+<li><code>tick()</code> is a safepoint. It frees objects that are no longer needed (4.11) and does no Volatile commit.</li>
+<li>The compiler inserts safepoint checks at loop heads and function calls.</li>
+<li>A parallel <code>map</code> does not lock elements automatically.</li>
+</ul>
+<h3 id="lock-removed">8.19 Removed in migration step 5</h3>
+<ul>
+<li>Volatile State and Committed State (8.1–8.3), the Instance and Static CallBuffer (8.4, 8.5, 8.7), the async CallGraph (8.8), calls generated during a Tick and Tick Quiescence (8.9, 8.10), and the Tick pipeline steps for Volatile commit (8.12).</li>
+<li>Tests that assume asynchronous calls are rewritten in that step. How Task notifications and <code>on error</code> (8.16) work without the CallBuffer is decided in that step.</li>
+</ul>
+<h3 id="lock-direct-wasm">8.20 Direct WASM under the lock model</h3>
+<ul>
+<li>Direct WASM uses the same compile-time checks.</li>
+<li>lock is implemented with a re-entry count only. Memory safety is left to WasmGC.</li>
+</ul>
+<h3 id="lock-vm-open">8.21 Open issues</h3>
+<ol>
+<li>How <code>GC.require()</code> / <code>GC.finish()</code> (8.12.1) relate to safepoints: decided in migration step 4.</li>
+<li>Task notifications and <code>on error</code> without the CallBuffer: decided in migration step 5.</li>
+</ol>
     </section>
 
 

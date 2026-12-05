@@ -219,7 +219,7 @@
         <li><a class="nav-link" data-target="vm-ch5">5. パイプ / フィルタの表現</a></li>
         <li><a class="nav-link" data-target="vm-ch6">6. AloeBC バイナリ形式</a></li>
         <li><a class="nav-link" data-target="vm-ch7">7. 命令セットと WASM 対応</a></li>
-        <li><a class="nav-link" data-target="vm-ch8">8. Object / Tick / CallBuffer 実行モデル</a></li>
+        <li><a class="nav-link" data-target="vm-ch8">8. Object / lock / Tick 実行モデル</a></li>
         <li><a class="nav-link" data-target="vm-ch9">9. 未決事項・TODO</a></li>
       </ul>
     </div>
@@ -595,6 +595,7 @@
 
 
       <h3>4.4 Reference member の Committed / Volatile lifetime</h3>
+<div class="note" id="lock-reference-members">決定0083：移行の段階5で Volatile State とともに取り除きます。</div>
       <ul>
         <li>Object Reference 型 member も通常 member と同じ Committed / Volatile 規則に従う。</li>
         <li>Tick 中に Reference member が変更された場合、Object 自身は Volatile Reference を参照するが、外部 Property からは Tick 終了まで Committed Reference が見える。</li>
@@ -614,6 +615,7 @@
 
 
       <h3>4.6 Destruction Candidate と Runtime Temporary Reference</h3>
+<div class="note" id="lock-temporary-references">決定0083：移行の段階4で4.11（遅延参照カウント）に置き換えます。</div>
       <ul>
         <li>Reference Count が 0 になった Object / Reference Group は即座に free せず、まず Destruction Candidate として mark する。</li>
         <li>Tick 終了処理で Runtime Temporary Reference と CallBuffer 状態を含めて安全確認した後に destroy する。</li>
@@ -679,6 +681,17 @@
         ただし Aloe の観測可能な意味として、Object ownership、Committed / Volatile State、CallBuffer による Strong Reference、
         Tick 境界の参照更新と破棄安全性を維持する。
       </div>
+<h3 id="lock-lifetime">4.11 lockモデルでの寿命管理（決定0083、移行後の仕様）</h3>
+<p>この節は、移行の段階4を実装した時点で4.4と4.6を置き換えます。それまでの試作は4.1〜4.10に従います。</p>
+<ul>
+<li>参照カウントを増減するのは、フィールド・配列要素・グローバルからの参照だけです。ローカル変数・引数・一時値と関数呼び出しでは増減しません（遅延参照カウント）。4.6の「VMスタック上の参照も数える」規則を置き換えます。</li>
+<li>カウントが0になったオブジェクトは候補の表に入れます。安全点で、コンパイラが出力した位置の表を使って全タスクのスタックの参照型スロットを調べ、どこからも参照されていない候補だけを解放します。候補の表が空なら調査を省きます。</li>
+<li>参照はObject表の番号と世代番号の組で表します。解放するとオブジェクトに不要の印を付け、世代番号を進めます。アクセスのたびに世代番号を照合し、不一致、印の付いたオブジェクト、解放済みの領域へのアクセスは <code>InvalidReferenceException</code> にします。解放した枠の再利用は安全点の後にします。</li>
+<li>同じ参照が直前に検査済みだとコンパイラが証明できる箇所では、照合を省いてよいです。</li>
+<li>生のポインタ、弱参照、明示的な解放は設けません。</li>
+<li>Object表の項目にlockの管理情報を加えます。初めてlockしたときに作ります（8.17）。Volatile State、dirty fieldの重ね書き、CallBufferの管理情報（4.2）は移行の段階5で取り除きます。</li>
+<li>直接WASMは WasmGC の参照がダングリングにならないため、世代番号の照合は不要です（4.10）。</li>
+</ul>
     </section><section id="vm-ch5" class="chapter">
       <h2>5. パイプ / フィルタの VM 表現</h2>
 
@@ -1318,15 +1331,16 @@ Section:
     </section>
 
 
-    <!-- 8. Object / Tick / CallBuffer 実行モデル -->
+    <!-- 8. Object / lock / Tick 実行モデル -->
     <section id="vm-ch8" class="chapter">
-      <h2>8. Object / Tick / CallBuffer 実行モデル</h2>
+      <h2>8. Object / lock / Tick 実行モデル</h2>
 
 
       <p>
         AloeVM は複数 VMThread 上で Object の async command を実行するが、Mutable State の所有単位は Task ではなく <strong>Object</strong> とする。
         外部 Object は public property によって Committed State を取得し、public async method によって状態変更を要求する。
       </p>
+<div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。8.17〜8.21 が移行後の仕様です。8.1〜8.16 は試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。Host の同期問い合わせ（8.15）は残します。</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1520,6 +1534,37 @@ tick() return
         巻き戻さない（H12）。ハンドラー表はモジュールの定数に格納し、syscall 67 CallBufferSetErrorHandler、68 ExceptionTypeTest、
         69 ExceptionCast、70 ErrorHandlerRethrow を末尾に追加した。opcode、既存のsyscall番号、AloeBCコンテナは変更していない。
       </p>
+<h3 id="lock-execution">8.17 lockの実行（決定0083、移行後の仕様）</h3>
+<ul>
+<li><code>lock(x)</code> はC#と同じ意味で、対象ごとの排他制御を行います。VMが持つのはlockの管理情報（持ち主のコンテキストと再入の回数）だけで、そのオブジェクトを初めてlockしたときに作ります。</li>
+<li>同じコンテキストからの再入は回数を増やし、待ちません。</li>
+<li>lockのブロックを抜けると、例外で抜けた場合も含めて1段解除します。書いた内容は元に戻しません。</li>
+<li><code>guarded</code>・<code>own</code>・<code>owners</code> はコンパイル時の規則です（言語仕様19.17〜19.19）。VMは実行時に検査せず、own ブロックに対しては何もしません。</li>
+<li>lockなしの読み書きは、その時点の値を扱います。64ビット以下の値と参照は書きかけの値が見えず、<code>decimal</code> と struct は見えることがあります（C#と同じ）。</li>
+<li>メソッド呼び出しは呼び出し側のスタックですぐ実行します。積み込んで後で実行する呼び出しはありません。</li>
+</ul>
+<h3 id="lock-tasks-safepoints">8.18 タスクと安全点</h3>
+<ul>
+<li>タスクはTickをまたいで動けます（C#のスレッドや Task と同じ）。</li>
+<li><code>tick()</code> は安全点です。不要になったオブジェクトを解放し（4.11）、Volatile の確定は行いません。</li>
+<li>安全点の確認位置（ループの先頭と関数呼び出し）はコンパイラが入れます。</li>
+<li>並列 <code>map</code> は要素のlockを自動では取りません。</li>
+</ul>
+<h3 id="lock-removed">8.19 移行の段階5で取り除くもの</h3>
+<ul>
+<li>Volatile State と Committed State（8.1〜8.3）、Instance / Static CallBuffer（8.4、8.5、8.7）、async CallGraph（8.8）、Tick中に生成された呼び出しと Tick Quiescence（8.9、8.10）、Tickの処理順のうち Volatile の確定に関わる段（8.12）。</li>
+<li>非同期の呼び出しを前提にした試験は、その段階で書き直します。CallBuffer なしでの Task の通知と <code>on error</code>（8.16）の扱いも、その段階で決めます。</li>
+</ul>
+<h3 id="lock-direct-wasm">8.20 lockモデルでの直接WASM</h3>
+<ul>
+<li>直接WASMも同じコンパイル時の検査を使います。</li>
+<li>lockは再入の回数だけで実装し、メモリの安全性は WasmGC に任せます。</li>
+</ul>
+<h3 id="lock-vm-open">8.21 未決事項</h3>
+<ol>
+<li><code>GC.require()</code> / <code>GC.finish()</code>（8.12.1）と安全点の関係：移行の段階4で決めます。</li>
+<li>CallBuffer なしでの Task の通知と <code>on error</code>：移行の段階5で決めます。</li>
+</ol>
     </section>
 
 

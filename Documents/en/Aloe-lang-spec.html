@@ -121,7 +121,7 @@
         <li><a href="#ch16"><span class="chapter-index">16.</span>Exceptions</a></li>
         <li><a href="#ch17"><span class="chapter-index">17.</span>Modules / namespace / import</a></li>
         <li><a href="#ch18"><span class="chapter-index">18.</span>Pipes &amp; Filters</a></li>
-        <li><a href="#ch19"><span class="chapter-index">19.</span>Object / Tick / CallBuffer Runtime Model</a></li>
+        <li><a href="#ch19"><span class="chapter-index">19.</span>Object / lock / Tick Runtime Model</a></li>
       </ul>
     </nav>
 
@@ -2207,12 +2207,13 @@ foreach (r in results) {
 
 
 
-    <h2 id="ch19">19. Object / Tick / CallBuffer Runtime Model</h2>
+    <h2 id="ch19">19. Object / lock / Tick Runtime Model</h2>
     <p>
       Each Aloe class Object owns its Mutable State. State-change requests from another Object are received through
       <strong>public async methods + CallBuffer</strong>. Internal changes during a Tick are held as Volatile State
       and become Committed State at the end of the Tick.
     </p>
+    <div class="note" id="lock-model-status">Decision 0083 (accepted 2026-12-05) replaces the Volatile State / CallBuffer / Tick Commit model of this chapter with lock-based synchronization. Sections 19.14&ndash;19.25 define the target model. Sections 19.1&ndash;19.13 and the async method rules elsewhere in this specification describe the model the prototype implements today; they stay in effect until migration step 5 removes it. Migration steps: 3 lock / guarded / own / owners alongside the CallBuffer; 4 deferred reference counting, generation-numbered references, stack slot maps and safepoint checks; 5 removal of Volatile State / CallBuffer / Tick Commit / Quiescence; 6 direct WASM. Each step gets its own decision record.</div>
 
 
 
@@ -2414,6 +2415,169 @@ Reference Count / GC
   ▼
 return to main()
 </code></pre>
+
+
+
+
+    <h3 id="lock-model">19.14 lock model: principles (decision 0083)</h3>
+    <ul>
+      <li>Synchronization uses only <code>lock</code>. Volatile State / Committed State, the CallBuffer, Tick Commit and forced commit are removed in migration step 5.</li>
+      <li><code>lock</code> has the same meaning as in C#: it only gives mutual exclusion per object. It carries no write permission and no change marks. Problems that also occur in C# (deadlocks, races with code that takes no lock) are accepted by the language.</li>
+      <li>The VM keeps as little bookkeeping as possible. Whatever the compiler can detect statically is a compile error or a warning; there is no runtime check for these rules.</li>
+      <li>Method calls run immediately at the call site, as in C#. There is no queued (async) method call.</li>
+    </ul>
+
+    <h3 id="lock-statement">19.15 lock statement</h3>
+<pre><code>lock (account) {
+    account.balance = account.balance - amount;
+}
+</code></pre>
+    <ul>
+      <li><code>lock(x) { ... }</code> locks the instance referenced by <code>x</code> exclusively. Locking a value type (a struct or <code>T[N]</code>) is a compile error.</li>
+      <li>Re-entry from the same context does not wait.</li>
+      <li>Leaving the block by an exception releases the lock. Writes made inside the block are not undone.</li>
+      <li>The VM creates the lock bookkeeping of an object the first time it is locked.</li>
+      <li>There is no multi-target form <code>lock(a, b)</code>; nest the statements as in C#.</li>
+      <li>Inside <code>lock(a) { ... }</code>, <code>a</code> counts as owned (19.19).</li>
+      <li>Calling <code>tick()</code> while holding a lock is a compile error.</li>
+      <li>Nested locks taken in the opposite order somewhere else produce a warning.</li>
+    </ul>
+
+    <h3 id="lock-reads-writes">19.16 Reads and writes without a lock</h3>
+    <ul>
+      <li>A read without a lock reads the value at that moment. Several fields are not guaranteed to be seen consistently unless a lock is held.</li>
+      <li>Values of 64 bits or less and references are never seen half-written. <code>decimal</code> and struct values may be seen half-written (as in C#).</li>
+      <li>Reading a <code>guarded</code> <code>decimal</code> or struct field outside a lock produces a warning.</li>
+    </ul>
+
+    <h3 id="guarded">19.17 guarded fields and guarded methods</h3>
+<pre><code>class Account {
+    guarded field balance: int;
+
+    guarded method withdraw(amount: int): void {
+        this.balance = this.balance - amount;   // allowed: the caller holds lock(this)
+    }
+}
+
+lock (account) {
+    account.withdraw(10);             // allowed: inside lock(account)
+}
+account.withdraw(10);                 // compile error: no lock(account)
+</code></pre>
+    <ul>
+      <li>A field marked <code>guarded</code> can be written only where the lock is held: inside <code>lock(x) { }</code> on the same variable, and inside a <code>guarded method</code> (fields of <code>this</code>). Any other write is a compile error. Fields without <code>guarded</code> can be written without a lock, as in C#.</li>
+      <li>A write whose target the compiler cannot prove to be the locked variable (for example through another name, as in <code>lock(a) { b.f = 1; }</code>) is a compile error.</li>
+      <li>Writes to <code>this</code> inside a constructor need no lock, because the object is not yet visible to others.</li>
+      <li><code>guarded</code> does not cover writes to elements of an array field (<code>this.items[0] = 1</code>).</li>
+      <li><code>guarded readonly field</code> is a compile error: a readonly field can only be written in the constructor, so guarded has no meaning there.</li>
+      <li>A <code>guarded method</code> states that its caller holds <code>lock(this)</code>. Inside it, guarded fields of <code>this</code> can be written without a lock statement.</li>
+      <li><code>x.m()</code> for a guarded method can be called only inside <code>lock(x)</code>, or as <code>this.m()</code> inside another guarded method. Other calls are compile errors.</li>
+      <li>Taking <code>lock(this)</code> again inside a guarded method is re-entry and produces a warning.</li>
+      <li>An override and an interface implementation must match the base member in whether it is guarded.</li>
+    </ul>
+
+    <h3 id="guarded-function-types">19.18 guarded function types</h3>
+<pre><code>class Player {
+    guarded field hp: int;
+    guarded field onTick: () -> guarded void;
+}
+
+lock (player) {
+    player.onTick();   // inside the function, this is player
+}
+</code></pre>
+    <ul>
+      <li>A function type can be marked <code>guarded</code>. A value of such a type can be called only in the form <code>x.f()</code>, inside <code>lock(x)</code> or inside a guarded method (on <code>this</code>).</li>
+      <li>Inside a guarded function, <code>this</code> is the owner <code>x</code> at the time of the call, not the place where the function was made (like a JavaScript <code>function</code>). The lock target and <code>this</code> therefore always match.</li>
+      <li>The <code>this</code> of the place where the function was made cannot be used inside it; give it a name first, as in <code>let self = this;</code>.</li>
+      <li>A call without an owner (<code>let f = a.onTick; f();</code>) is a compile error. Inside a guarded function, writing a guarded field of anything other than <code>this</code> is a compile error unless the function takes <code>lock(b)</code> itself.</li>
+      <li>A non-guarded function can be assigned to a guarded function type; the opposite is a compile error.</li>
+      <li>The body of a non-guarded lambda does not inherit the enclosing lock.</li>
+    </ul>
+
+    <h3 id="own-owners">19.19 own blocks and owners</h3>
+<pre><code>class Player owners Enemy, GameManager {
+    field hp: int;
+}
+
+class Enemy {
+    method attack(target: Player): void {
+        own (target) {
+            .hp = .hp - 10;   // short form, the same as target.hp
+        }
+    }
+}
+</code></pre>
+    <ul>
+      <li><code>own(x) { ... }</code> declares on the using side "from here this code touches this object". It has a compile-time meaning only; the VM does nothing for it.</li>
+      <li>Reading or writing a field of another object is allowed only inside an own block; outside it is a compile error. <code>this</code> needs no own block. Inside <code>lock(a) { ... }</code>, <code>a</code> counts as owned.</li>
+      <li>Inside an own block, member names can be written in the short form <code>.hp</code>, as with <code>with</code>. If several targets make the short form ambiguous, it is a compile error.</li>
+      <li>The classes that may own a class are listed in that class's declaration with <code>owners</code>, and the compiler checks them. <code>owners</code> only grants own permission and has nothing to do with object lifetime.</li>
+      <li>Classes in the same package can own each other without being listed in <code>owners</code>.</li>
+      <li>A class outside the package is written in <code>owners</code> by its namespace-qualified name. An interface can also be listed; then every class implementing it can own the class. Listing an interface from another package produces a warning.</li>
+    </ul>
+
+    <h3 id="lock-visibility">19.20 Visibility</h3>
+    <ul>
+      <li><code>public field</code> stays a compile error.</li>
+      <li>A <code>private field</code> can be used only through <code>this</code>; owning the object does not give access to it.</li>
+      <li>A field without a visibility keyword can be read and written inside an own block by the classes that may own the object (classes listed in <code>owners</code> and classes of the same package).</li>
+      <li>Method visibility stays public / protected / private / internal, and calling a method needs no own block. Since the CallBuffer is removed, the call runs immediately, as in C#.</li>
+      <li><code>main</code> belongs to the package it is written in: it can own classes of the same package and cannot own classes of other packages.</li>
+    </ul>
+
+    <h3 id="lock-tasks-tick">19.21 Tasks, tick() and safepoints</h3>
+    <ul>
+      <li>A Task can keep running across Ticks, like a C# thread or Task.</li>
+      <li><code>tick()</code> is a safepoint. It only does work such as freeing objects that are no longer needed (19.22).</li>
+      <li>The compiler inserts the safepoint checks at loop heads and at function calls.</li>
+      <li>A parallel <code>map</code> does not lock the elements automatically (as C# <code>Parallel.ForEach</code>).</li>
+      <li>Host synchronous queries (VM spec 8.15) stay. Whether a query returns the same value throughout one Tick (for example the value at the start of the frame) is not guaranteed by the VM; the library that provides the method defines it.</li>
+    </ul>
+
+    <h3 id="lock-memory-safety">19.22 Memory safety and lifetime</h3>
+    <ul>
+      <li>Memory safety is strict. The VM marks objects that are no longer needed, and accessing a marked object or freed storage always raises <code>InvalidReferenceException</code>.</li>
+      <li>Only references held in fields, array elements and globals are reference-counted. Assigning to locals, arguments and temporaries and calling functions does not change counts (deferred reference counting).</li>
+      <li>An object whose count reaches 0 goes into a candidate table. At a safepoint the VM scans the reference-typed slots of every Task stack (the compiler emits the slot maps) and frees only the candidates that nothing refers to. If the candidate table is empty, the scan is skipped.</li>
+      <li>If a field is overwritten by a racing write without a lock just after its value was loaded into a local, the stack scan still finds the local, so the object stays alive.</li>
+      <li>A reference is a pair of a table index and a generation number. Freeing an entry advances its generation, and every access compares the generation. A freed entry is reused only after the safepoint. Where the compiler proves the same reference was checked just before, the comparison may be skipped.</li>
+      <li>The language has no raw pointers, no weak references and no explicit free.</li>
+      <li>Direct WASM relies on WasmGC references, which never dangle, so it needs no generation check.</li>
+    </ul>
+
+    <h3 id="lock-arrays">19.23 Arrays</h3>
+    <ul>
+      <li><code>immutable T[]</code> is an array type whose elements cannot be changed. <code>arr.freeze()</code> makes such a copy, which several Tasks can share without a lock. The word differs from <code>readonly field</code> to avoid confusion.</li>
+      <li>Rectangular arrays <code>T[,]</code> store their elements contiguously.</li>
+      <li><code>T[N]</code> has no size limit; a single value larger than 64 KiB produces a warning.</li>
+      <li><code>new T[n]</code> fills the elements with default values, as in C#. <code>Array.fill(arr, v)</code> sets every element. <code>default</code> means <code>default(T)</code>, as in C#.</li>
+      <li>No working copies are used; elements stay contiguous (VM spec 2.4).</li>
+    </ul>
+
+    <h3 id="lock-diagnostics">19.24 Compiler diagnostics of the lock model</h3>
+    <table>
+      <thead><tr><th>Kind</th><th>Case</th></tr></thead>
+      <tbody>
+        <tr><td>Error</td><td>lock on a value type (struct, <code>T[N]</code>)</td></tr>
+        <tr><td>Error</td><td><code>tick()</code> while holding a lock</td></tr>
+        <tr><td>Error</td><td>write to a readonly field outside the constructor; <code>guarded readonly field</code></td></tr>
+        <tr><td>Error</td><td>write to a guarded field outside a lock on the same variable or a guarded method, including writes through another name</td></tr>
+        <tr><td>Error</td><td>call of a guarded method or guarded function value without the lock; guarded function value called without an owner</td></tr>
+        <tr><td>Error</td><td>access to another object's field outside an own block; own by a class that is not allowed; ambiguous short form</td></tr>
+        <tr><td>Error</td><td>override or interface implementation that differs in guarded; guarded function assigned to a non-guarded function type</td></tr>
+        <tr><td>Warning</td><td>nested locks in the opposite order somewhere else; <code>lock(this)</code> inside a guarded method</td></tr>
+        <tr><td>Warning</td><td>read of a guarded <code>decimal</code> or struct field outside a lock</td></tr>
+        <tr><td>Warning</td><td>interface of another package listed in <code>owners</code>; single value larger than 64 KiB</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="lock-open-issues">19.25 Open issues of the lock model</h3>
+    <ol>
+      <li>The <code>|&gt;</code> operator: decided after the pipe connection syntax.</li>
+      <li>Task notifications and the handling of <code>on error</code> after the CallBuffer is removed: decided in migration step 5.</li>
+      <li>How <code>GC.require()</code> / <code>GC.finish()</code> relate to safepoints: decided in migration step 4.</li>
+    </ol>
 
 
 

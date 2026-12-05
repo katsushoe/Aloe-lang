@@ -121,7 +121,7 @@
         <li><a href="#ch16"><span class="chapter-index">16.</span>例外 (Exceptions)</a></li>
         <li><a href="#ch17"><span class="chapter-index">17.</span>Modules / namespace / import</a></li>
         <li><a href="#ch18"><span class="chapter-index">18.</span>Pipes &amp; Filters</a></li>
-        <li><a href="#ch19"><span class="chapter-index">19.</span>Object / Tick / CallBuffer Runtime Model</a></li>
+        <li><a href="#ch19"><span class="chapter-index">19.</span>Object / lock / Tick Runtime Model</a></li>
       </ul>
     </nav>
 
@@ -2499,12 +2499,13 @@ foreach (r in results) {
 
 
 
-    <h2 id="ch19">19. Object / Tick / CallBuffer Runtime Model</h2>
+    <h2 id="ch19">19. Object / lock / Tick Runtime Model</h2>
     <p>
       Aloe の class Object は自身の Mutable State を所有し、外部 Object からの状態変更要求は
       <strong>public async method + CallBuffer</strong> を通して受け取る。
       Tick 中の内部更新は Volatile State として保持し、Tick 終了時に Committed State へ確定する。
     </p>
+    <div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。19.14〜19.25 が移行後の仕様です。19.1〜19.13 と、この仕様書の他の章にある async メソッドの規則は、試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。</div>
 
 
 
@@ -2706,6 +2707,169 @@ Reference Count / GC
   ▼
 main() へ return
 </code></pre>
+
+
+
+
+    <h3 id="lock-model">19.14 lockモデル：原則（決定0083）</h3>
+    <ul>
+      <li>同期は <code>lock</code> だけで行います。Volatile State / Committed State、CallBuffer、Tick Commit、強制Commitは、移行の段階5で廃止します。</li>
+      <li><code>lock</code> の意味はC#と同じで、対象ごとの排他制御だけを行います。書き込みの許可や変更の印は持ちません。C#でも起きる問題（デッドロック、lockを取らないコードとの競合）は言語として許容します。</li>
+      <li>VMの管理情報はできるだけ小さくします。コンパイラが静的に検出できるものはコンパイルエラーまたは警告とし、これらの規則を実行時には検査しません。</li>
+      <li>メソッド呼び出しはC#と同じく呼び出した場所ですぐ実行します。積み込んで後で実行する（async）呼び出しはありません。</li>
+    </ul>
+
+    <h3 id="lock-statement">19.15 lock文</h3>
+<pre><code>lock (account) {
+    account.balance = account.balance - amount;
+}
+</code></pre>
+    <ul>
+      <li><code>lock(x) { ... }</code> は <code>x</code> が指すインスタンスを排他的にlockします。値型（struct、<code>T[N]</code>）を対象にしたlockはコンパイルエラーです。</li>
+      <li>同じコンテキストからの再入は待ちません。</li>
+      <li>例外でブロックを抜けてもlockは解除します。ブロック内で書いた内容は元に戻しません。</li>
+      <li>lockの管理情報は、そのオブジェクトを初めてlockしたときにVMが作ります。</li>
+      <li>複数の対象を一度に取る <code>lock(a, b)</code> は設けません。C#と同じく入れ子で書きます。</li>
+      <li><code>lock(a) { ... }</code> の中では、<code>a</code> を own しているものとみなします（19.19）。</li>
+      <li>lockを持ったままの <code>tick()</code> はコンパイルエラーです。</li>
+      <li>入れ子のlockの順序が別の箇所と逆の場合は警告です。</li>
+    </ul>
+
+    <h3 id="lock-reads-writes">19.16 lockなしの読み書き</h3>
+    <ul>
+      <li>lockなしの読み取りは、その時点の値を読みます。複数フィールドの値がそろって見えることは、lockを取らない限り保証しません。</li>
+      <li>64ビット以下の値と参照は、書きかけの値が見えることはありません。<code>decimal</code> と struct は書きかけの値が見えることがあります（C#と同じ）。</li>
+      <li><code>guarded</code> の <code>decimal</code> または struct のフィールドをlockの外で読むと警告です。</li>
+    </ul>
+
+    <h3 id="guarded">19.17 guarded フィールドと guarded メソッド</h3>
+<pre><code>class Account {
+    guarded field balance: int;
+
+    guarded method withdraw(amount: int): void {
+        this.balance = this.balance - amount;   // 可：呼び出し側が lock(this) を持つ
+    }
+}
+
+lock (account) {
+    account.withdraw(10);             // 可：lock(account) の中
+}
+account.withdraw(10);                 // コンパイルエラー：lock(account) がない
+</code></pre>
+    <ul>
+      <li><code>guarded</code> を付けたフィールドは、lockを持っている場所でしか書けません。書ける場所は、同じ変数を対象にした <code>lock(x) { }</code> の中と、<code>guarded method</code> の中（<code>this</code> のフィールド）です。それ以外での書き込みはコンパイルエラーです。<code>guarded</code> を付けないフィールドは、C#と同じくlockなしで書けます。</li>
+      <li>コンパイラがlockした変数と同じ対象だと確かめられない書き込み（<code>lock(a) { b.f = 1; }</code> のような別名経由など）はコンパイルエラーです。</li>
+      <li>コンストラクタ内の <code>this</code> への書き込みは、まだ他から見えないのでlockなしで書けます。</li>
+      <li><code>guarded</code> は配列フィールドの要素への書き込み（<code>this.items[0] = 1</code>）を対象にしません。</li>
+      <li><code>guarded readonly field</code> はコンパイルエラーです。readonly はコンストラクタ以外で書けず、guarded が意味を持たないためです。</li>
+      <li><code>guarded method</code> は、呼び出し側が <code>lock(this)</code> を持つことを表します。中では <code>this</code> の guarded フィールドをlock文なしで書けます。</li>
+      <li>guarded メソッド <code>x.m()</code> は、<code>lock(x)</code> の中か、別の guarded メソッドの中の <code>this.m()</code> だけで呼べます。それ以外はコンパイルエラーです。</li>
+      <li>guarded メソッドの中で <code>lock(this)</code> を取り直すのは再入で、警告です。</li>
+      <li>override と interface の実装では、guarded の有無を元のメンバーと一致させます。</li>
+    </ul>
+
+    <h3 id="guarded-function-types">19.18 guarded 関数型</h3>
+<pre><code>class Player {
+    guarded field hp: int;
+    guarded field onTick: () -> guarded void;
+}
+
+lock (player) {
+    player.onTick();   // 関数の中の this は player
+}
+</code></pre>
+    <ul>
+      <li>関数型にも <code>guarded</code> を付けられます。この型の値は <code>x.f()</code> の形で、<code>lock(x)</code> の中か guarded メソッドの中（<code>this</code>）だけで呼べます。</li>
+      <li>guarded な関数の中の <code>this</code> は、作った場所ではなく呼び出したときの持ち主 <code>x</code> を指します（JavaScript の <code>function</code> と同じ）。このためlockの対象と <code>this</code> は必ず一致します。</li>
+      <li>作った場所の <code>this</code> は中で使えません。使う場合は <code>let self = this;</code> のように名前を付けます。</li>
+      <li>持ち主なしの呼び出し（<code>let f = a.onTick; f();</code>）はコンパイルエラーです。guarded な関数の中で <code>this</code> 以外の guarded フィールドに書くのも、中で <code>lock(b)</code> を取る場合を除きコンパイルエラーです。</li>
+      <li>guarded でない関数は guarded な関数型へ代入できます。逆はコンパイルエラーです。</li>
+      <li>guarded でないラムダの本体は、外側のlockを引き継ぎません。</li>
+    </ul>
+
+    <h3 id="own-owners">19.19 own ブロックと owners</h3>
+<pre><code>class Player owners Enemy, GameManager {
+    field hp: int;
+}
+
+class Enemy {
+    method attack(target: Player): void {
+        own (target) {
+            .hp = .hp - 10;   // 省略形。target.hp と同じ
+        }
+    }
+}
+</code></pre>
+    <ul>
+      <li><code>own(x) { ... }</code> は、使う側が「今からこのオブジェクトを触る」と宣言するものです。コンパイル時だけの意味を持ち、VMは何もしません。</li>
+      <li>他のオブジェクトのフィールドの読み書きは own ブロックの中だけで許可し、外ではコンパイルエラーです。<code>this</code> には own は不要です。<code>lock(a) { ... }</code> の中は <code>a</code> を own しているものとみなします。</li>
+      <li>own ブロックの中では、<code>with</code> と同じく <code>.hp</code> の形でメンバー名を省略できます。対象を複数並べて省略形があいまいになる場合はコンパイルエラーです。</li>
+      <li>own してよいクラスは、対象クラスの宣言の <code>owners</code> に列挙し、コンパイラが確認します。<code>owners</code> は own の許可だけを表し、オブジェクトの寿命とは関係しません。</li>
+      <li>同じパッケージ内のクラスは、<code>owners</code> に列挙しなくても own できます。</li>
+      <li>パッケージ外のクラスは、<code>owners</code> に名前空間付きのクラス名で書きます。interface も書け、その場合は実装したクラスがすべて own できます。パッケージ外の interface を <code>owners</code> に書くと警告です。</li>
+    </ul>
+
+    <h3 id="lock-visibility">19.20 公開範囲</h3>
+    <ul>
+      <li><code>public field</code> は今と同じくコンパイルエラーです。</li>
+      <li><code>private field</code> は <code>this</code> からだけ使えます。own しても触れません。</li>
+      <li>公開範囲の指定がないフィールドは、own できるクラス（<code>owners</code> に列挙したクラスと同じパッケージのクラス）が own ブロックの中で読み書きできます。</li>
+      <li>メソッドの公開範囲は今の public / protected / private / internal のままで、呼び出しに own は不要です。CallBuffer をなくすため、C#と同じくその場で実行されます。</li>
+      <li><code>main</code> は書かれたパッケージに属するものとして扱います。同じパッケージのクラスは own でき、別のパッケージのクラスは own できません。</li>
+    </ul>
+
+    <h3 id="lock-tasks-tick">19.21 タスク、tick()、安全点</h3>
+    <ul>
+      <li>タスクはTickをまたいで動けます（C#のスレッドや Task と同じ）。</li>
+      <li><code>tick()</code> は安全点です。不要になったオブジェクトの解放など（19.22）だけを行います。</li>
+      <li>安全点の確認位置（ループの先頭と関数呼び出し）はコンパイラが入れます。</li>
+      <li>並列 <code>map</code> は要素のlockを自動では取りません（C#の <code>Parallel.ForEach</code> と同じ）。</li>
+      <li>Host の同期問い合わせ（VM仕様8.15）は残します。同じTickの中で問い合わせるたびに値が変わり得るか（フレーム開始時点の値に固定するかなど）はVMでは保証せず、そのメソッドを提供するライブラリの仕様として定めます。</li>
+    </ul>
+
+    <h3 id="lock-memory-safety">19.22 メモリの安全性と寿命</h3>
+    <ul>
+      <li>メモリの安全性は厳格にします。不要になったオブジェクトにはVMが印を付け、印の付いたオブジェクトや解放済みの領域へのアクセスは必ず <code>InvalidReferenceException</code> にします。</li>
+      <li>参照カウントを増減するのは、フィールド・配列要素・グローバルからの参照だけです。ローカル変数・引数・一時値への代入や関数呼び出しでは増減しません（遅延参照カウント）。</li>
+      <li>カウントが0になったオブジェクトは候補の表に入れます。安全点で全タスクのスタックの参照型スロットを調べ（位置の表はコンパイラが出力）、どこからも参照されていない候補だけを不要として解放します。候補の表が空なら調査を省きます。</li>
+      <li>lockなしの競合で、ローカルに読み込んだ直後に元のフィールドが書き換えられても、スタックの調査で見つかるためオブジェクトは残ります。</li>
+      <li>参照は表の番号と世代番号の組で表します。解放のたびに世代番号を進め、アクセス時に照合します。解放した枠の再利用は安全点の後にします。同じ参照が直前に検査済みだとコンパイラが証明できる箇所では、照合を省いてよいです。</li>
+      <li>言語には生のポインタ、弱参照、明示的な解放を設けません。</li>
+      <li>直接WASMは WasmGC の参照がダングリングにならないため、世代番号の照合は不要です。</li>
+    </ul>
+
+    <h3 id="lock-arrays">19.23 配列</h3>
+    <ul>
+      <li>要素まで書き換えられない配列型 <code>immutable T[]</code> を設けます。<code>arr.freeze()</code> でそのコピーを作り、lockなしで複数タスクから共有できます。<code>readonly field</code> と混同しないよう別の単語にします。</li>
+      <li>矩形配列 <code>T[,]</code> を設け、要素は連続配置です。</li>
+      <li><code>T[N]</code> の大きさに上限は設けません。1つの値が64KiBを超えたら警告です。</li>
+      <li><code>new T[n]</code> はC#と同じく既定値で埋めます。値の指定は <code>Array.fill(arr, v)</code> で行い、<code>default</code> はC#と同じく <code>default(T)</code> の意味です。</li>
+      <li>作業用コピーは使わず、要素は連続配置のままです（VM仕様2.4）。</li>
+    </ul>
+
+    <h3 id="lock-diagnostics">19.24 lockモデルのコンパイラ検出</h3>
+    <table>
+      <thead><tr><th>種類</th><th>対象</th></tr></thead>
+      <tbody>
+        <tr><td>エラー</td><td>値型（struct、<code>T[N]</code>）を対象にしたlock</td></tr>
+        <tr><td>エラー</td><td>lockを持ったままの <code>tick()</code></td></tr>
+        <tr><td>エラー</td><td>コンストラクタ以外での readonly への書き込み、<code>guarded readonly field</code></td></tr>
+        <tr><td>エラー</td><td>同じ変数を対象にしたlockの外、または guarded メソッドの外での guarded フィールドへの書き込み（別名経由を含む）</td></tr>
+        <tr><td>エラー</td><td>lockなしでの guarded メソッド・guarded 関数値の呼び出し、持ち主なしの guarded 関数値の呼び出し</td></tr>
+        <tr><td>エラー</td><td>own ブロックの外での他のオブジェクトのフィールドへのアクセス、own を許可されていないクラスからの own、あいまいな省略形</td></tr>
+        <tr><td>エラー</td><td>guarded の有無が元と異なる override・interface の実装、guarded な関数の guarded でない関数型への代入</td></tr>
+        <tr><td>警告</td><td>別の箇所と逆順の入れ子のlock、guarded メソッドの中の <code>lock(this)</code></td></tr>
+        <tr><td>警告</td><td>lockの外での guarded の <code>decimal</code>・struct フィールドの読み取り</td></tr>
+        <tr><td>警告</td><td><code>owners</code> に書いたパッケージ外の interface、64KiBを超える1つの値</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="lock-open-issues">19.25 lockモデルの未決事項</h3>
+    <ol>
+      <li><code>|&gt;</code> 演算子：pipe の接続構文を先に決め、それに合わせます。</li>
+      <li>CallBuffer をなくした後の Task の通知と <code>on error</code> の扱い：移行の段階5で決めます。</li>
+      <li><code>GC.require()</code> / <code>GC.finish()</code> と安全点の関係：移行の段階4で決めます。</li>
+    </ol>
 
 
 

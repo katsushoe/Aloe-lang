@@ -1,6 +1,7 @@
 # 0051: Initial Task execution contract
 
 Status: Accepted by the user on 2026-11-13; constructor self-delete result adopted on 2026-11-15. Initial source execution, stable self aliases, cleanup descriptors and self-delete control transfer implemented; current acceptance is recorded separately. Earlier stage notes below are historical milestones.
+Superseded in part (2026-12-05): decision 0083 (lock-based state model) removes the CallBuffer and Volatile State. How Task notifications (currently queued asynchronous calls) and `on error` work without the CallBuffer is decided in migration step 5. Until then this record stays in effect. Language spec 19.14–19.25, VM spec 8.17–8.21.
 
 ## Initial language subset (TASK-01, TASK-04)
 Use `task Name { construct(...) { ... } field name: Type; method name(...): void { ... } }` with one `method run(): void`. Ordinary methods are externally callable asynchronous notifications and self calls are synchronous. All Task methods initially return void, including self calls; synchronous free functions and Object queries retain their current return types. `start`, `stop` and `run` are reserved instance method names; start/stop are built-ins, and run cannot be called by source code. No inheritance, interfaces/traits, static members or properties in the initial Task subset.
