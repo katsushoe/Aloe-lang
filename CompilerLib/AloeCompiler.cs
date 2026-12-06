@@ -104,12 +104,13 @@ namespace Aloe.CompilerLib
             string? DeclaringStruct = null,
             string? DeclaringTrait = null,
             bool IsErrorHandler = false,
-            bool IsFieldInitializer = false);
+            bool IsFieldInitializer = false,
+            bool IsGuarded = false);
 
 
         private sealed record FieldSignature(string Name, int Index, ExprType Type, string? ClassName = null,
             bool IsReadOnly = false, string? DeclaringClass = null, FunctionSignature? Initializer = null,
-            string? DeclaringStruct = null);
+            string? DeclaringStruct = null, bool IsPrivate = false, bool IsProtected = false, bool IsGuarded = false);
 
 
         private sealed record PropertySignature(
@@ -169,6 +170,8 @@ namespace Aloe.CompilerLib
             public List<string> Traits { get; } = new();
             public List<ClassErrorHandler> ErrorHandlers { get; } = new();
             public FunctionSignature? Constructor { get; set; }
+            /// <summary>Decision 0084: classes and interfaces listed in <c>owners</c> (validated after collection).</summary>
+            public List<AloeToken> Owners { get; } = new();
         }
 
 
@@ -596,6 +599,7 @@ namespace Aloe.CompilerLib
                 }
 
 
+                ValidateClassOwners();
                 if (mainCount != 1)
                     throw new AloeCompileException(
                         $"Program must declare exactly one main function; found {mainCount}.");
@@ -1020,6 +1024,7 @@ namespace Aloe.CompilerLib
                     }
                 }
                 CollectClassTraits(classInfo, ref position);
+                CollectClassOwners(classInfo, ref position);
                 _classes.Add(classInfo.Name, classInfo);
                 ExpectAt(ref position, TokenKind.LBrace);
 
@@ -1035,8 +1040,17 @@ namespace Aloe.CompilerLib
                     var sawVirtual = false;
                     var sawOverride = false;
                     var sawReadonly = false;
-                    while (token.Lexeme is "private" or "protected" or "readonly" or "public" or "async" or "static" or "virtual" or "override")
+                    var sawPrivate = false;
+                    var sawProtected = false;
+                    AloeToken? guardedToken = null;
+                    while (token.Lexeme is "private" or "protected" or "readonly" or "public" or "async" or "static" or "virtual" or "override" or "guarded")
                     {
+                        if (token.Lexeme == "guarded")
+                            guardedToken = token;
+                        if (token.Lexeme == "private")
+                            sawPrivate = true;
+                        if (token.Lexeme == "protected")
+                            sawProtected = true;
                         if (token.Lexeme == "readonly")
                             sawReadonly = true;
                         if (token.Lexeme == "public")
@@ -1063,6 +1077,8 @@ namespace Aloe.CompilerLib
 
                     if (sawReadonly && token.Lexeme != "field")
                         throw Error(token, "readonly is supported only on class fields.");
+                    if (guardedToken != null)
+                        ValidateGuardedMember(guardedToken, token.Lexeme, sawStatic, sawReadonly, sawPublic, sawAsync, classInfo);
 
                     if (sawStatic && string.Equals(token.Lexeme, "field", StringComparison.Ordinal))
                     {
@@ -1100,7 +1116,8 @@ namespace Aloe.CompilerLib
                                 fieldName, fieldType, fieldClassName, classInfo.Name);
                         }
                         ExpectAt(ref position, TokenKind.Semicolon);
-                        classInfo.Fields.Add(new FieldSignature(fieldName.Lexeme, GetFieldCount(classInfo.BaseClassName) + classInfo.Fields.Count, fieldType, fieldClassName, sawReadonly, classInfo.Name, fieldInitializer));
+                        classInfo.Fields.Add(new FieldSignature(fieldName.Lexeme, GetFieldCount(classInfo.BaseClassName) + classInfo.Fields.Count, fieldType, fieldClassName, sawReadonly, classInfo.Name, fieldInitializer,
+                            IsPrivate: sawPrivate, IsProtected: sawProtected, IsGuarded: guardedToken != null));
                         continue;
                     }
 
@@ -1296,7 +1313,7 @@ namespace Aloe.CompilerLib
                             IsPublicAsync: sawPublic && sawAsync && !sawStatic,
                             IsPublicStaticAsync: sawPublic && sawAsync && sawStatic,
                             IsStaticMethod: sawStatic);
-                        methodFunction = methodFunction with { IsVirtual = sawVirtual || sawOverride };
+                        methodFunction = methodFunction with { IsVirtual = sawVirtual || sawOverride, IsGuarded = guardedToken != null };
                         _functions.Add(methodFunction);
                         if (sawStatic && !sawAsync)
                             classInfo.SynchronousStaticMethods.Add(new MethodSignature(methodName.Lexeme, methodFunction));
@@ -1539,6 +1556,11 @@ namespace Aloe.CompilerLib
                     ParseScalarPropertyAssignment();
                     return true;
                 }
+                if (IsOwnedFieldAssignment())
+                {
+                    ParseOwnedFieldAssignment();
+                    return true;
+                }
                 if (Current.Lexeme == "with")
                     return ParseTypeWith();
 
@@ -1595,6 +1617,12 @@ namespace Aloe.CompilerLib
 
                 if (Current.Lexeme == "try")
                     return ParseTryCatch();
+
+                if (Current.Lexeme == "lock" && Current.Kind == TokenKind.Keyword)
+                    return ParseLockStatement();
+
+                if (Current.Lexeme == "own" && Current.Kind == TokenKind.Keyword)
+                    return ParseOwnStatement();
 
                 if (Current.Lexeme == "CallBuffer" && Peek(1).Kind == TokenKind.Dot)
                 {
@@ -1682,8 +1710,9 @@ namespace Aloe.CompilerLib
                     }
                     if (Check(TokenKind.Dot))
                         throw Error(Current, "Nested with field assignment is supported only for struct values.");
-                    var field = ResolveWithField(context.TypeName, member);
+                    var field = ResolveWithField(context.TypeName, member, context.InstanceSlot);
                     RequireWritableField(member, field, throughThis: false);
+                    RequireGuardedWrite(member, field, context.InstanceSlot.Value);
                     Expect(TokenKind.Assign);
                     Emit(EnumOpcode.LoadLocal, context.InstanceSlot.Value);
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
@@ -2033,6 +2062,7 @@ namespace Aloe.CompilerLib
                 var name = Expect(TokenKind.Identifier);
                 var local = _declaredLocals[ResolveLocal(name).Slot];
                 RequireMutableLocal(name, local);
+                RequireNotLockedTarget(name, local.Slot);
                 Expect(TokenKind.Assign);
                 var expressionStart = _code.Count;
                 var actualType = ParseExpectedExpression(local.Type, local.ClassName);
@@ -2056,6 +2086,7 @@ namespace Aloe.CompilerLib
                 var fieldToken = Expect(TokenKind.Identifier);
                 var field = ResolveField(function.DeclaringClass, fieldToken);
                 RequireWritableField(fieldToken, field, throughThis: true);
+                RequireGuardedWrite(fieldToken, field, 0);
                 Expect(TokenKind.Assign);
 
                 Emit(EnumOpcode.LoadLocal, 0);
@@ -3089,6 +3120,7 @@ namespace Aloe.CompilerLib
                 var tickToken = Advance(); // tick
                 if (_currentFunction?.IsMain != true)
                     throw Error(tickToken, "tick() is only callable from main.");
+                RequireNoHeldLock(tickToken, "tick()");
 
                 Expect(TokenKind.LParen);
                 if (!Check(TokenKind.RParen))
@@ -4284,6 +4316,8 @@ namespace Aloe.CompilerLib
                 Expect(TokenKind.Dot);
                 var member = Expect(TokenKind.Identifier);
                 var property = FindProperty(classInfo.Name, member.Lexeme);
+                if (property == null && !classInfo.IsTask && FindField(classInfo.Name, member.Lexeme) != null)
+                    return ParseOwnedFieldRead(target, targetToken, member);
                 if (property == null)
                     throw Error(member, $"'{classInfo.Name}.{member.Lexeme}' is not a public instance property in the current compiler subset.");
 
@@ -4293,10 +4327,12 @@ namespace Aloe.CompilerLib
                 return property.Type;
             }
 
-            private FieldSignature ResolveWithField(string className, AloeToken member)
+            private FieldSignature ResolveWithField(string className, AloeToken member, int? slot = null)
             {
                 if (TryGetNamedBoxType(className, out _))
                     throw Error(member, "Named box payloads are private and their extraction methods are not assignable.");
+                if (slot is int ownedSlot && IsOwnedSlot(ownedSlot))
+                    return ResolveOwnedField(className, member);
                 var field = ResolveField(className, member);
                 var declaringClass = _currentFunction?.DeclaringClass;
                 if (declaringClass == null || !_classes[declaringClass].Fields.Any(candidate => ReferenceEquals(candidate, field)))
@@ -4324,7 +4360,7 @@ namespace Aloe.CompilerLib
                     _lastExpressionClassName = property.ClassName;
                     return property.Type;
                 }
-                var field = ResolveWithField(className, member);
+                var field = ResolveWithField(className, member, slot);
                 EmitIntConstant(field.Index);
                 EmitClassFieldRead(field, throughThis: false);
                 _lastExpressionClassName = field.ClassName;

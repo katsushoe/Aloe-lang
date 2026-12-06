@@ -96,7 +96,7 @@ internal static partial class AloeModuleResolver
     public static List<AloeToken> Resolve(List<AloeToken> tokens, out IReadOnlyDictionary<string, string> standardNames)
     {
         ArgumentNullException.ThrowIfNull(tokens);
-        return ResolveProgram([ReadHeader(new SourceFile(tokens, 0, IsEntry: true))], multiFile: false, out standardNames);
+        return ResolveProgram([ReadHeader(new SourceFile(tokens, 0, IsEntry: true))], multiFile: false, out standardNames, out _);
     }
 
     private static FileHeader ReadHeader(SourceFile file)
@@ -193,7 +193,8 @@ internal static partial class AloeModuleResolver
         return body;
     }
 
-    private static List<AloeToken> ResolveProgram(List<FileHeader> headers, bool multiFile, out IReadOnlyDictionary<string, string> standardNames)
+    private static List<AloeToken> ResolveProgram(List<FileHeader> headers, bool multiFile, out IReadOnlyDictionary<string, string> standardNames,
+        out IReadOnlyDictionary<string, int> packages)
     {
         var entry = headers.Single(header => header.File.IsEntry);
         foreach (var header in headers)
@@ -221,6 +222,8 @@ internal static partial class AloeModuleResolver
             foreach (var (key, qualified) in QualifiedFilterNames(header))
                 names.TryAdd(key, qualified);
         standardNames = names;
+        // Decision 0084: same-package own permission needs the package of each user declaration.
+        packages = table.ByInternalName.ToDictionary(pair => pair.Key, pair => pair.Value.Package, StringComparer.Ordinal);
         return output;
     }
 

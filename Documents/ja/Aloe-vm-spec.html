@@ -1543,6 +1543,7 @@ tick() return
 <li>lockなしの読み書きは、その時点の値を扱います。64ビット以下の値と参照は書きかけの値が見えず、<code>decimal</code> と struct は見えることがあります（C#と同じ）。</li>
 <li>メソッド呼び出しは呼び出し側のスタックですぐ実行します。積み込んで後で実行する呼び出しはありません。</li>
 </ul>
+<div class="note" id="lock-step3a-vm">実装状況（決定0084、段階3a、2026-12-06）：syscall の <code>LockEnter</code>（84）と <code>LockExit</code>（85）は、対象の参照をスタックから取ります。持ち主は OS のスレッドとスケジューラのコンテキストの組です。同じ持ち主の再入は回数を増やし、別の VMThread は待ちます。同じ OS スレッドの別のコンテキストからの lock は、デッドロックにせず VM のエラーにします。呼び出しのフレームごとに保持中の lock を記録し、例外は巻き戻したフレームの lock をすべて解除し、捕まえたフレームではハンドラーを設定した後に取った lock を解除します。通常の出口と <code>return</code>・<code>break</code>・<code>continue</code> の前には、コンパイラが <code>LockExit</code> を出します。</div>
 <h3 id="lock-tasks-safepoints">8.18 タスクと安全点</h3>
 <ul>
 <li>タスクはTickをまたいで動けます（C#のスレッドや Task と同じ）。</li>

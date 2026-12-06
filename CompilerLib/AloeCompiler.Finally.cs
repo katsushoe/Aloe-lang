@@ -148,6 +148,7 @@ public sealed partial class AloeCompiler
         private void EmitFinallyTransfer(FinallyTransferKind kind, LoopContext? loop)
         {
             var guard = FindExitedFinally(kind, loop);
+            EmitLockExitsForTransfer(kind, loop, guard);
             if (guard != null)
             {
                 if (kind == FinallyTransferKind.Return && guard.ReturnSlot >= 0)

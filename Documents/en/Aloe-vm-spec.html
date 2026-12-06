@@ -1541,6 +1541,7 @@ tick() return
 <li>Reads and writes without a lock access the current value. Values of 64 bits or less and references are not torn; <code>decimal</code> and struct values may be torn (as in C#).</li>
 <li>Method calls execute immediately on the caller's stack. There is no queued call.</li>
 </ul>
+<div class="note" id="lock-step3a-vm">Implementation status (decision 0084, step 3a, 2026-12-06): syscalls <code>LockEnter</code> (84) and <code>LockExit</code> (85) take the target reference from the stack. The owner is the OS thread together with the scheduler context; re-entry by the same owner increments the count, another VMThread waits, and a different context on the same OS thread is a VM error instead of a deadlock. Each call frame records the locks it holds; an exception releases the locks of every frame it unwinds and, in the catching frame, the locks taken after its handler was installed. The compiler emits <code>LockExit</code> on normal exits and before <code>return</code> / <code>break</code> / <code>continue</code>.</div>
 <h3 id="lock-tasks-safepoints">8.18 Tasks and safepoints</h3>
 <ul>
 <li>A Task can keep running across Ticks, like a C# thread or Task.</li>

@@ -294,6 +294,7 @@ filter
 finally
 for
 function
+guarded
 if
 ifnot
 import
@@ -302,6 +303,7 @@ in
 interface
 is
 let
+lock
 main
 map
 match
@@ -313,6 +315,8 @@ object
 options
 or
 override
+own
+owners
 pipe
 property
 private
@@ -2506,6 +2510,7 @@ foreach (r in results) {
       Tick 中の内部更新は Volatile State として保持し、Tick 終了時に Committed State へ確定する。
     </p>
     <div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。19.14〜19.25 が移行後の仕様です。19.1〜19.13 と、この仕様書の他の章にある async メソッドの規則は、試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。</div>
+    <div class="note" id="lock-step3a-status">実装状況（決定0084、段階3a、2026-12-06）：参照VMとAloeBCのコンパイラは、<code>lock</code> 文、<code>guarded field</code>、<code>guarded method</code>、<code>own</code> ブロックと <code>.名前</code> の省略形、<code>owners</code>、19.20の公開範囲、19.24のエラーを実装しています。<code>lock</code>・<code>own</code>・<code>owners</code>・<code>guarded</code> は予約語です。CallBuffer が残っている間（段階5まで）は次のとおりです。<code>own</code>・<code>lock</code> の中で他のオブジェクトのフィールドを読み書きすると、持ち主と同じ Volatile State の規則に従います（読み取りは最新の Volatile の値、外からの public property の読み取りは Committed State）。guarded メソッドは同期の private / protected のインスタンスメソッドだけなので、<code>lock(this)</code> の中か別の guarded メソッドの中で <code>this.m()</code> として呼びます。lock・own の対象の変数は、そのブロックの中で代入し直せません。lock の対象はクラスのインスタンス・配列・Task です（今のサブセットに List / Set / Map はありません）。削除済みや無効な参照は InvalidReferenceException です。直接WASMは段階6まで未対応のエラーにします。未実装（段階3b）：guarded 関数型（19.18）と19.24の警告。</div>
 
 
 

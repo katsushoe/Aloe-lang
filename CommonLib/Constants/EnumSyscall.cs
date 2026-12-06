@@ -225,6 +225,12 @@ namespace Aloe.CommonLib.Constants
         /// <summary>Decision 0080: pop an int, byte, float or decimal and push to_decimal(x); float uses its shortest
         /// round-trip decimal text. Outside the decimal range or a nonzero value rounded to zero raises OverflowException.</summary>
         NumericToDecimal = 83,
+        /// <summary>Decision 0084: pop a reference (class instance, array, List/Set/Map or Task) and acquire its lock for
+        /// the current execution context. Reentrant; waits while another context holds it. Null or invalid references raise
+        /// InvalidReferenceException.</summary>
+        LockEnter = 84,
+        /// <summary>Decision 0084: pop a reference and release the innermost lock the current frame holds on it.</summary>
+        LockExit = 85,
 
         // 将来拡張:
         // WriteStderr = 2,

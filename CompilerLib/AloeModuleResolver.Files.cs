@@ -14,7 +14,7 @@ internal static partial class AloeModuleResolver
     /// separate package for `internal`.
     /// </summary>
     public static List<AloeToken> ResolveFiles(string entryPath, string sourceRoot, IReadOnlyList<string> packageRoots,
-        out IReadOnlyDictionary<string, string> standardNames)
+        out IReadOnlyDictionary<string, string> standardNames, out IReadOnlyDictionary<string, int> packages)
     {
         var entry = Path.GetFullPath(entryPath);
         if (!File.Exists(entry))
@@ -70,7 +70,7 @@ internal static partial class AloeModuleResolver
             RequestQualifiedNames(header, Request);
         }
 
-        return ResolveProgram(headers, multiFile: true, out standardNames);
+        return ResolveProgram(headers, multiFile: true, out standardNames, out packages);
     }
 
     // A dotted chain a.b.c may name a symbol of a namespace folder; the longest existing prefix is loaded.

@@ -827,7 +827,7 @@ namespace Aloe.RuntimeLib
                 catchIp,
                 frame.ControlStack.Count,
                 _valueStack.ToArray(),
-                frame.CaughtExceptions.Count));
+                frame.CaughtExceptions.Count) { HeldLockDepth = frame.HeldLocks?.Count ?? 0 });
         }
 
         public void EndExceptionHandler(CallFrame frame)
@@ -908,6 +908,7 @@ namespace Aloe.RuntimeLib
 
             if (targetFrame == null || targetHandler == null)
             {
+                foreach (var unwound in frames) ReleaseFrameLocks(unwound);
                 if (deletion != null)
                 {
                     if (exception is not TaskDeletionSignal) deletion.Failure = ExceptionDispatchInfo.Capture(exception);
@@ -920,7 +921,8 @@ namespace Aloe.RuntimeLib
             }
 
             while (framesToUnwind-- > 0)
-                _callStack.Pop();
+                ReleaseFrameLocks(_callStack.Pop());
+            ReleaseFrameLocks(targetFrame, targetHandler.HeldLockDepth);
             targetFrame.ExceptionHandlers.Pop();
             while (targetFrame.ControlStack.Count > targetHandler.ControlDepth)
                 targetFrame.ControlStack.Pop();
@@ -1143,6 +1145,12 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.NumericToChar:
                 case EnumSyscall.NumericToDecimal:
                     Push(AloeNumericConversion.Convert(syscallId, Pop()));
+                    break;
+                case EnumSyscall.LockEnter:
+                    EnterLock(_callStack.Peek());
+                    break;
+                case EnumSyscall.LockExit:
+                    ExitLock(_callStack.Peek());
                     break;
                 case EnumSyscall.ErrorHandlerSet:
                     SetReportingErrorHandler();

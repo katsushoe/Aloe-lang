@@ -57,6 +57,9 @@ namespace Aloe.CommonLib
         public IReadOnlyList<AloeValue> ValueStackTopFirst { get; }
         /// <summary>Catch contexts enclosing the try when its handler was installed.</summary>
         public int CaughtExceptionDepth { get; }
+
+        /// <summary>Decision 0084: number of locks the frame held when the handler was installed.</summary>
+        public int HeldLockDepth { get; init; }
     }
 
     /// <summary>
@@ -92,6 +95,9 @@ namespace Aloe.CommonLib
 
         /// <summary>Exceptions currently handled by catch blocks, including outer catches.</summary>
         public Stack<ExceptionDispatchInfo> CaughtExceptions { get; } = new();
+
+        /// <summary>Decision 0084: locks acquired by lock statements in this frame, innermost last.</summary>
+        public List<AloeValue>? HeldLocks { get; set; }
 
         /// <summary>ローカル変数の数。</summary>
         public int LocalCount => Locals.Length;

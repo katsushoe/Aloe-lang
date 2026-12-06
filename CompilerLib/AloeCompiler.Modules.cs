@@ -20,22 +20,23 @@ public sealed partial class AloeCompiler
     /// </summary>
     public Module CompileFiles(string entryPath, AloeSourceOptions? options = null)
     {
-        var tokens = ResolveFiles(entryPath, options, out var standardNames);
-        return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames }.CompileProgram();
+        var tokens = ResolveFiles(entryPath, options, out var standardNames, out var packages);
+        return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, PackagesValue = packages }.CompileProgram();
     }
 
     /// <summary>Multi-file form of <see cref="CompileForWasm"/>.</summary>
     public Module CompileFilesForWasm(string entryPath, AloeSourceOptions? options = null)
     {
-        var tokens = ResolveFiles(entryPath, options, out var standardNames);
-        return new Parser(tokens, forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames }.CompileProgram();
+        var tokens = ResolveFiles(entryPath, options, out var standardNames, out var packages);
+        return new Parser(tokens, forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, PackagesValue = packages }.CompileProgram();
     }
 
-    private static List<Lexer.AloeToken> ResolveFiles(string entryPath, AloeSourceOptions? options, out IReadOnlyDictionary<string, string> standardNames)
+    private static List<Lexer.AloeToken> ResolveFiles(string entryPath, AloeSourceOptions? options,
+        out IReadOnlyDictionary<string, string> standardNames, out IReadOnlyDictionary<string, int> packages)
     {
         ArgumentNullException.ThrowIfNull(entryPath);
         var entry = Path.GetFullPath(entryPath);
         var sourceRoot = options?.SourceRoot ?? Path.GetDirectoryName(entry) ?? Environment.CurrentDirectory;
-        return AloeModuleResolver.ResolveFiles(entry, sourceRoot, options?.PackageRoots ?? Array.Empty<string>(), out standardNames);
+        return AloeModuleResolver.ResolveFiles(entry, sourceRoot, options?.PackageRoots ?? Array.Empty<string>(), out standardNames, out packages);
     }
 }
