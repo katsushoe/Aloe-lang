@@ -105,7 +105,8 @@ namespace Aloe.CompilerLib
             string? DeclaringTrait = null,
             bool IsErrorHandler = false,
             bool IsFieldInitializer = false,
-            bool IsGuarded = false);
+            bool IsGuarded = false,
+            bool IsExtern = false);
 
 
         private sealed record FieldSignature(string Name, int Index, ExprType Type, string? ClassName = null,
@@ -292,9 +293,12 @@ namespace Aloe.CompilerLib
                         EmitStaticInitialization();
 
 
-                    var isStructConstructor = CompileStructConstructor(function) || CompileFieldInitializer(function);
-                    var bodyCanFallThrough = !isStructConstructor;
-                    while (_position < function.BodyEnd)
+                    var isExtern = function.IsExtern;
+                    if (isExtern)
+                        EmitExternBody(function);
+                    var isStructConstructor = !isExtern && (CompileStructConstructor(function) || CompileFieldInitializer(function));
+                    var bodyCanFallThrough = !isStructConstructor && !isExtern;
+                    while (!isExtern && _position < function.BodyEnd)
                     {
                         if (Check(TokenKind.EndOfFile))
                             throw Error(Current, $"Unexpected end of file in function '{function.Name}'.");
@@ -311,7 +315,7 @@ namespace Aloe.CompilerLib
                     }
 
 
-                    if (!function.IsFieldInitializer && (_position != function.BodyEnd || !Check(TokenKind.RBrace)))
+                    if (!isExtern && !function.IsFieldInitializer && (_position != function.BodyEnd || !Check(TokenKind.RBrace)))
                         throw Error(Current, $"Function '{function.Name}' body did not end as expected.");
 
 
@@ -1043,8 +1047,11 @@ namespace Aloe.CompilerLib
                     var sawPrivate = false;
                     var sawProtected = false;
                     AloeToken? guardedToken = null;
-                    while (token.Lexeme is "private" or "protected" or "readonly" or "public" or "async" or "static" or "virtual" or "override" or "guarded")
+                    AloeToken? externToken = null;
+                    while (token.Lexeme is "private" or "protected" or "readonly" or "public" or "async" or "static" or "virtual" or "override" or "guarded" or "extern")
                     {
+                        if (token.Lexeme == "extern")
+                            externToken = token;
                         if (token.Lexeme == "guarded")
                             guardedToken = token;
                         if (token.Lexeme == "private")
@@ -1067,6 +1074,9 @@ namespace Aloe.CompilerLib
                         token = TokenAt(position);
                     }
 
+                    if (externToken != null)
+                        ValidateExternModifiers(externToken, token, sawStatic, sawAsync, sawPrivate || sawProtected,
+                            sawVirtual || sawOverride, guardedToken != null);
                     if (token.Lexeme == "on" && TokenAt(position + 1).Lexeme == "error")
                     {
                         if (sawPublic || sawAsync || sawVirtual || sawOverride || sawReadonly)
@@ -1236,6 +1246,8 @@ namespace Aloe.CompilerLib
 
                     if (string.Equals(token.Lexeme, "method", StringComparison.Ordinal))
                     {
+                        if (externToken != null)
+                            sawPublic = true; // decision 0085: an extern static method is public and synchronous
                         if (sawStatic && !sawPublic)
                             throw Error(token, "Only public static methods are supported by the current static method subset.");
                         if (sawStatic && !sawAsync && _forWasm)
@@ -1279,7 +1291,7 @@ namespace Aloe.CompilerLib
                         ExpectAt(ref position, TokenKind.RParen);
                         ExpectAt(ref position, TokenKind.Colon);
                         var returnType = ScanType(ref position, allowVoid: true, out var returnClassName);
-                        if (sawStatic && !sawAsync &&
+                        if (sawStatic && !sawAsync && externToken == null &&
                             (parameters.Any(x => !IsStaticScalarType(x.Type)) ||
                              returnType != ExprType.Void && !IsStaticScalarType(returnType)))
                             throw Error(methodName, "Synchronous static methods support scalar parameters and scalar or void results only.");
@@ -1287,6 +1299,11 @@ namespace Aloe.CompilerLib
                             throw Error(methodName, "public async methods must return void.");
                         if (sawOverride && !HasMatchingMethodSignature(inheritedMethod!.Function, parameters, returnType, returnClassName))
                             throw Error(methodName, $"Override '{classInfo.Name}.{methodName.Lexeme}' must match the inherited method signature.");
+                        if (externToken != null)
+                        {
+                            CollectExternMethod(classInfo, methodName, parameters, returnType, returnClassName, ref position);
+                            continue;
+                        }
                         ExpectAt(ref position, TokenKind.LBrace);
                         var bodyStart = position;
                         var depth = 1;

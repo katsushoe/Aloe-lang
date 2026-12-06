@@ -1085,6 +1085,22 @@ Display.toggle();              // during a Tick: committed at the end of the Tic
       <li>A public static async method uses a Static CallBuffer owned by its class / type.</li>
       <li>The C# reference VM processes each type's queue FIFO and serializes calls for that type; different types may run in parallel on the VMThread pool. Tick waits for calls enqueued during processing to reach quiescence.</li>
     </ul>
+    <p><strong>extern static methods (decision 0085).</strong> <code>extern static method name(parameters): Type;</code> declares a static method whose body is implemented by the embedding host in .NET. <code>extern</code> is a reserved word.</p>
+    <ul>
+      <li>An extern static method is public and synchronous; callers use it like any static method (<code>Input.isDown(Key.F11)</code>). It has no body and ends with <code>;</code>. A class may mix ordinary and extern static methods.</li>
+      <li><code>extern</code> on instance methods, async methods, properties and fields, and together with private, protected, virtual, override or guarded, is a compile error. Tasks cannot declare extern methods.</li>
+      <li>Parameters and results are <code>int</code>, <code>float</code>, <code>bool</code>, <code>string</code> and enum values, and the result may be <code>void</code>. Enum values are passed to .NET as integers or as a .NET enum.</li>
+      <li>The implementation is bound by the namespace-qualified name of the class and the method (<code>neon.Input.isDown</code>; <code>Clock.now</code> without a namespace). The host registers implementations when it creates the VM. When the VM loads a module, every extern method the program calls must be registered with a matching signature; otherwise the VM is not created and the error lists every missing or mismatched name. Extern methods nothing calls need no implementation.</li>
+      <li>The call runs synchronously at the call site (decision 0067). An exception thrown by the implementation becomes <code>HostException</code>, whose Message is "&lt;.NET exception type&gt;: &lt;message&gt;", and can be caught by <code>try</code> / <code>catch</code>. Whether an implementation may be called concurrently is a property of the implementation.</li>
+      <li>Direct WASM rejects extern methods.</li>
+    </ul>
+<pre><code>namespace neon;
+enum Key { Left, Right, F11 }
+class Input {
+    extern static method isDown(key: Key): bool;
+    extern static method mouseX(): float;
+}
+</code></pre>
 
 
 

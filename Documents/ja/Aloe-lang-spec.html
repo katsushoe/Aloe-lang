@@ -1289,6 +1289,22 @@ Display.toggle();              // Tick中: Tickの終了時に確定
       <li>public static async method は class / type ごとの Static CallBuffer を使用する。</li>
       <li>C# reference VM は type ごとの FIFO queue を処理し、同じ type 内の call を逐次実行する。異なる type は VMThread pool で並列実行でき、処理中に追加された call も Quiescence まで Tick 内で処理する。</li>
     </ul>
+    <p><strong>extern static method（決定0085）。</strong><code>extern static method 名前(引数): 型;</code> は、本体を組み込み側が .NET で実装する static メソッドを宣言する。<code>extern</code> は予約語である。</p>
+    <ul>
+      <li>extern static method は public の同期メソッドであり、呼び出す側からは普通の static メソッドと同じに使う（<code>Input.isDown(Key.F11)</code>）。本体を持たず <code>;</code> で終わる。1つのクラスに普通の static メソッドと extern メソッドを混ぜて書ける。</li>
+      <li>インスタンスメソッド・async メソッド・property・field への <code>extern</code>、および private・protected・virtual・override・guarded との組み合わせはコンパイルエラーである。Task は extern メソッドを宣言できない。</li>
+      <li>引数と戻り値に使える型は <code>int</code>・<code>float</code>・<code>bool</code>・<code>string</code>・enum で、戻り値は <code>void</code> でもよい。enum は .NET 側へ整数または .NET の enum として渡す。</li>
+      <li>実装は、クラスの名前空間付きの名前とメソッド名で結び付ける（<code>neon.Input.isDown</code>。名前空間がなければ <code>Clock.now</code>）。組み込み側は VM を作るときに実装を登録する。VM はモジュールを読み込むとき、プログラムが呼ぶ extern メソッドがすべて型の合う実装で登録済みかを確かめ、そうでなければ VM を作らず、足りない名前・合わない名前をすべて並べたエラーにする。どこからも呼ばれない extern メソッドには実装は要らない。</li>
+      <li>呼び出しは呼んだ場所で同期に実行する（決定0067）。実装が投げた例外は <code>HostException</code>（Message は「.NETの例外の型: 内容」）となり、<code>try</code> / <code>catch</code> で捕まえられる。同時に呼ばれても安全かどうかは実装側の性質である。</li>
+      <li>直接WASMは extern メソッドをエラーにする。</li>
+    </ul>
+<pre><code>namespace neon;
+enum Key { Left, Right, F11 }
+class Input {
+    extern static method isDown(key: Key): bool;
+    extern static method mouseX(): float;
+}
+</code></pre>
 
 
 

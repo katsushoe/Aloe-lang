@@ -531,6 +531,7 @@ package-db.json          // Package database (see chapter 4)
       <li><code>ownerType</code> … Fully qualified name in the form <code>namespace.name</code>.</li>
       <li><code>name</code>, <code>visibility</code>, <code>parameters</code>, <code>returnType</code>, <code>isAsync</code> are as for functions.</li>
       <li><code>isStatic</code> … <code>true</code> if this is a <code>static</code> method.</li>
+      <li><code>extern</code> … <code>true</code> for an <code>extern static method</code> (decision 0085); omitted or <code>false</code> otherwise. The package carries only the declaration: the source, <code>package.abc</code> and the metadata compile and pack with the Aloe tools alone. The .NET implementation is not part of the package; the embedding host ships it with the application and registers it by the qualified name <code>ownerType.name</code>.</li>
     </ul>
 
     <hr>

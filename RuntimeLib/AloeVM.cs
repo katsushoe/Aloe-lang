@@ -319,10 +319,18 @@ namespace Aloe.RuntimeLib
         }
 
         public AloeVm(Module module, AloeVmSettings settings)
+            : this(module, settings, null)
+        {
+        }
+
+        /// <summary>Decision 0085: creates a VM whose extern static methods are implemented by <paramref name="externs"/>.
+        /// Every extern static method the module uses must be registered with a matching signature, or the VM is not created.</summary>
+        public AloeVm(Module module, AloeVmSettings settings, AloeExternRegistry? externs)
         {
             _module = module ?? throw new ArgumentNullException(nameof(module));
             settings ??= new AloeVmSettings();
             AloeBytecodeVerifier.Verify(_module);
+            BindExterns(externs);
             _opcodeCommands = CreateDefaultOpcodeCommands();
             _hostSyscalls = HostSyscallRegistry.CreateDefault();
             Heap = new AloeHeap();
@@ -1151,6 +1159,9 @@ namespace Aloe.RuntimeLib
                     break;
                 case EnumSyscall.LockExit:
                     ExitLock(_callStack.Peek());
+                    break;
+                case EnumSyscall.HostCall:
+                    InvokeExtern();
                     break;
                 case EnumSyscall.ErrorHandlerSet:
                     SetReportingErrorHandler();

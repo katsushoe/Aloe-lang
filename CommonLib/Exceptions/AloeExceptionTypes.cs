@@ -19,6 +19,7 @@ namespace Aloe.CommonLib.Exceptions
                 ["IndexOutOfRangeException"] = typeof(IndexOutOfRangeException),
                 ["InvalidOperationException"] = typeof(InvalidOperationException),
                 ["VmException"] = typeof(VmException),
+                ["HostException"] = typeof(HostException),
             };
 
         public static bool TryResolve(string name, out Type exceptionType) => Types.TryGetValue(name, out exceptionType!);

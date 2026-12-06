@@ -131,6 +131,7 @@ namespace Aloe.CompilerLib.Lexer
             "else",
             "enum",
             "extends",
+            "extern",
             "false",
             "field",
             "finally",

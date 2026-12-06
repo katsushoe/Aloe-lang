@@ -523,6 +523,7 @@ package-db.json          // パッケージデータベース（4章参照）
       <li><code>ownerType</code> … <code>namespace.name</code> 形式の完全修飾名。</li>
       <li><code>name</code>, <code>visibility</code>, <code>parameters</code>, <code>returnType</code>, <code>isAsync</code> は関数と同様。</li>
       <li><code>isStatic</code> … <code>static method</code> であれば <code>true</code>。</li>
+      <li><code>extern</code> … <code>extern static method</code>（決定0085）であれば <code>true</code>。それ以外は省略または <code>false</code>。パッケージには宣言だけが入り、ソース・<code>package.abc</code>・メタデータは Aloe のツールだけでコンパイル・pack できる。.NET の実装はパッケージに入れず、組み込み側がアプリケーションと一緒に配布し、完全修飾名 <code>ownerType.name</code> で登録する。</li>
     </ul>
 
     <hr>

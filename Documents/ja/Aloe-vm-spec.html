@@ -1451,6 +1451,13 @@ Scheduler pending work == 0
         <li>main が return するとプログラムを終了し、残存 Object Graph / Reference Group / CallBuffer は破棄可能とする。</li>
       </ul>
 
+      <h3>8.11.1 組み込み用の VM（決定0085）</h3>
+      <ul>
+        <li><code>AloeExternRegistry</code> は extern static method の実装（.NET のデリゲート）を完全修飾名で保持する。int は long または int、float は double または float、enum は .NET の enum・long・int に対応する。</li>
+        <li><code>new AloeVm(module, settings, externs)</code> は VM を作るときにモジュールを確かめる。プログラムが呼ぶ extern メソッドがすべて型の合う実装で登録済みでなければ、<code>VmException</code> でそれらをすべて示す。syscall 86 <code>HostCall</code>（オペランドは名前とシグネチャの文字列定数）がフレームの引数で実装を呼ぶ。AloeBC のコンテナ形式と既存の opcode は変えない。</li>
+        <li><code>AloeHost.Load(module, settings, externs)</code> は VM を作り、<code>main</code> を初期化として1回実行する（<code>InitResult</code>）。その後 <code>host.Call("update", AloeValue.FromFloat(dt))</code> で、トップレベル関数または public static 同期メソッドを名前で呼び、戻り値を受け取る。ヒープ・オブジェクト・static 状態は呼び出しの間ずっと残る。<code>Call</code> は <code>tick()</code> を実行しないため、async メソッドを使う関数は自分で <code>tick()</code> を呼ぶ。外へ出た Aloe の例外は <code>AloeScriptException</code>（TypeName・ScriptMessage）となり、VM は引き続き使える。1つの host への呼び出しは重ねられず、重なった呼び出しはエラーとなる。</li>
+      </ul>
+
 
       <h3>8.12 VM Tick pipeline</h3>
 <pre><code>tick()

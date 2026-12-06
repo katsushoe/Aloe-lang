@@ -189,7 +189,7 @@ public sealed partial class AloeCompiler
         // Synchronous static methods of a type with static state run while owning the type (decision 0069 item 4).
         private void EmitFunctionCall(FunctionSignature function, int argumentCount)
         {
-            if (function is { IsStaticMethod: true, IsPublicStaticAsync: false, DeclaringClass: string owner } &&
+            if (function is { IsStaticMethod: true, IsPublicStaticAsync: false, IsExtern: false, DeclaringClass: string owner } &&
                 _classes.TryGetValue(owner, out var classInfo) && (classInfo.StaticFields.Count > 0 || classInfo.StaticProperties.Count > 0))
             {
                 EmitStaticMemberInvoke(function, argumentCount, owner, committedQuery: false);

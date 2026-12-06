@@ -231,6 +231,10 @@ namespace Aloe.CommonLib.Constants
         LockEnter = 84,
         /// <summary>Decision 0084: pop a reference and release the innermost lock the current frame holds on it.</summary>
         LockExit = 85,
+        /// <summary>Decision 0085: pop the namespace-qualified name of an extern static method and call the implementation
+        /// the host registered under that name with the current frame's arguments; push its result unless it returns void.
+        /// A host exception becomes HostException.</summary>
+        HostCall = 86,
 
         // 将来拡張:
         // WriteStderr = 2,

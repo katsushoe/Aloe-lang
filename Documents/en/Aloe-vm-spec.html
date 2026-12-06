@@ -1448,6 +1448,13 @@ Scheduler pending work == 0
         <li>When main returns, the program terminates and remaining Object Graph / Reference Group / CallBuffer state may be destroyed.</li>
       </ul>
 
+      <h3>8.11.1 Embedding host (decision 0085)</h3>
+      <ul>
+        <li><code>AloeExternRegistry</code> holds the host implementations of extern static methods by qualified name (.NET delegates; int maps to long or int, float to double or float, enum to a .NET enum, long or int).</li>
+        <li><code>new AloeVm(module, settings, externs)</code> checks the module when the VM is created: every extern method the program calls must be registered with a matching signature, or a <code>VmException</code> lists them all. Syscall 86 <code>HostCall</code> (operands: the name and signature string constants) calls the implementation with the frame's arguments; the AloeBC container and existing opcodes are unchanged.</li>
+        <li><code>AloeHost.Load(module, settings, externs)</code> creates the VM and runs <code>main</code> once as initialization (<code>InitResult</code>). <code>host.Call("update", AloeValue.FromFloat(dt))</code> then calls a top-level function or a public static synchronous method by name and returns its result. The heap, objects and static state stay between calls. <code>Call</code> does not run <code>tick()</code>; a called function that uses async methods calls <code>tick()</code> itself. An Aloe exception that escapes becomes <code>AloeScriptException</code> (TypeName, ScriptMessage) and the VM stays usable. Calls on one host must not overlap; an overlapping call is an error.</li>
+      </ul>
+
 
       <h3>8.12 VM Tick pipeline</h3>
 <pre><code>tick()

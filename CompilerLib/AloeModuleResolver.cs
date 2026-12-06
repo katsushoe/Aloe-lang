@@ -221,6 +221,10 @@ internal static partial class AloeModuleResolver
         foreach (var header in headers)
             foreach (var (key, qualified) in QualifiedFilterNames(header))
                 names.TryAdd(key, qualified);
+        // Decision 0085: extern static methods bind by the namespace-qualified name of their class.
+        foreach (var (internalName, symbol) in table.ByInternalName)
+            names.TryAdd(AloeCompiler.QualifiedTypePrefix + internalName,
+                symbol.Namespace == DefaultNamespace ? symbol.Name : symbol.Namespace + "." + symbol.Name);
         standardNames = names;
         // Decision 0084: same-package own permission needs the package of each user declaration.
         packages = table.ByInternalName.ToDictionary(pair => pair.Key, pair => pair.Value.Package, StringComparer.Ordinal);
