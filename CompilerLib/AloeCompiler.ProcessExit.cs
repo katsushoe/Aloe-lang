@@ -15,8 +15,6 @@ public sealed partial class AloeCompiler
         private void ParseExitStatement()
         {
             var nameToken = Advance();
-            if (_forWasm)
-                throw Error(nameToken, "exit() is unsupported by direct WASM.");
             if (_currentFunction?.DeclaringClass != null || _currentFunction?.DeclaringStruct != null)
                 throw Error(nameToken, "exit() can be called only from main or free functions, not from Object or Task code.");
             Expect(TokenKind.LParen);

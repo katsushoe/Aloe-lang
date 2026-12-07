@@ -246,8 +246,9 @@ namespace Aloe.CompilerLib
                 }
                 CollectFunctionSignatures();
                 CollectTaskFunctions();
-                if (_forWasm && (_classes.Count != 0 || HasSourceStructTypes() || _interfaces.Count != 0))
-                    throw new AloeCompileException("Direct WASM source compilation does not support classes, structs or interfaces.");
+                // Decision 0086: a class that only declares extern static methods is a group of host imports.
+                if (_forWasm && (_classes.Values.Any(c => !IsExternOnlyClass(c)) || HasSourceStructTypes() || _interfaces.Count != 0))
+                    throw new AloeCompileException("Direct WASM source compilation does not support classes, structs or interfaces (except classes that only declare extern static methods).");
 
 
                 var main = _functions.SingleOrDefault(f => f.IsMain);
@@ -341,7 +342,7 @@ namespace Aloe.CompilerLib
                         .Select(slot => _localTypes.TryGetValue(slot, out var localType)
                             ? TypeMetadataKind(localType, _declaredLocals.GetValueOrDefault(slot)?.ClassName) : null).ToArray();
                     var returnKind = TypeMetadataKind(function.ReturnType, function.ReturnClassName);
-                    var canEmitTypes = function.DeclaringClass == null &&
+                    var canEmitTypes = (function.DeclaringClass == null || _forWasm && function.IsExtern) &&
                         (function.ReturnType == ExprType.Void || returnKind != null) && locals.All(kind => kind != null);
                     if (_forWasm && !canEmitTypes)
                         throw new AloeCompileException($"Direct WASM source compilation requires Int/Float/Bool/Byte/Char/enum/string parameters, locals and returns, or arrays of them, in '{function.Name}'.");
@@ -1250,7 +1251,7 @@ namespace Aloe.CompilerLib
                             sawPublic = true; // decision 0085: an extern static method is public and synchronous
                         if (sawStatic && !sawPublic)
                             throw Error(token, "Only public static methods are supported by the current static method subset.");
-                        if (sawStatic && !sawAsync && _forWasm)
+                        if (sawStatic && !sawAsync && _forWasm && externToken == null)
                             throw Error(token, "Synchronous static methods are unsupported by direct WASM.");
                         if (!sawStatic && sawPublic && !sawAsync)
                             throw Error(token, "Public instance methods must be declared async.");

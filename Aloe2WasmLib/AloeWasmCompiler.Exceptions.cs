@@ -32,10 +32,17 @@ public sealed partial class AloeWasmCompiler
     {
         public bool UsesReferences => GcTypes != 0;
 
+        /// <summary>The helper index of aloe_string_new (aloe_string_set_char follows), or -1.</summary>
+        public int StringBuilders { get; private init; } = -1;
+
         public static Layout Create(Module module)
-            => UsesExceptions(module) ? new(ExceptionGcTypeCount, CreateExceptionHelpers(), new ExceptionContext(module))
-                : AloeWasmCompiler.UsesReferences(module) ? new(GcTypeCount, AloeWasmCompiler.Helpers, null)
-                : new(0, Array.Empty<(int[], int?, Action<Stream>)>(), null);
+        {
+            var layout = UsesExceptions(module) ? new(ExceptionGcTypeCount, CreateExceptionHelpers(), new ExceptionContext(module))
+                : AloeWasmCompiler.UsesReferences(module) ? new Layout(GcTypeCount, AloeWasmCompiler.Helpers, null)
+                : new Layout(0, Array.Empty<(int[], int?, Action<Stream>)>(), null);
+            if (!NeedsStringBuilders(module, layout)) return layout;
+            return layout with { Helpers = layout.Helpers.Concat(StringBuilderHelpers).ToArray(), StringBuilders = layout.Helpers.Length };
+        }
     }
 
     private sealed class ExceptionContext
@@ -45,6 +52,11 @@ public sealed partial class AloeWasmCompiler
 
         public ExceptionContext(Module module)
         {
+            if (Enumerable.Range(0, module.Functions.Count).Any(i => IsExtern(module, i)))
+            {
+                JsTag = 0; // an imported tag precedes the defined one
+                AloeTag = 1;
+            }
             _length = module.Constants.Where(c => c.Kind == EnumValueKind.String).Sum(c => c.AsString.Length * 2);
             // "Thrown|Base|...|BuiltinRoot" lines precede every throw of an exception value.
             for (var ip = 1; ip < module.Code.Count; ip++)
@@ -58,6 +70,12 @@ public sealed partial class AloeWasmCompiler
 
         /// <summary>Text used only by generated code; it follows the module's string constants in the data segment.</summary>
         public List<string> Text { get; } = new();
+
+        /// <summary>The tag of Aloe exceptions.</summary>
+        public int AloeTag { get; }
+
+        /// <summary>The imported WebAssembly.JSTag that catches exceptions thrown by extern implementations, or -1.</summary>
+        public int JsTag { get; } = -1;
 
         /// <summary>Set once the print imports are known.</summary>
         public int FirstHelper { get; set; }
@@ -145,7 +163,7 @@ public sealed partial class AloeWasmCompiler
         s.Write(new byte[] { 0x5F, 0x01, 0x7D, 0x00 }); // boxed float field
     }
 
-    private static void EmitThrow(Stream s) { s.WriteByte(0x08); WriteU32(s, 0); }
+    private static void EmitThrow(Stream s) { s.WriteByte(0x08); WriteU32(s, (uint)(Exceptions(s)?.AloeTag ?? 0)); }
 
     /// <summary>Throws the failure when the module handles exceptions; otherwise, or for a null failure, traps.</summary>
     private static void EmitFailure(Stream s, Failure? failure)
@@ -180,7 +198,8 @@ public sealed partial class AloeWasmCompiler
     {
         s.WriteByte(0x02); WriteValueType(s, NullableReference(RecordType)); // block: receives the caught value
         controls.Push(new ControlFrame(height, Synthetic: true));
-        s.Write(new byte[] { 0x1F, 0x40, 0x01, 0x00, 0x00, 0x00 }); // try_table (catch tag 0 -> the block above)
+        s.Write(new byte[] { 0x1F, 0x40, 0x01, 0x00 }); // try_table (catch the Aloe tag -> the block above)
+        WriteU32(s, (uint)RequireExceptions(s).AloeTag); s.WriteByte(0x00);
         controls.Push(new ControlFrame(height, Synthetic: true));
     }
 
@@ -385,7 +404,7 @@ public sealed partial class AloeWasmCompiler
     /// <summary>Functions called by the host turn an uncaught exception into a trap, as in modules without exceptions.</summary>
     private static int[] ExportWrappers(Module module, Layout layout) => layout.Exceptions == null
         ? Array.Empty<int>()
-        : Enumerable.Range(0, module.Functions.Count).Where(i => !HasReferenceSignature(module.Functions[i])).ToArray();
+        : Enumerable.Range(0, module.Functions.Count).Where(i => !HasReferenceSignature(module.Functions[i]) && !IsExtern(module, i)).ToArray();
 
     private static void EmitExportWrapper(Stream s, FunctionInfo function, int functionIndex)
     {
@@ -393,7 +412,8 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x02); WriteValueType(s, NullableReference(RecordType)); // block
         s.WriteByte(0x1F); // try_table
         WriteValueType(s, function.ReturnType is { } result ? ToWasmValueType(result) : 0x40);
-        s.Write(new byte[] { 0x01, 0x00, 0x00, 0x00 }); // catch tag 0 -> the block above
+        s.Write(new byte[] { 0x01, 0x00 }); // catch the Aloe tag -> the block above
+        WriteU32(s, (uint)RequireExceptions(s).AloeTag); s.WriteByte(0x00);
         for (var parameter = 0; parameter < function.ParameterCount; parameter++) EmitLocal(s, 0x20, parameter);
         s.WriteByte(0x10); WriteU32(s, (uint)functionIndex);
         s.WriteByte(0x0B);

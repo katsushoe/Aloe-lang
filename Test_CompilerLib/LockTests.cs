@@ -326,6 +326,7 @@ function main(args: string[]): int {
     var e = new Enemy();
     var g = new Golem();
     e.attack(p);
+    tick();
     g.smash(p);
     tick();
     print(p.Hp);

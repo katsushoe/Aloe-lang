@@ -28,7 +28,7 @@ public sealed partial class AloeVm
             16 => AloeLogLevel.Debug,
             32 => AloeLogLevel.Trace,
             _ => throw new VmException(
-                $"aloe.log needs exactly one LogLevel (Fatal, Error, Warn, Info, Debug or Trace); got the value {level.AsInt}.")
+                "aloe.log needs exactly one LogLevel (Fatal, Error, Warn, Info, Debug or Trace).")
         };
 
         var text = message.AsString;

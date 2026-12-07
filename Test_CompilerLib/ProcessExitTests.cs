@@ -253,13 +253,6 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void DirectWasm_RejectsExit()
-    {
-        var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(Main + "    exit(1);\n    return 0;\n}\n"));
-        Assert.That(error!.Message, Does.Contain("exit() is unsupported by direct WASM"));
-    }
-
-    [Test]
     public void TheSameVm_RunsAgainAfterExit()
     {
         var vm = Compile(Main + "    print(\"run\");\n    exit(5);\n    return 0;\n}\n", out var output);

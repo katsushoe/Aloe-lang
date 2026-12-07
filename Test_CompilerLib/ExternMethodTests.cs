@@ -142,14 +142,6 @@ function main(args: string[]): int { print(Clock.now()); return 0; }
             "function main(args: string[]): int { var extern = 1; return 0; }"));
 
     [Test]
-    public void DirectWasm_RejectsExternMethods()
-    {
-        var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(
-            "class C { extern static method f(): int; }\nfunction main(): int { return 0; }"));
-        Assert.That(error!.Message, Does.Contain("unsupported by direct WASM"));
-    }
-
-    [Test]
     public void ModuleListsItsExterns_AndSurvivesAloeBcRoundTrip()
     {
         var module = Compile(InputLibrary + "function main(args: string[]): int { print(Input.scale(1, 1.0)); Input.beep(); return 0; }");
