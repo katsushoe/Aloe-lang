@@ -17,6 +17,24 @@ This file records direct NuGet package references. Project-to-project references
 | `NUnit3TestAdapter` | `5.2.0` | `Test_CompilerLib` | VSTest adapter for NUnit tests. |
 | `WixToolset.Util.wixext` | `7.0.0` | `Installer/Aloe.Installer.wixproj` | WiX utility extension; validate rebuilt MSI artifacts after updates. |
 
+## Embedding packages
+
+Aloe also produces NuGet packages for applications that embed the compiler and VM ([decision 0085](Documents/decisions/0085-native-static-methods-and-embedding-vm.md)).
+
+| Package | Contents | Note |
+| :--- | :--- | :--- |
+| `Aloe.CommonLib` | Bytecode module format, values and exceptions | Assembly `Aloe.CommonLib.dll` |
+| `Aloe.CompilerLib` | Compiler (`AloeCompiler.Compile`) | Assembly name stays `CompilerLib.dll` |
+| `Aloe.RuntimeLib` | VM and embedding API (`AloeVm`, `AloeHost`, `AloeExternRegistry`) | Assembly `Aloe.RuntimeLib.dll` |
+
+- **Targets and license**: `net8.0` and `net10.0`; MIT (`PackageLicenseExpression`). Shared metadata is in `EmbeddingPackage.props`.
+- **Delivery**: the packages are not published to nuget.org. `./scripts/Pack-EmbeddingPackages.ps1 -Version <version>` writes them to `.local/nuget` with `SHA256SUMS-<version>.txt` and `PACKAGE-INFO-<version>.txt` (full commit, target frameworks, license). A host copies the folder, checks the SHA-256 list, and restores from it with `packageSourceMapping` for `Aloe.*`.
+- **Committed source only**: the pack script refuses a working tree with changes, so every delivered version matches one commit, which is also recorded in each `.nuspec`. `-AllowDirty` is for local trials only and is marked in `PACKAGE-INFO`.
+- **Check**: `./scripts/Test-EmbeddingPackages.ps1 -Version <version>` checks the hashes, restores the packages into a new empty folder outside the repository with an isolated package cache, and builds and runs `scripts/embedding-consumer` for both targets (extern static methods, `AloeHost`, 120 `update(dt)` calls, `HostException`, `AloeScriptException`).
+- **Versions**: `0.<minor>.<patch>-embed.<n>`. A version is never rebuilt: any change, including metadata, gets a new version. Hosts pin an exact version (`[x]`).
+- **Compatibility**: before 1.0 there is no compatibility promise between versions. A version's public API, bytecode format and language behavior are fixed. Hosts compile Aloe source with the same version they run it with; bytecode made by another version is not supported. Each delivery notice lists the changes that affect hosts (public API, bytecode, language behavior, extern binding rules).
+- **Limits**: the VM is not a security boundary for hostile code (see `SECURITY.md`). `AloeHost.Call` does not call `tick()`, static fields hold only numbers, `bool`, `string` and enums, and objects cannot be kept between calls.
+
 ## Maintenance
 
 - Update this inventory in the same change as any direct `PackageReference` addition, removal, version change, or metadata change.

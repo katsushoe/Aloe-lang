@@ -1,5 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="..\EmbeddingPackage.props" />
+
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
@@ -7,6 +9,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Aloe.CompilerLib</RootNamespace>
     <PackageId>Aloe.CompilerLib</PackageId>
+    <Description>Aloe compiler: compiles Aloe source to a bytecode module (AloeCompiler.Compile).</Description>
   </PropertyGroup>
 
   <ItemGroup>

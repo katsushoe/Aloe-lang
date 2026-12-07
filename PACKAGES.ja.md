@@ -17,6 +17,24 @@
 | `NUnit3TestAdapter` | `5.2.0` | `Test_CompilerLib` | NUnit用VSTestアダプター。 |
 | `WixToolset.Util.wixext` | `7.0.0` | `Installer/Aloe.Installer.wixproj` | WiXユーティリティ拡張。更新後はMSI成果物を再検証します。 |
 
+## 組み込み用パッケージ
+
+コンパイラとVMを組み込むアプリケーションのために、NuGetパッケージも作成します（[決定0085](Documents/decisions/0085-native-static-methods-and-embedding-vm.md)）。
+
+| パッケージ | 内容 | 備考 |
+| :--- | :--- | :--- |
+| `Aloe.CommonLib` | バイトコードのモジュール形式、値、例外 | アセンブリ `Aloe.CommonLib.dll` |
+| `Aloe.CompilerLib` | コンパイラ（`AloeCompiler.Compile`） | アセンブリ名は `CompilerLib.dll` のまま |
+| `Aloe.RuntimeLib` | VMと組み込みAPI（`AloeVm`、`AloeHost`、`AloeExternRegistry`） | アセンブリ `Aloe.RuntimeLib.dll` |
+
+- **対象とライセンス**: `net8.0` と `net10.0`、MIT（`PackageLicenseExpression`）。共通の情報は `EmbeddingPackage.props` にあります。
+- **受け渡し**: nuget.org には公開しません。`./scripts/Pack-EmbeddingPackages.ps1 -Version <版>` で `.local/nuget` に作成し、`SHA256SUMS-<版>.txt` と `PACKAGE-INFO-<版>.txt`（commit の完全なハッシュ、対象、ライセンス）を添えます。ホストはフォルダーを写し、SHA-256 を確かめ、`Aloe.*` を `packageSourceMapping` でそのフォルダーに限定して復元します。
+- **commit 済みのソースだけ**: 作成スクリプトは、未コミットの変更がある作業ツリーでは作成しません。渡す版は必ず1つの commit に対応し、その commit は各 `.nuspec` にも記録されます。`-AllowDirty` は手元の試験用で、`PACKAGE-INFO` にその旨が書かれます。
+- **確認**: `./scripts/Test-EmbeddingPackages.ps1 -Version <版>` は、ハッシュを確かめ、リポジトリの外の空のフォルダーへ、他と分けたパッケージキャッシュで復元し、`scripts/embedding-consumer` を両方の対象でビルド・実行します（extern static method、`AloeHost`、`update(dt)` 120回、`HostException`、`AloeScriptException`）。
+- **版**: `0.<minor>.<patch>-embed.<n>`。同じ版を作り直すことはしません。情報だけの変更でも新しい版にします。ホストは版を完全に固定します（`[x]`）。
+- **互換性**: 1.0 までは、版の間の互換性を約束しません。1つの版の公開API・バイトコード形式・言語の動作は変わりません。ホストは、実行する版と同じ版でAloeのソースをコンパイルします。別の版で作ったバイトコードには対応しません。新しい版を渡すときは、ホストに影響する変更（公開API、バイトコード、言語の動作、extern の結び付け規則）を一覧にして知らせます。
+- **制限**: VMは、悪意のあるコードを隔離する境界ではありません（`SECURITY.ja.md`）。`AloeHost.Call` は `tick()` を呼びません。static フィールドに入れられるのは数値・`bool`・`string`・enum だけで、呼び出しの間でオブジェクトを保持できません。
+
 ## 更新ルール
 
 - 直接参照の追加・削除、バージョンまたはメタデータの変更と同じ作業で、この一覧も更新します。

@@ -1,0 +1,13 @@
+<Project>
+  <!-- Decision 0085: NuGet metadata shared by the embedding packages Aloe.CommonLib, Aloe.CompilerLib and Aloe.RuntimeLib.
+       The packages are made by scripts/Pack-EmbeddingPackages.ps1; see PACKAGES.md (Embedding packages) for versions and compatibility. -->
+  <PropertyGroup>
+    <Authors>stk2k</Authors>
+    <Copyright>Copyright (c) 2025 stk2k</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/katsushoe/Aloe-lang</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/katsushoe/Aloe-lang.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>aloe;language;compiler;vm;embedding</PackageTags>
+  </PropertyGroup>
+</Project>

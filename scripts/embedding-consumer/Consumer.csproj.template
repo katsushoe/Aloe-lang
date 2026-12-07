@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Copied by scripts/Test-EmbeddingPackages.ps1 into an empty folder outside the repository. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aloe.CompilerLib" Version="[@VERSION@]" />
+    <PackageReference Include="Aloe.RuntimeLib" Version="[@VERSION@]" />
+  </ItemGroup>
+</Project>

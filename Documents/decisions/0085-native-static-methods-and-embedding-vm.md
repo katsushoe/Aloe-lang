@@ -66,7 +66,7 @@ Neon_SDK は、状態遷移図を Aloe のソースへ変換して実行する�
 
 ### D. 組み込み側向けのビルド
 
-11. Release ビルドの `Aloe.CommonLib`・`Aloe.CompilerLib`・`Aloe.RuntimeLib` を、版付きの NuGet パッケージ（`.nupkg`）としてローカルのフォルダーへ出力し、各ファイルの SHA-256 の一覧を添えます。場所・版・ハッシュは Itoguruma で Neon_SDK へ通知します。
+11. Release ビルドの `Aloe.CommonLib`・`Aloe.CompilerLib`・`Aloe.RuntimeLib` を、版付きの NuGet パッケージ（`.nupkg`）としてローカルのフォルダーへ出力し、各ファイルの SHA-256 の一覧を添えます。場所・版・ハッシュは Itoguruma で Neon_SDK へ通知します。（2026-12-07 追記: CR-2026-10-19 の完了条件に合わせ、パッケージにライセンス等の情報を付け、未コミットの作業ツリーからは作成しないようにし、空のフォルダーでの復元・実行を確かめる `scripts/Test-EmbeddingPackages.ps1` を加えました。版と互換性の方針は `PACKAGES.md` の「Embedding packages」にあります。）
 
 ## ユーザーの判断（2026-12-06 採用）
 
