@@ -5,13 +5,13 @@
       "Aloe.CommonLib": {
         "type": "Project"
       },
-      "Aloe.RuntimeLib": {
+      "Aloe.CompilerLib": {
         "type": "Project",
         "dependencies": {
           "Aloe.CommonLib": "[1.0.0, )"
         }
       },
-      "compilerlib": {
+      "Aloe.RuntimeLib": {
         "type": "Project",
         "dependencies": {
           "Aloe.CommonLib": "[1.0.0, )"
@@ -22,13 +22,13 @@
       "Aloe.CommonLib": {
         "type": "Project"
       },
-      "Aloe.RuntimeLib": {
+      "Aloe.CompilerLib": {
         "type": "Project",
         "dependencies": {
           "Aloe.CommonLib": "[1.0.0, )"
         }
       },
-      "compilerlib": {
+      "Aloe.RuntimeLib": {
         "type": "Project",
         "dependencies": {
           "Aloe.CommonLib": "[1.0.0, )"

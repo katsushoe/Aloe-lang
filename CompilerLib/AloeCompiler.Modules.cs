@@ -21,14 +21,14 @@ public sealed partial class AloeCompiler
     public Module CompileFiles(string entryPath, AloeSourceOptions? options = null)
     {
         var tokens = ResolveFiles(entryPath, options, out var standardNames, out var packages);
-        return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, PackagesValue = packages }.CompileProgram();
+        return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, PackagesValue = packages, WarningSink = StartWarnings() }.CompileProgram();
     }
 
     /// <summary>Multi-file form of <see cref="CompileForWasm"/>.</summary>
     public Module CompileFilesForWasm(string entryPath, AloeSourceOptions? options = null)
     {
         var tokens = ResolveFiles(entryPath, options, out var standardNames, out var packages);
-        return new Parser(tokens, forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, PackagesValue = packages }.CompileProgram();
+        return new Parser(tokens, forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, PackagesValue = packages, WarningSink = StartWarnings() }.CompileProgram();
     }
 
     private static List<Lexer.AloeToken> ResolveFiles(string entryPath, AloeSourceOptions? options,

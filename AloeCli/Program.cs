@@ -56,7 +56,7 @@ internal static class Program
         var outputPath = output ?? Path.ChangeExtension(sourcePath, ".aloebc");
         logger.Info($"Compile: {sourcePath} -> {outputPath}");
 
-        var bytes = new AloeCompiler().CompileFilesToAloeBc(sourcePath, options);
+        var bytes = CompileWithWarnings(sourcePath, options);
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         File.WriteAllBytes(outputPath, bytes);
 
@@ -77,11 +77,21 @@ internal static class Program
         var options = ParseSourceOptions(args, allowOutput: false, out _, out var packagesDir);
         RevalidateProject(sourcePath, packagesDir);
         logger.Info($"Compile and run: {sourcePath}");
-        var bytes = new AloeCompiler().CompileFilesToAloeBc(sourcePath, options);
+        var bytes = CompileWithWarnings(sourcePath, options);
         var vm = AloeVmLoader.FromAloeBc(bytes);
         vm.RunFromEntryPoint();
         // Decision 0076: the exit() code, otherwise main's return value.
         return vm.ProcessExitCode;
+    }
+
+    // Decision 0084 step 3b: compiler warnings go to stderr; they do not stop the build.
+    private static byte[] CompileWithWarnings(string sourcePath, AloeSourceOptions options)
+    {
+        var compiler = new AloeCompiler();
+        var bytes = compiler.CompileFilesToAloeBc(sourcePath, options);
+        foreach (var warning in compiler.Warnings)
+            Console.Error.WriteLine(warning);
+        return bytes;
     }
 
     // Decision 0058 phase 2: --source-root (default: the entry file's folder) and repeatable --package-root.

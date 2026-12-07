@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-05 JST
 Decided: 2026-12-05 JST, user answers: 1「4語とも予約語」, 2「3a・3bに分ける」, 3「持ち主と同じ規則」, 4「すべての参照型」 (the recommended "class instances only" was not chosen); items 5–8「OK」.
 Parent: 0083 (lock-based state model), migration step 3.
-Implementation status: Step 3a implemented 2026-12-06 (compiler, reference VM, `Test_CompilerLib/LockTests.cs`; language spec note `lock-step3a-status`, VM spec note `lock-step3a-vm`). Step 3b not started.
+Implementation status: Step 3a implemented 2026-12-06 (compiler, reference VM, `Test_CompilerLib/LockTests.cs`; language spec note `lock-step3a-status`, VM spec note `lock-step3a-vm`). Step 3b implemented 2026-12-07 for the warnings (`AloeCompiler.Warnings`, `Test_CompilerLib/LockWarningTests.cs`, language spec note `lock-step3b-status`); guarded function types are deferred to a decision that adds function types and lambdas (user answer 2026-12-07「警告だけ先に実装 (推奨)」).
 Rubric: none (outside rubric v2).
 
 ## 問題
@@ -51,3 +51,11 @@ Rubric: none (outside rubric v2).
 ## 受入テスト（採用後に実装する時）
 
 段階3a：lock 文の排他（2つの VMThread からの同時実行）、再入、例外での解除（同期メソッド・public async メソッド・Task）、`return`/`break`/`continue` での解除、各参照型（クラス・配列・List・Set・Map・Task）の lock、`null` の lock、値型・lock 中の `tick()` のエラー、guarded の書き込み可否（lock の中・guarded メソッド・コンストラクタ・別名経由のエラー・配列要素は対象外）、`guarded readonly field` のエラー、guarded メソッドの呼び出し可否と override・interface の一致、own の可否（owners・同じパッケージ・パッケージ外のクラスと interface・main）、省略形とあいまいさのエラー、private field、Volatile との共存（own の中の読み取りと外からの property 読み取り）、AloeBC の往復、直接WASMのエラー、英日の仕様書の更新。
+
+## 実装結果（段階3b、2026-12-07）
+
+- ユーザーの判断（2026-12-07）：「警告だけ先に実装 (推奨)」「対象の型で比べる (推奨)」。
+- Aloe には関数型とラムダがまだないため、guarded 関数型（19.18）は、関数型とラムダを入れる決定の中で扱います。
+- 警告の仕組みを追加しました。`AloeCompiler.Warnings` がコンパイルごとに警告（コード・内容・場所）を返し、`aloec build` / `aloec run` は標準エラーに表示します。警告ではコンパイルは止まりません。
+- 警告4種：`lock-order`（lock の対象の静的な型で比べ、プログラム全体で逆順の入れ子を見つけます。同じ型どうしは比べません）、`lock-this-in-guarded`、`guarded-torn-read`（同じ変数の lock の外での guarded の decimal・struct フィールドの読み取り。guarded メソッドとコンストラクタでの this の読み取りは除きます）、`owners-foreign-interface`。
+- 19.24の「64KiBを超える1つの値」の警告は段階3bの範囲外です。

@@ -10,7 +10,7 @@ public sealed partial class AloeCompiler
     {
         /// <summary>Decision 0084 (step 3a): a lexical lock and the counters needed to release it on early exits.
         /// <paramref name="TargetSlot"/> is the local slot of a plain variable target (0 is this in instance code).</summary>
-        private sealed record LockScope(int Slot, int LoopCount, int GuardCount, int? TargetSlot);
+        private sealed record LockScope(int Slot, int LoopCount, int GuardCount, int? TargetSlot, string TypeKey = "", AloeToken? Token = null);
         private readonly Stack<LockScope> _lockScopes = new();
 
         /// <summary>Local slots owned by the enclosing own blocks (decision 0083, 19.19).</summary>
@@ -53,11 +53,16 @@ public sealed partial class AloeCompiler
             if (type is not (ExprType.Object or ExprType.Task))
                 throw Error(targetToken, $"lock requires a reference type; {FormatType(type)} is a value type.");
             Expect(TokenKind.RParen);
+            var typeKey = _lastExpressionClassName ?? FormatType(type);
+            WarnLockOrder(targetToken, typeKey);
+            if (targetSlot == 0 && _currentFunction is { IsGuarded: true } guardedMethod)
+                Warn(targetToken, LockThisInGuardedWarning,
+                    $"lock (this) inside guarded method '{guardedMethod.Name}' is redundant: its callers already hold lock (this).");
             var slot = AllocateFinallyTemp(type, _lastExpressionClassName);
             Emit(EnumOpcode.StoreLocal, slot);
             Emit(EnumOpcode.LoadLocal, slot);
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.LockEnter);
-            _lockScopes.Push(new LockScope(slot, _loops.Count, _finallyGuards.Count, targetSlot));
+            _lockScopes.Push(new LockScope(slot, _loops.Count, _finallyGuards.Count, targetSlot, typeKey, targetToken));
             bool canContinue;
             try { canContinue = ParseBlock(); }
             finally { _lockScopes.Pop(); }
@@ -131,6 +136,9 @@ public sealed partial class AloeCompiler
                         throw Error(owner, $"Class '{classInfo.Name}' does not need to list itself in owners.");
                     if (!_classes.ContainsKey(owner.Lexeme) && !_interfaces.ContainsKey(owner.Lexeme))
                         throw Error(owner, $"owners entry '{owner.Lexeme}' is not a declared class or interface.");
+                    if (_interfaces.ContainsKey(owner.Lexeme) && PackageOf(owner.Lexeme) != PackageOf(classInfo.Name))
+                        Warn(owner, ForeignInterfaceOwnerWarning,
+                            $"owners of class '{classInfo.Name}' lists interface '{owner.Lexeme}' from another package: every class that implements it, including ones added later, can own '{classInfo.Name}'.");
                 }
         }
 
@@ -297,6 +305,7 @@ public sealed partial class AloeCompiler
             if (!IsOwnedSlot(target.Slot))
                 throw Error(member, $"Reading field '{member.Lexeme}' of another object requires own ({targetToken.Lexeme}) or lock ({targetToken.Lexeme}); outside them use a public property.");
             var field = ResolveOwnedField(target.ClassName!, member);
+            WarnGuardedTornRead(member, field, target.Slot);
             EmitIntConstant(field.Index);
             EmitClassFieldRead(field, throughThis: false);
             _lastExpressionClassName = field.ClassName;
@@ -329,6 +338,47 @@ public sealed partial class AloeCompiler
             if (_currentFunction is { IsGuarded: true } || _lockScopes.Any(scope => scope.TargetSlot == 0))
                 return;
             throw Error(member, $"guarded method '{member.Lexeme}' can be called only inside lock (this) or from another guarded method.");
+        }
+
+        // ---- step 3b warnings (decision 0084, language spec 19.24) ----
+
+        private const string LockOrderWarning = "lock-order";
+        private const string LockThisInGuardedWarning = "lock-this-in-guarded";
+        private const string GuardedTornReadWarning = "guarded-torn-read";
+        private const string ForeignInterfaceOwnerWarning = "owners-foreign-interface";
+
+        /// <summary>Nested lock pairs (outer type, inner type) seen so far, with the inner lock's token.</summary>
+        private readonly Dictionary<(string Outer, string Inner), AloeToken> _lockOrders = new();
+
+        /// <summary>Lock targets are compared by their static type (user decision 2026-12-07): nesting B inside A in one
+        /// place and A inside B in another warns, because two threads taking them in opposite orders can deadlock.</summary>
+        private void WarnLockOrder(AloeToken token, string innerType)
+        {
+            foreach (var outer in _lockScopes)
+            {
+                if (outer.TypeKey == innerType || outer.TypeKey.Length == 0)
+                    continue;
+                _lockOrders.TryAdd((outer.TypeKey, innerType), token);
+                if (_lockOrders.TryGetValue((innerType, outer.TypeKey), out var reversed))
+                    Warn(token, LockOrderWarning,
+                        $"lock order: '{innerType}' is locked inside '{outer.TypeKey}' here, but '{outer.TypeKey}' is locked inside '{innerType}' at {reversed.Location}; taking nested locks in opposite orders can deadlock.");
+            }
+        }
+
+        /// <summary>A guarded decimal or struct field read without its lock can observe a half-written value.</summary>
+        private void WarnGuardedTornRead(AloeToken member, FieldSignature field, int slot)
+        {
+            if (!field.IsGuarded || field.Type is not (ExprType.Decimal or ExprType.Struct))
+                return;
+            var function = _currentFunction;
+            var isThis = slot == 0 && function is { DeclaringClass: not null, IsStaticMethod: false };
+            if (isThis && (function!.IsConstructor || function.IsGuarded))
+                return;
+            if (_lockScopes.Any(scope => scope.TargetSlot == slot))
+                return;
+            var target = isThis ? "this" : "the same variable";
+            Warn(member, GuardedTornReadWarning,
+                $"guarded {FormatType(field.Type)} field '{field.Name}' is read outside lock ({target}); another thread can be writing it, so the value may be torn.");
         }
 
         /// <summary>A locked or owned variable cannot be reassigned inside its block, so the target stays the same object.</summary>

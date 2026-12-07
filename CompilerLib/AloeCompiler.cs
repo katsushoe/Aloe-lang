@@ -45,7 +45,7 @@ namespace Aloe.CompilerLib
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
             var tokens = AloeModuleResolver.Resolve(AloeLexer.Parse(source), out var standardNames);
-            return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames }.CompileProgram();
+            return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, WarningSink = StartWarnings() }.CompileProgram();
         }
 
         /// <summary>
@@ -56,7 +56,7 @@ namespace Aloe.CompilerLib
         {
             ArgumentNullException.ThrowIfNull(source);
             var tokens = AloeModuleResolver.Resolve(AloeLexer.Parse(source), out var standardNames);
-            return new Parser(tokens, forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames }.CompileProgram();
+            return new Parser(tokens, forWasm: true) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, WarningSink = StartWarnings() }.CompileProgram();
         }
 
 
@@ -4273,6 +4273,7 @@ namespace Aloe.CompilerLib
                 Expect(TokenKind.Dot);
                 var fieldToken = Expect(TokenKind.Identifier);
                 var field = ResolveField(function.DeclaringClass, fieldToken);
+                WarnGuardedTornRead(fieldToken, field, 0);
                 Emit(EnumOpcode.LoadLocal, 0);
                 EmitIntConstant(field.Index);
                 EmitClassFieldRead(field, throughThis: true);
@@ -4378,6 +4379,7 @@ namespace Aloe.CompilerLib
                     return property.Type;
                 }
                 var field = ResolveWithField(className, member, slot);
+                WarnGuardedTornRead(member, field, slot);
                 EmitIntConstant(field.Index);
                 EmitClassFieldRead(field, throughThis: false);
                 _lastExpressionClassName = field.ClassName;

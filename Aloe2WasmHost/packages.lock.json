@@ -11,7 +11,7 @@
       "Aloe.CommonLib": {
         "type": "Project"
       },
-      "compilerlib": {
+      "Aloe.CompilerLib": {
         "type": "Project",
         "dependencies": {
           "Aloe.CommonLib": "[1.0.0, )"

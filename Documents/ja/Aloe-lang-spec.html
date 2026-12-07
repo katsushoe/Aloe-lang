@@ -2526,7 +2526,7 @@ foreach (r in results) {
       Tick 中の内部更新は Volatile State として保持し、Tick 終了時に Committed State へ確定する。
     </p>
     <div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。19.14〜19.25 が移行後の仕様です。19.1〜19.13 と、この仕様書の他の章にある async メソッドの規則は、試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。</div>
-    <div class="note" id="lock-step3a-status">実装状況（決定0084、段階3a、2026-12-06）：参照VMとAloeBCのコンパイラは、<code>lock</code> 文、<code>guarded field</code>、<code>guarded method</code>、<code>own</code> ブロックと <code>.名前</code> の省略形、<code>owners</code>、19.20の公開範囲、19.24のエラーを実装しています。<code>lock</code>・<code>own</code>・<code>owners</code>・<code>guarded</code> は予約語です。CallBuffer が残っている間（段階5まで）は次のとおりです。<code>own</code>・<code>lock</code> の中で他のオブジェクトのフィールドを読み書きすると、持ち主と同じ Volatile State の規則に従います（読み取りは最新の Volatile の値、外からの public property の読み取りは Committed State）。guarded メソッドは同期の private / protected のインスタンスメソッドだけなので、<code>lock(this)</code> の中か別の guarded メソッドの中で <code>this.m()</code> として呼びます。lock・own の対象の変数は、そのブロックの中で代入し直せません。lock の対象はクラスのインスタンス・配列・Task です（今のサブセットに List / Set / Map はありません）。削除済みや無効な参照は InvalidReferenceException です。直接WASMは段階6まで未対応のエラーにします。未実装（段階3b）：guarded 関数型（19.18）と19.24の警告。</div>
+    <div class="note" id="lock-step3a-status">実装状況（決定0084、段階3a、2026-12-06）：参照VMとAloeBCのコンパイラは、<code>lock</code> 文、<code>guarded field</code>、<code>guarded method</code>、<code>own</code> ブロックと <code>.名前</code> の省略形、<code>owners</code>、19.20の公開範囲、19.24のエラーを実装しています。<code>lock</code>・<code>own</code>・<code>owners</code>・<code>guarded</code> は予約語です。CallBuffer が残っている間（段階5まで）は次のとおりです。<code>own</code>・<code>lock</code> の中で他のオブジェクトのフィールドを読み書きすると、持ち主と同じ Volatile State の規則に従います（読み取りは最新の Volatile の値、外からの public property の読み取りは Committed State）。guarded メソッドは同期の private / protected のインスタンスメソッドだけなので、<code>lock(this)</code> の中か別の guarded メソッドの中で <code>this.m()</code> として呼びます。lock・own の対象の変数は、そのブロックの中で代入し直せません。lock の対象はクラスのインスタンス・配列・Task です（今のサブセットに List / Set / Map はありません）。削除済みや無効な参照は InvalidReferenceException です。直接WASMは段階6まで未対応のエラーにします。段階3b（2026-12-07）で19.24の警告を追加しました（<a href="#lock-step3b-status">段階3bの注記</a>）。guarded 関数型（19.18）は、関数型とラムダを言語に入れる決定を待ちます。</div>
 
 
 
@@ -2884,6 +2884,7 @@ class Enemy {
         <tr><td>警告</td><td><code>owners</code> に書いたパッケージ外の interface、64KiBを超える1つの値</td></tr>
       </tbody>
     </table>
+    <div class="note" id="lock-step3b-status">実装状況（決定0084、段階3b、2026-12-07）：コンパイラは警告の行のうち4つを出します。警告ではコンパイルは止まりません。<code>AloeCompiler.Warnings</code> がコンパイルごとに警告（コード・内容・場所）を返し、<code>aloec build</code> / <code>aloec run</code> は標準エラーに表示します。<code>lock-order</code>：lock の対象は静的な型（クラス名・配列型など）で比べます（2026-12-07 ユーザー決定）。プログラムのどこかで A の中に B を、別の箇所で B の中に A を入れ子にすると、後の箇所で警告します。同じ型どうしの入れ子は比べません。<code>lock-this-in-guarded</code>：guarded メソッドの中の <code>lock (this)</code>。<code>guarded-torn-read</code>：同じ変数の <code>lock</code> の外での guarded の <code>decimal</code>・struct フィールドの読み取り（guarded メソッドとコンストラクタでの <code>this</code> の読み取りを除く）。<code>owners-foreign-interface</code>：<code>owners</code> に書いたパッケージ外の interface。未実装：64KiBを超える1つの値の警告と、guarded 関数型の検査（言語にまだ関数型とラムダがないため）。</div>
 
     <h3 id="lock-open-issues">19.25 lockモデルの未決事項</h3>
     <ol>
