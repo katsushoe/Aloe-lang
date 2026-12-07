@@ -5,7 +5,7 @@ namespace Aloe.RuntimeLib;
 
 /// <summary>
 /// Decision 0085: the host implementations of extern static methods, keyed by the namespace-qualified method name
-/// ("Neon.Input.isDown"). Parameters and results map int to long or int, float to double or float, bool to bool,
+/// ("neon.Input.isDown"). Parameters and results map int to long or int, float to double or float, bool to bool,
 /// string to string and enum to an enum type, long or int; a void result maps to a void delegate.
 /// Only registered methods can be used: a module that uses an unregistered or mismatched one cannot be loaded.
 /// </summary>

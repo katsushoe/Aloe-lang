@@ -6,7 +6,7 @@ namespace Aloe.CompilerLib;
 
 public sealed partial class AloeCompiler
 {
-    /// <summary>Resolver key prefix: internal declaration name -> namespace-qualified name ("Neon.Input").</summary>
+    /// <summary>Resolver key prefix: internal declaration name -> namespace-qualified name ("neon.Input").</summary>
     internal const string QualifiedTypePrefix = "$type$";
 
     private sealed partial class Parser
