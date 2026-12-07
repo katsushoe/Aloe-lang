@@ -180,6 +180,44 @@ namespace Aloe.RuntimeLib
             _activePlan = null;
         }
 
+        private long _lastReclaimLifetimeVersion = -1;
+
+        /// <summary>
+        /// Decision 0087 (lock migration step 4): the safepoint reclaim run at the end of tick(). The caller has
+        /// refreshed the runtime roots (stacks, CallBuffers, pipes, tasks). Frees every Reference Group that no other
+        /// group, host reference or runtime root reaches, repeating while a freed group released the last reference
+        /// to another one. Objects are only freed, never moved; compaction stays with GC.require() / GC.finish().
+        /// When the heap lifetime state has not changed since the last reclaim, there can be no new candidate and the
+        /// reference graph is not examined.
+        /// </summary>
+        public int ReclaimUnreachable()
+        {
+            if (_heap.LifetimeVersion == _lastReclaimLifetimeVersion)
+                return 0;
+            var started = Stopwatch.GetTimestamp();
+            var swept = 0;
+            while (true)
+            {
+                _referenceGraph.Update();
+                var dead = _heap.ObjectTable.Values.Where(x => x.IsReclaimable).Select(x => x.ObjectId).ToArray();
+                if (dead.Length == 0) break;
+                foreach (var objectId in dead)
+                {
+                    if (!_heap.ContainsObject(objectId)) continue;
+                    _heap.Sweep(objectId);
+                    swept++;
+                }
+            }
+            if (swept > 0)
+            {
+                _activePlan = null;
+                Log($"Safepoint reclaim: swept={swept}, objects={_heap.ObjectTable.Count}.");
+            }
+            _lastReclaimLifetimeVersion = _heap.LifetimeVersion;
+            TotalElapsedMilliseconds += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            return swept;
+        }
+
         private AloeGcPlan BuildPlan()
         {
             var plan = new AloeGcPlan { AllocationVersion = _heap.AllocationVersion, LifetimeVersion = _heap.LifetimeVersion };

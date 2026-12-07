@@ -231,7 +231,7 @@ public sealed class TaskSchedulerTests
     [Test]
     public void VmTickRunsTaskPhaseBeforeVolatileCommit()
     {
-        var vm = Vm(); var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1));
+        var vm = Vm(); var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1)); vm.Heap.SetExternalReferenceCount(obj, 1); // decision 0087: the host holds obj across tick()
         vm.TaskPool.RegisterType("Worker"); var id = vm.TaskPool.Create("Worker");
         vm.TaskScheduler.Bind("Worker", "run", (_, _) => { vm.Heap.SetVolatileField(obj, 0, AloeValue.FromInt(2)); Assert.That(vm.Heap.GetCommittedField(obj, 0).AsInt, Is.EqualTo(1)); });
         vm.TaskPool.Start(id); vm.Tick(); Assert.That(vm.Heap.GetCommittedField(obj, 0).AsInt, Is.EqualTo(2));
@@ -240,7 +240,7 @@ public sealed class TaskSchedulerTests
     [Test]
     public void VmTaskFailureSkipsCommitAndPersistsUntilRuntimeReset()
     {
-        var vm = Vm(); var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1));
+        var vm = Vm(); var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1)); vm.Heap.SetExternalReferenceCount(obj, 1); // decision 0087: the host holds obj across tick()
         vm.TaskPool.RegisterType("Worker"); var id = vm.TaskPool.Create("Worker"); var exception = new InvalidOperationException("run fault");
         vm.TaskScheduler.Bind("Worker", "run", (_, _) => { vm.Heap.SetVolatileField(obj, 0, AloeValue.FromInt(2)); throw exception; }); vm.TaskPool.Start(id);
         Assert.That(Assert.Throws<InvalidOperationException>(() => vm.Tick()), Is.SameAs(exception));
@@ -274,7 +274,7 @@ public sealed class TaskSchedulerTests
     {
         var module = new AloeCompiler().Compile("class Worker { field n: int; public async method write(): void { this.n = 9; print(9); } } function main(args: string[]): int { return 0; }");
         var vm = new AloeVm(module); var output = new List<string>(); vm.OutputWriter = output.Add;
-        var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1, typeName: "Worker"); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1));
+        var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1, typeName: "Worker"); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1)); vm.Heap.SetExternalReferenceCount(obj, 1); // decision 0087: the host holds obj across tick()
         var method = Array.FindIndex(module.Functions.ToArray(), function => function.Name.EndsWith(".write", StringComparison.Ordinal));
         Assert.That(method, Is.GreaterThanOrEqualTo(0)); vm.TaskPool.RegisterType("Driver"); var id = vm.TaskPool.Create("Driver");
         vm.TaskScheduler.Bind("Driver", "run", (_, _) =>

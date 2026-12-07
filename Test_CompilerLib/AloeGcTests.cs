@@ -153,8 +153,9 @@ public sealed class AloeGcTests
 
 
     [Test]
-    public void VmTick_UpdatesReferenceStateButDoesNotRunPhysicalGc()
+    public void VmTick_FreesUnreachableObjectsAndKeepsHostHeldOnes()
     {
+        // Decision 0087: tick() is a safepoint that frees unreachable objects; compaction stays with GC.require().
         var module = new Module(
             Array.Empty<AloeValue>(),
             new[] { new Instruction(EnumOpcode.Return) },
@@ -162,14 +163,18 @@ public sealed class AloeGcTests
             0);
         var vm = new AloeVm(module);
         var objectId = vm.Heap.Allocate(Fill(8, 0x5A));
+        var held = vm.Heap.Allocate(Fill(8, 0x5B));
+        vm.Heap.SetExternalReferenceCount(held, 1);
 
         vm.Tick();
 
-        Assert.That(vm.Heap.ObjectTable.ContainsKey(objectId), Is.True);
-        Assert.That(vm.Heap.GetEntry(objectId).IsDestructionCandidate, Is.True);
-
-        vm.RequireGc();
         Assert.That(vm.Heap.ObjectTable.ContainsKey(objectId), Is.False);
+        Assert.That(vm.Heap.ObjectTable.ContainsKey(held), Is.True);
+        Assert.That(vm.Heap.GetEntry(held).IsDestructionCandidate, Is.False);
+
+        vm.Heap.SetExternalReferenceCount(held, 0);
+        vm.Tick();
+        Assert.That(vm.Heap.ObjectTable.ContainsKey(held), Is.False);
     }
 
     [Test]
@@ -350,7 +355,7 @@ public sealed class AloeGcTests
     }
 
     [Test]
-    public void AloeNewObject_BecomesSweepCandidateAfterFunctionReturns()
+    public void AloeNewObject_IsFreedByTheNextTickAfterFunctionReturns()
     {
         const string source = """
 class Node {
@@ -382,9 +387,10 @@ function main(args: string[]): int {
 
         vm.RunFromEntryPoint();
 
+        // Decision 0087: tick() frees the dropped Node, so GC.require() finds nothing left to sweep.
         Assert.That(vm.Heap.ObjectTable.Count, Is.EqualTo(0));
-        Assert.That(logs.Any(x => x.Contains("Plan phase result: sweeps=1")), Is.True);
-        Assert.That(logs.Any(x => x.Contains("Tick end: swept=1")), Is.True);
+        Assert.That(logs.Any(x => x.Contains("Safepoint reclaim: swept=1")), Is.True);
+        Assert.That(logs.Any(x => x.Contains("Plan phase result: sweeps=1")), Is.False);
         Assert.That(logs.Any(x => x == "[GC] Finish: no active plan; no-op."), Is.True);
     }
 

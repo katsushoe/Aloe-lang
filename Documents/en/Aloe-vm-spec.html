@@ -651,6 +651,14 @@
       </div>
 <h3 id="lock-lifetime">4.11 Lifetime under the lock model (decision 0083, target)</h3>
 <p>This section replaces 4.4 and 4.6 when migration step 4 is implemented. Until then the prototype follows 4.1–4.10.</p>
+<p id="lock-lifetime-step4"><strong>Migration step 4 (decision 0087, implemented 2026-12-08).</strong> The VM meets the rules below with the mechanisms it already has:</p>
+<ul>
+<li>Only references from object fields and array elements are counted; references on stacks and in locals are examined only when objects are reclaimed.</li>
+<li>Instead of an index and a generation number, a reference is a 64-bit object number that is never reused, so a freed number never refers to another object and any access to it raises <code>InvalidReferenceException</code>. Changing to an index with a generation number remains a possible speed optimization that does not change behavior.</li>
+<li>The compiler emits no slot maps; the VM finds references by the reference tag on each stack and local value.</li>
+<li>Cycles are handled as Reference Groups. At the end of <code>tick()</code>, the VM frees every group that no other group, host reference or runtime root (stacks, CallBuffer arguments, pipes, Tasks) reaches, repeating in the same <code>tick()</code> while a freed group was the last holder of another group. Objects are freed, never moved. If the heap lifetime state has not changed since the previous safepoint, the reference graph is not examined.</li>
+<li><code>delete x;</code> still invalidates only the variable <code>x</code> (decision 0007); aliases stay usable, and the object is freed at the first safepoint after its last reference goes away.</li>
+</ul>
 <ul>
 <li>Only references held in fields, array elements and globals are reference-counted. Locals, arguments, temporaries and function calls do not change counts (deferred reference counting). This replaces the rule in 4.6 that references on the VM stack are counted.</li>
 <li>An object whose count reaches 0 goes into a candidate table. At a safepoint the VM scans the reference-typed slots of every Task stack, using slot maps emitted by the compiler, and frees only the candidates that nothing refers to. If the candidate table is empty, the scan is skipped.</li>
@@ -1552,8 +1560,9 @@ tick() return
 <h3 id="lock-tasks-safepoints">8.18 Tasks and safepoints</h3>
 <ul>
 <li>A Task can keep running across Ticks, like a C# thread or Task.</li>
-<li><code>tick()</code> is a safepoint. It frees objects that are no longer needed (4.11) and does no Volatile commit.</li>
-<li>The compiler inserts safepoint checks at loop heads and function calls.</li>
+<li><code>tick()</code> is a safepoint. It frees objects that are no longer needed (4.11) and does no Volatile commit. Since migration step 4 (decision 0087) the end of <code>tick()</code>, after the CallBuffers are drained and while no other VMThread runs, frees unreachable objects; until step 5 it still performs the Volatile commit of 8.12.</li>
+<li><code>GC.require()</code> is also a safepoint. It frees objects and, within its budget, moves objects and releases Banks as in 8.12.1; <code>GC.finish()</code> completes that work.</li>
+<li>The compiler inserts safepoint checks at loop heads and function calls. These checks are added in migration step 5, when VMThreads start running across Ticks.</li>
 <li>A parallel <code>map</code> does not lock elements automatically.</li>
 </ul>
 <h3 id="lock-removed">8.19 Removed in migration step 5</h3>
@@ -1568,7 +1577,7 @@ tick() return
 </ul>
 <h3 id="lock-vm-open">8.21 Open issues</h3>
 <ol>
-<li>How <code>GC.require()</code> / <code>GC.finish()</code> (8.12.1) relate to safepoints: decided in migration step 4.</li>
+<li>How <code>GC.require()</code> / <code>GC.finish()</code> (8.12.1) relate to safepoints: decided by decision 0087 (8.18). <code>tick()</code> frees without moving; <code>GC.require()</code> frees and moves within its budget; <code>GC.finish()</code> completes the work.</li>
 <li>Task notifications and <code>on error</code> without the CallBuffer: decided in migration step 5.</li>
 </ol>
     </section>

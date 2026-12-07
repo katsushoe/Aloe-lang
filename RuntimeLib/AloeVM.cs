@@ -3063,6 +3063,9 @@ namespace Aloe.RuntimeLib
 
             var committedFields = Heap.CommitVolatileFields() + CommitStaticStates();
             var rootCount = RefreshRuntimeTemporaryRoots();
+            // Decision 0087: tick() is a safepoint; no other VMThread runs here, so unreachable objects are freed now.
+            GarbageCollector.LogWriter = TraceWriter;
+            GarbageCollector.ReclaimUnreachable();
             var update = GarbageCollector.ReferenceGraph.Update();
 
             if (TraceEnabled)
