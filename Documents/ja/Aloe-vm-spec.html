@@ -566,6 +566,7 @@
         <li>ヒープ Object は ObjectId / Handle で識別し、Bank 内の連続 Heap Slot を占有する。ObjectId / Handle は Object の物理 Bank / Heap Slot 位置とは独立である。</li>
         <li>Bank 内の Object 開始位置は常に 8 バイト境界となる。Object table は物理位置を Bank と Heap Slot index で表現してよい。</li>
         <li>Bank の具体的なサイズ、Heap Slot 数、free-list 構造は実装詳細とする。</li>
+        <li id="heap-large-objects">配列・List・Set・Map の要素数と、ヒープ Object の大きさには、ホストが使えるメモリ以外の上限はありません。C# 実装 VM の通常の Bank は128個の Heap Slot を持ちます。それより多くの Slot が要る Object（128要素を超える List・Set・Map・配列など）には、その Object 専用の Bank を、容量を2のべき乗に切り上げて作ります。128 Slot を超えたまま伸び縮みするコレクションは、その容量に収まる間は同じ場所で大きさを変え、収まらなければ新しい専用の Bank へ移ります。128 Slot 以下の Object は専用の Bank を使いません。専用の Bank は、その Object が <code>tick()</code> の安全点で回収されたとき、または Object がそこから移ったときに解放します（CR-2026-12-08）。List・Set・Map を変更すると、今もコレクション全体を写し直すため、1回の変更に要素数に比例した時間がかかります。</li>
         <li>本節の <strong>Heap Slot</strong> は、VM stack / call frame 上の local slot や value slot とは別の概念である。</li>
       </ul>
 

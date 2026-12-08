@@ -534,6 +534,7 @@
         <li>Heap Objects are identified by ObjectId / Handle and occupy contiguous Heap Slots within a Bank. ObjectId / Handle is independent of the physical Bank / Heap Slot location.</li>
         <li>Object starting positions within a Bank are always aligned to an 8-byte boundary. The Object table may represent physical location as a Bank plus Heap Slot index.</li>
         <li>Exact Bank sizes, Heap Slot counts, and free-list structures are implementation details.</li>
+        <li id="heap-large-objects">There is no limit on the number of elements of an array, List, Set or Map, or on the size of any heap Object, other than the memory available to the host. In the C# VM an ordinary Bank holds 128 Heap Slots; an Object that needs more slots (for example a List, Set, Map or array of more than 128 elements) gets a dedicated Bank of its own whose capacity is the next power of two. A growing or shrinking collection that stays above 128 slots is resized in place while it fits that capacity, and otherwise moves to a new dedicated Bank. Objects of 128 slots or fewer never use a dedicated Bank. A dedicated Bank is released when its Object is reclaimed at a <code>tick()</code> safepoint or moves out of it (CR-2026-12-08). A change to a List, Set or Map still copies the whole collection, so each change costs time proportional to its size.</li>
         <li>The <strong>Heap Slot</strong> defined in this section is distinct from local slots or value slots on the VM stack / call frame.</li>
       </ul>
 

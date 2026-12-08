@@ -210,6 +210,7 @@ namespace Aloe.RuntimeLib
             }
             if (swept > 0)
             {
+                _heap.FreeEmptyDedicatedBanks(); // CR-2026-12-08: a large object's own Bank goes with it.
                 _activePlan = null;
                 Log($"Safepoint reclaim: swept={swept}, objects={_heap.ObjectTable.Count}.");
             }

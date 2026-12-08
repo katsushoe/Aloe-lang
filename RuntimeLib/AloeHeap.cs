@@ -61,7 +61,7 @@ namespace Aloe.RuntimeLib
             if (fieldCount < 0) throw new ArgumentOutOfRangeException(nameof(fieldCount));
             var physicalBytes = Math.Max(data.Length, fieldCount * HeapSlotSize);
             var slotCount = GetRequiredSlotCount(physicalBytes);
-            var bank = FindBankWithCapacity(slotCount) ?? CreateBank();
+            var bank = AcquireBank(slotCount);
             var startSlot = bank.Allocate(slotCount);
             bank.Write(startSlot, slotCount, data);
 
@@ -171,13 +171,26 @@ namespace Aloe.RuntimeLib
                 if (requiredSlots != entry.SlotCount)
                 {
                     var oldBank = GetBank(entry.BankId);
-                    var newBank = FindBankWithCapacity(requiredSlots) ?? CreateBank();
-                    var newStart = newBank.Allocate(requiredSlots);
                     var data = oldBank.Read(entry.StartSlot, entry.DataSizeBytes);
-                    newBank.Write(newStart, requiredSlots, data);
-                    oldBank.Release(entry.StartSlot, entry.SlotCount);
-                    entry.BankId = newBank.BankId;
-                    entry.StartSlot = newStart;
+                    if (IsDedicatedBank(oldBank) && entry.StartSlot == 0 && oldBank.UsedSlotCount == entry.SlotCount &&
+                        requiredSlots > BankSlotCapacity && requiredSlots <= oldBank.SlotCapacity)
+                    {
+                        // A large collection alone in its dedicated Bank grows or shrinks in place.
+                        oldBank.Release(0, entry.SlotCount);
+                        oldBank.Reserve(0, requiredSlots);
+                        oldBank.Write(0, requiredSlots, data);
+                    }
+                    else
+                    {
+                        var newBank = AcquireBank(requiredSlots);
+                        var newStart = newBank.Allocate(requiredSlots);
+                        newBank.Write(newStart, requiredSlots, data);
+                        oldBank.Release(entry.StartSlot, entry.SlotCount);
+                        entry.BankId = newBank.BankId;
+                        entry.StartSlot = newStart;
+                        if (IsDedicatedBank(oldBank) && oldBank.UsedSlotCount == 0)
+                            _banks.Remove(oldBank);
+                    }
                     entry.SlotCount = requiredSlots;
                 }
                 entry.ResizeFields(values, volatileState);
@@ -397,11 +410,13 @@ namespace Aloe.RuntimeLib
                     ?? throw new KeyNotFoundException($"Unknown BankId: {bankId}.");
         }
 
-        internal AloeHeapBank CreateBank()
+        internal AloeHeapBank CreateBank() => CreateBank(BankSlotCapacity);
+
+        private AloeHeapBank CreateBank(int slotCapacity)
         {
             lock (_gate)
             {
-            var bank = new AloeHeapBank(_nextBankId++, BankSlotCapacity);
+            var bank = new AloeHeapBank(_nextBankId++, slotCapacity);
             _banks.Add(bank);
             return bank;
             }
@@ -455,7 +470,39 @@ namespace Aloe.RuntimeLib
         }
 
         private AloeHeapBank? FindBankWithCapacity(int slotCount)
-            => _banks.FirstOrDefault(x => x.TryFindFreeRange(slotCount, out _));
+            => _banks.FirstOrDefault(x => !IsDedicatedBank(x) && x.TryFindFreeRange(slotCount, out _));
+
+        /// <summary>
+        /// CR-2026-12-08: an object that fits in BankSlotCapacity slots uses the ordinary Banks as before. A larger
+        /// object (a List, Set, Map or array of more than BankSlotCapacity elements) gets a Bank of its own whose
+        /// capacity is the next power of two, so a growing collection can resize in place. There is no size limit
+        /// other than .NET array limits.
+        /// </summary>
+        private AloeHeapBank AcquireBank(int slotCount)
+        {
+            if (slotCount <= BankSlotCapacity)
+                return FindBankWithCapacity(slotCount) ?? CreateBank();
+            var capacity = slotCount <= 1 << 30 ? (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)slotCount) : slotCount;
+            return CreateBank(capacity);
+        }
+
+        /// <summary>A Bank larger than BankSlotCapacity, created for one large object.</summary>
+        private bool IsDedicatedBank(AloeHeapBank bank) => bank.SlotCapacity > BankSlotCapacity;
+
+        /// <summary>
+        /// Removes dedicated Banks that no longer hold any object (called after the safepoint reclaim). Ordinary
+        /// Banks stay until GC.require() frees them.
+        /// </summary>
+        internal int FreeEmptyDedicatedBanks()
+        {
+            lock (_gate)
+            {
+                var removed = _banks.RemoveAll(x => IsDedicatedBank(x) && x.UsedSlotCount == 0);
+                if (removed > 0)
+                    _allocationVersion++;
+                return removed;
+            }
+        }
     }
 
     public sealed class AloeObjectTableEntry
