@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-12-08 JST
 Adopted: 2026-12-08 JST, user answers「今のまま (推奨)」「一旦asyncを削除」「その場で実行 (推奨)」「すべて削除」.
-Implementation status: Not started. Implemented in three parts (5a, 5b, 5c below), each committed separately with all tests passing.
+Implementation status: 5a implemented 2026-12-08 (synchronous public instance, static, interface, trait and virtual / override methods; Syscall InstanceDispatchCall 87; Test_CompilerLib/PublicSyncMethodTests.cs; EN/JA language spec 19.4 and VM spec 8.4 notes; evidence `.local/lock-step5a-20261208/acceptance.json`). 5b and 5c are not started. Each part is committed separately with all tests passing.
 Related: 決定0083（1・13・14・16、タスクとTick）、0084（段階3）、0087（段階4）、0051（Task）、0052（Task の通知の効果）、0065（CallBuffer.onError と Tick の失敗）. Rubric: 対象外（決定0083の移行）。
 
 ## 問題

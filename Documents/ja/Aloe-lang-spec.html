@@ -2573,6 +2573,7 @@ foreach (r in results) {
       <li>private / protected instance method、通常 function、通常 static method は同期実行でき、戻り値を持てる。</li>
       <li>Host 状態を同期的に問い合わせる static Query（例: Keyboard.isDown）を提供できるが、Host 側の Thread Safety は未決事項とする。</li>
     </ul>
+    <div class="note" id="lock-step5a-status">実装状況（決定0088、段階5a、2026-12-08）：public のインスタンスメソッド・static メソッド・interface と trait のメソッド・<code>virtual</code> / <code>override</code> のメソッドを、<code>async</code> を付けずに宣言できます。private のメソッドと同じく呼んだ場所ですぐ実行し、戻り値を持てます。引数と戻り値の型は private のメソッドと同じ規則です（オブジェクト・配列・enum・struct も使えます）。クラスや interface の型の変数を通した呼び出しは、実行時のクラスの実装を選びます。<code>async</code> が残っている間（段階5bまで）は次のとおりです。戻り値のある interface の操作は同期の public メソッドで実装します。<code>void</code> の操作はどちらでも実装できます。<code>override</code> は、継承元のメソッドと <code>async</code> の有無を合わせます。public の <code>async</code> メソッドは今までどおり <code>void</code> だけを返し、CallBuffer に積まれます。</div>
 
 
 

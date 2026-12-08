@@ -1163,6 +1163,9 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.HostCall:
                     InvokeExtern();
                     break;
+                case EnumSyscall.InstanceDispatchCall:
+                    DispatchInstanceCall();
+                    break;
                 case EnumSyscall.ErrorHandlerSet:
                     SetReportingErrorHandler();
                     break;
@@ -3335,6 +3338,71 @@ namespace Aloe.RuntimeLib
             {
                 _synchronousCallDepth--;
             }
+        }
+
+        /// <summary>
+        /// Decision 0088 step 5a: resolve a public method by the target's runtime class. A synchronous implementation is
+        /// entered like a CALL instruction (no nested run loop); an async implementation is enqueued in the CallBuffer.
+        /// </summary>
+        private void DispatchInstanceCall()
+        {
+            var argumentCountValue = Pop();
+            var dispatchIndexValue = Pop();
+            if (!argumentCountValue.IsInt || argumentCountValue.AsInt < 0 || argumentCountValue.AsInt > int.MaxValue)
+                throw new VmException("Instance dispatch expects a non-negative argument count.");
+            if (!dispatchIndexValue.IsInt || dispatchIndexValue.AsInt < 0 || dispatchIndexValue.AsInt >= _module.Constants.Count ||
+                !_module.Constants[(int)dispatchIndexValue.AsInt].IsString)
+                throw new VmException("Instance dispatch expects a dispatch descriptor string constant.");
+            var descriptor = _module.Constants[(int)dispatchIndexValue.AsInt].AsString;
+
+            var argumentCount = (int)argumentCountValue.AsInt;
+            var arguments = new AloeValue[argumentCount];
+            for (var i = argumentCount - 1; i >= 0; i--)
+                arguments[i] = Pop();
+            var target = Pop();
+            if (!target.IsObject)
+                throw new VmException($"Instance dispatch expects an object target; found {target.Kind}.");
+
+            var typeName = Heap.GetEntry(target.AsObjectId).TypeName
+                ?? throw new VmException("Instance dispatch target has no runtime class type name.");
+            var functionIndex = -1;
+            var isAsync = false;
+            foreach (var entry in descriptor.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var separator = entry.LastIndexOf('=');
+                if (separator <= 0)
+                    throw new VmException("Instance dispatch descriptor is malformed.");
+                var indexText = entry[(separator + 1)..];
+                var entryAsync = indexText.StartsWith('@');
+                if (!int.TryParse(entryAsync ? indexText[1..] : indexText, out var candidateIndex))
+                    throw new VmException("Instance dispatch descriptor is malformed.");
+                if (string.Equals(entry[..separator], typeName, StringComparison.Ordinal))
+                {
+                    functionIndex = candidateIndex;
+                    isAsync = entryAsync;
+                    break;
+                }
+            }
+            if ((uint)functionIndex >= (uint)_module.Functions.Count)
+                throw new VmException($"No method implementation is registered for runtime type '{typeName}'.");
+
+            if (isAsync)
+            {
+                lock (_callBufferGate)
+                {
+                    ThrowIfTickFaulted();
+                    _instanceCallBuffer.Enqueue(new PendingInstanceCall(target.AsObjectId, functionIndex, arguments));
+                    Monitor.PulseAll(_callBufferGate);
+                }
+                return;
+            }
+
+            var caller = CurrentFrame ?? throw new VmException("Instance dispatch requires an active caller frame.");
+            Push(target);
+            foreach (var argument in arguments)
+                Push(argument);
+            var instruction = new Instruction(EnumOpcode.Call, functionIndex);
+            new CallCommand().Execute(this, caller, in instruction);
         }
 
         private void InvokeInstanceFunctionSynchronously(

@@ -260,7 +260,6 @@ interface Rw { property Value: int { get; set; } }
     [TestCase("interface A { property P: int { get { return 1; } } }", "have no bodies")]
     [TestCase("interface A { property P: int { set; } }", "expected 'get'")]
     [TestCase("interface A { property P: int[] { get; set; } }", "seven scalar types only")]
-    [TestCase("interface A { method f(): int; }", "require void returns")]
     [TestCase("interface A { method f(): void { } }", "")]
     [TestCase("interface A { public method f(): void; }", "async method and property contracts")]
     public void InvalidInterfaceDeclarations_AreRejected(string declarations, string message)

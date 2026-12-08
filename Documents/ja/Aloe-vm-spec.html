@@ -1397,6 +1397,7 @@ Section:
         <li>CallBuffer 追加は排他制御し、Buffer entry は記録順に実行する。</li>
         <li>CallBuffer entry は target Object と Object Reference argument を Call 完了まで Strong Reference として保持する。</li>
       </ul>
+      <p id="lock-step5a-vm"><strong>移行の段階5a（決定0088、2026-12-08実装）。</strong> 同期の public メソッドは、<code>CALL</code> 命令と同じくすぐに実行します。実行時のクラスが必要な呼び出し（<code>virtual</code> メソッドと interface の操作）は <code>Syscall InstanceDispatchCall</code>（87）を使います。コンパイラは、受け手・引数・記述子の文字列 <code>Class=index;Class=@index</code>（<code>@</code> は <code>async</code> の実装の印）の定数番号・引数の数を積みます。VMは受け手の実行時のクラスを調べ、同期の実装ならすぐに実行し、<code>async</code> の実装なら今までどおり CallBuffer に積みます。CallBuffer は段階5bで削除します。</p>
 
 
       <h3>8.5 CallBuffer 順序と決定論</h3>

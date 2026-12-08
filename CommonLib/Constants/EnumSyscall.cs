@@ -235,6 +235,10 @@ namespace Aloe.CommonLib.Constants
         /// the host registered under that name with the current frame's arguments; push its result unless it returns void.
         /// A host exception becomes HostException.</summary>
         HostCall = 86,
+        /// <summary>Decision 0088 step 5a: pop the argument count, a dispatch descriptor constant index
+        /// ("Class=index;Class=@index", '@' marking an async implementation), the arguments and the target object. Calls the
+        /// implementation of the target's runtime class at once, or enqueues it when that implementation is async.</summary>
+        InstanceDispatchCall = 87,
 
         // 将来拡張:
         // WriteStderr = 2,

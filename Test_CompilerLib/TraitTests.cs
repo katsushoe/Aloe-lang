@@ -176,7 +176,6 @@ function main(args: string[]): int { return 0; }
     [TestCase("trait A { public property P: int { get { return 1; } } }", "Traits may declare only methods")]
     [TestCase("trait A { public static async method s(): void { } }", "cannot be static")]
     [TestCase("trait A { public virtual async method v(): void { } }", "cannot be virtual")]
-    [TestCase("trait A { public method p(): void { } }", "must be declared async")]
     [TestCase("trait A { private async method p(): void { } }", "Only public async trait methods")]
     [TestCase("trait A { public async method p(): int { return 1; } }", "must return void")]
     [TestCase("trait A { method p(): void; }", "need a body")]

@@ -2281,6 +2281,7 @@ foreach (r in results) {
       <li>Private / protected instance methods, ordinary functions, and ordinary static methods execute synchronously and may return values.</li>
       <li>A Host-state synchronous static Query such as Keyboard.isDown may be provided; Host-side Thread Safety requirements remain an open issue.</li>
     </ul>
+    <div class="note" id="lock-step5a-status">Implementation status (decision 0088, step 5a, 2026-12-08): public instance methods, static methods, interface and trait methods, and <code>virtual</code> / <code>override</code> methods can be declared without <code>async</code>. They run at the call site, like private methods, and may return values; their parameter and result types follow the private method rules (objects, arrays, enums and structs included). A call through a variable of a class or interface type picks the implementation of the runtime class. While <code>async</code> remains (until step 5b): an interface operation with a result must be implemented by a synchronous public method, a <code>void</code> operation may be implemented by either kind, an <code>override</code> must match whether the inherited method is <code>async</code>, and a public <code>async</code> method must still return <code>void</code> and is still queued in the CallBuffer.</div>
 
 
 

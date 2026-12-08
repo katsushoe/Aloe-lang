@@ -1392,6 +1392,7 @@ Section:
         <li>CallBuffer append is mutually exclusive and entries execute in recorded order.</li>
         <li>A CallBuffer entry holds its target Object and Object Reference arguments as Strong References until Call completion.</li>
       </ul>
+      <p id="lock-step5a-vm"><strong>Migration step 5a (decision 0088, implemented 2026-12-08).</strong> Synchronous public methods are entered at once, like the <code>CALL</code> instruction. A call that needs the runtime class (<code>virtual</code> methods and interface operations) uses <code>Syscall InstanceDispatchCall</code> (87): the compiler pushes the receiver, the arguments, the constant index of a descriptor string <code>Class=index;Class=@index</code> (<code>@</code> marks an <code>async</code> implementation) and the argument count. The VM looks up the runtime class of the receiver, then enters a synchronous implementation at once or enqueues an <code>async</code> one in the CallBuffer as before. The CallBuffer is removed in step 5b.</p>
 
 
       <h3>8.5 CallBuffer ordering and determinism</h3>

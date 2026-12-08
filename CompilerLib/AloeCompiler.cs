@@ -106,7 +106,8 @@ namespace Aloe.CompilerLib
             bool IsErrorHandler = false,
             bool IsFieldInitializer = false,
             bool IsGuarded = false,
-            bool IsExtern = false);
+            bool IsExtern = false,
+            bool IsPublicSync = false);
 
 
         private sealed record FieldSignature(string Name, int Index, ExprType Type, string? ClassName = null,
@@ -959,8 +960,6 @@ namespace Aloe.CompilerLib
                     ExpectAt(ref position, TokenKind.RParen);
                     ExpectAt(ref position, TokenKind.Colon);
                     var returnType = ScanType(ref position, allowVoid: true, out var returnClassName);
-                    if (returnType != ExprType.Void)
-                        throw Error(name, "Interface operations currently require void returns, matching public async methods.");
                     ExpectAt(ref position, TokenKind.Semicolon);
 
                     var contract = new FunctionSignature(
@@ -973,8 +972,11 @@ namespace Aloe.CompilerLib
                         IsMain: false,
                         DeclaringClass: interfaceInfo.Name,
                         ReturnClassName: returnClassName,
-                        IsPublicAsync: true,
-                        IsVirtual: true);
+                        // Decision 0088 step 5a: a void operation accepts async or synchronous public implementations
+                        // (dispatched by the runtime class); an operation with a result needs synchronous ones.
+                        IsPublicAsync: returnType == ExprType.Void,
+                        IsVirtual: true,
+                        IsPublicSync: returnType != ExprType.Void);
                     interfaceInfo.Methods.Add(new MethodSignature(name.Lexeme, contract));
                 }
                 position++; // interface }
@@ -1253,8 +1255,6 @@ namespace Aloe.CompilerLib
                             throw Error(token, "Only public static methods are supported by the current static method subset.");
                         if (sawStatic && !sawAsync && _forWasm && externToken == null)
                             throw Error(token, "Synchronous static methods are unsupported by direct WASM.");
-                        if (!sawStatic && sawPublic && !sawAsync)
-                            throw Error(token, "Public instance methods must be declared async.");
                         if (!sawStatic && sawAsync && !sawPublic)
                             throw Error(token, "Only public async instance methods are supported; private/protected methods are synchronous.");
                         position++;
@@ -1269,8 +1269,10 @@ namespace Aloe.CompilerLib
                             throw Error(methodName, $"Method '{methodName.Lexeme}' does not override an inherited virtual method.");
                         if (!sawOverride && inheritedMethod != null)
                             throw Error(methodName, $"Method '{methodName.Lexeme}' already exists in a base class; declare override for a virtual method.");
-                        if ((sawVirtual || sawOverride) && (sawStatic || !sawPublic || !sawAsync))
-                            throw Error(methodName, "virtual and override are supported only on public async instance methods.");
+                        if ((sawVirtual || sawOverride) && (sawStatic || !sawPublic))
+                            throw Error(methodName, "virtual and override are supported only on public instance methods.");
+                        if (sawOverride && inheritedMethod!.Function.IsPublicAsync != sawAsync)
+                            throw Error(methodName, $"Override '{classInfo.Name}.{methodName.Lexeme}' must match whether the inherited method is async.");
 
                         ExpectAt(ref position, TokenKind.LParen);
                         var parameters = new List<ParameterSignature>();
@@ -1292,10 +1294,6 @@ namespace Aloe.CompilerLib
                         ExpectAt(ref position, TokenKind.RParen);
                         ExpectAt(ref position, TokenKind.Colon);
                         var returnType = ScanType(ref position, allowVoid: true, out var returnClassName);
-                        if (sawStatic && !sawAsync && externToken == null &&
-                            (parameters.Any(x => !IsStaticScalarType(x.Type)) ||
-                             returnType != ExprType.Void && !IsStaticScalarType(returnType)))
-                            throw Error(methodName, "Synchronous static methods support scalar parameters and scalar or void results only.");
                         if (sawPublic && sawAsync && returnType != ExprType.Void)
                             throw Error(methodName, "public async methods must return void.");
                         if (sawOverride && !HasMatchingMethodSignature(inheritedMethod!.Function, parameters, returnType, returnClassName))
@@ -1330,7 +1328,8 @@ namespace Aloe.CompilerLib
                             ReturnClassName: returnClassName,
                             IsPublicAsync: sawPublic && sawAsync && !sawStatic,
                             IsPublicStaticAsync: sawPublic && sawAsync && sawStatic,
-                            IsStaticMethod: sawStatic);
+                            IsStaticMethod: sawStatic,
+                            IsPublicSync: sawPublic && !sawAsync && !sawStatic);
                         methodFunction = methodFunction with { IsVirtual = sawVirtual || sawOverride, IsGuarded = guardedToken != null };
                         _functions.Add(methodFunction);
                         if (sawStatic && !sawAsync)
@@ -1384,11 +1383,12 @@ namespace Aloe.CompilerLib
                     foreach (var required in _interfaces[interfaceName].Methods)
                     {
                         var implementation = FindMethod(classInfo.Name, required.Name);
-                        if (implementation?.Function.IsPublicAsync != true ||
+                        if (implementation == null || !IsPublicInstanceMethod(implementation.Function) ||
+                            required.Function.IsPublicSync && !implementation.Function.IsPublicSync ||
                             !HasMatchingMethodSignature(required.Function, implementation.Function.Parameters,
                                 implementation.Function.ReturnType, implementation.Function.ReturnClassName))
                             throw Error(classToken,
-                                $"Class '{classInfo.Name}' must provide public async method '{required.Name}' matching interface '{interfaceName}'.");
+                                $"Class '{classInfo.Name}' must provide public {(required.Function.IsPublicSync ? "" : "async or synchronous ")}method '{required.Name}' matching interface '{interfaceName}'.");
                     }
                     ValidateInterfacePropertyImplementations(classInfo, classToken, interfaceName);
                 }
@@ -1787,6 +1787,13 @@ namespace Aloe.CompilerLib
                     if (targetType.InstanceSlot is int slot)
                         ParseInstanceAsyncMethodCallStatement(new LocalInfo(slot, ExprType.Object, targetType.TypeName),
                             classInfo.Name, FindMethod(classInfo.Name, member.Lexeme), member);
+                    else if (classInfo.SynchronousStaticMethods.FirstOrDefault(x => x.Name == member.Lexeme) is { } staticMethod)
+                    {
+                        var staticResult = ParseResolvedFunctionCall(member, staticMethod.Function, requireValue: false, isInstanceSelfCall: false);
+                        if (staticResult != ExprType.Void)
+                            throw Error(member, "Ignoring a non-void static method result is not supported.");
+                        Expect(TokenKind.Semicolon);
+                    }
                     else
                         ParseStaticAsyncMethodCallStatement(classInfo, member);
                     return true;
@@ -3604,11 +3611,16 @@ namespace Aloe.CompilerLib
 
             private void ParseInstanceAsyncMethodCallStatement(LocalInfo target, string declaredTypeName, MethodSignature? method, AloeToken member)
             {
+                if (method == null || !IsPublicInstanceMethod(method.Function))
+                    throw Error(member, NotPublicInstanceMethodMessage(declaredTypeName, member));
+                if (UsesSynchronousCallPath(declaredTypeName, method.Function, member.Lexeme))
+                {
+                    Emit(EnumOpcode.LoadLocal, target.Slot);
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
+                    ParsePublicMethodStatementTail(declaredTypeName, method.Function, member);
+                    return;
+                }
                 if (InTask && _taskProtectedDepth > 0) throw Error(member, "Task try/catch/finally permits synchronous calls only.");
-                if (method?.Function.IsPublicAsync != true)
-                    method = null;
-                if (method == null)
-                    throw Error(member, $"'{declaredTypeName}.{member.Lexeme}' is not a public async instance method.");
 
                 var function = method.Function;
                 Emit(EnumOpcode.LoadLocal, target.Slot);
@@ -4324,7 +4336,10 @@ namespace Aloe.CompilerLib
                     Emit(EnumOpcode.LoadLocal, target.Slot);
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                     Expect(TokenKind.Dot);
-                    return ParseInterfacePropertyRead(target.ClassName, Expect(TokenKind.Identifier));
+                    var interfaceMember = Expect(TokenKind.Identifier);
+                    if (Check(TokenKind.LParen))
+                        return ParsePublicMethodValue(target.ClassName, interfaceMember);
+                    return ParseInterfacePropertyRead(target.ClassName, interfaceMember);
                 }
 
                 if (!_classes.TryGetValue(target.ClassName, out var classInfo))
@@ -4334,6 +4349,8 @@ namespace Aloe.CompilerLib
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                 Expect(TokenKind.Dot);
                 var member = Expect(TokenKind.Identifier);
+                if (Check(TokenKind.LParen) && !classInfo.IsTask)
+                    return ParsePublicMethodValue(classInfo.Name, member);
                 var property = FindProperty(classInfo.Name, member.Lexeme);
                 if (property == null && !classInfo.IsTask && FindField(classInfo.Name, member.Lexeme) != null)
                     return ParseOwnedFieldRead(target, targetToken, member);
@@ -4372,6 +4389,8 @@ namespace Aloe.CompilerLib
                 var property = FindProperty(className, member.Lexeme);
                 Emit(EnumOpcode.LoadLocal, slot);
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
+                if (property == null && Check(TokenKind.LParen) && _classes.TryGetValue(className, out var withClass) && !withClass.IsTask)
+                    return ParsePublicMethodValue(className, member);
                 if (property != null)
                 {
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);

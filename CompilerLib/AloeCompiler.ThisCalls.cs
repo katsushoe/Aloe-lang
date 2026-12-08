@@ -1,4 +1,5 @@
-﻿using Aloe.CompilerLib.Lexer;
+﻿using Aloe.CommonLib.Constants;
+using Aloe.CompilerLib.Lexer;
 
 namespace Aloe.CompilerLib;
 
@@ -28,6 +29,11 @@ public sealed partial class AloeCompiler
             var target = ParseThisClassMethodTarget();
             if (target.Method.Function.IsPublicAsync)
                 throw Error(target.Member, "Public async instance methods are commands and cannot be used as values.");
+            if (target.Method.Function is { IsPublicSync: true, IsVirtual: true })
+            {
+                Emit(EnumOpcode.LoadLocal, 0);
+                return ParsePublicMethodCall(target.ClassName, target.Method.Function, target.Member, requireValue: true);
+            }
             return ParseResolvedFunctionCall(target.Member, target.Method.Function, requireValue: true, isInstanceSelfCall: true);
         }
 
@@ -38,6 +44,12 @@ public sealed partial class AloeCompiler
             {
                 ParseInstanceAsyncMethodCallStatement(new LocalInfo(0, ExprType.Object, target.ClassName),
                     target.ClassName, target.Method, target.Member);
+                return;
+            }
+            if (target.Method.Function is { IsPublicSync: true, IsVirtual: true })
+            {
+                Emit(EnumOpcode.LoadLocal, 0);
+                ParsePublicMethodStatementTail(target.ClassName, target.Method.Function, target.Member);
                 return;
             }
             var type = ParseResolvedFunctionCall(target.Member, target.Method.Function,

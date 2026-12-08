@@ -23,12 +23,8 @@ class Shop { public static async method price(id: int): int { return 1; } }
 function main(args: string[]): int { return 0; }
 """);
 
-    [Test]
-    public void InterfaceAsyncContractCannotReturnAValue()
-        => Rejects("""
-interface Pricing { method price(id: int): int; }
-function main(args: string[]): int { return 0; }
-""");
+    // Decision 0088 step 5a: an interface operation with a result is a synchronous contract, so
+    // "interface Pricing { method price(id: int): int; }" is valid (see PublicSyncMethodTests).
 
     [Test]
     public void TaskMethodCannotReturnAValue()
