@@ -204,7 +204,7 @@ function main(args: string[]): int {
 
 ## Object / Tick / CallBuffer VM (Design Draft)
 
-> Decision 0088 step 5b (2026-12-08) removed `async`, the CallBuffer, Tick Quiescence and the class, static and Task `on error` handlers. Every method runs at the call site, and `tick()` calls `run()` of each running Task once. This section records the earlier draft; Volatile / Committed State is removed in step 5c. See language spec chapter 19 and VM spec chapter 8.
+> Decision 0088 step 5b (2026-12-08) removed `async`, the CallBuffer, Tick Quiescence and the class, static and Task `on error` handlers. Every method runs at the call site, and `tick()` calls `run()` of each running Task once. Step 5c (2026-12-08) removed Volatile / Committed State and the Tick Commit: a write is visible at once, and a failed `tick()` keeps what was written. This section records the earlier draft. See language spec chapter 19 and VM spec chapter 8.
 
 
 Aloe's parallel execution model uses the **class Object as the ownership unit for Mutable State**.
@@ -512,7 +512,7 @@ Implemented compiler subset: fixed-length int[]/bool[]/byte[]/char[]/float[]/dec
 
 
 - Finalize the instruction set (opcodes) and AloeBC binary format
-- Implement Volatile / Committed State and Tick Commit
+- ~~Implement Volatile / Committed State and Tick Commit~~ (implemented, then removed by decision 0088 step 5c)
 - Implement Reference Counting / Reference Groups / Destruction Candidates
 - Implement a reference C# VM including a simple GC
 

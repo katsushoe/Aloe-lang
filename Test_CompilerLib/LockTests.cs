@@ -353,10 +353,10 @@ function main(args: string[]): int { return 0; }
         Assert.That(CompileFilesError(notListed, options), Does.Contain("cannot own class"));
     }
 
-    // ---- Volatile State coexistence ----
+    // ---- Field writes are visible at once (decision 0088) ----
 
     [Test]
-    public void Own_ReadsTheLatestVolatileValue_PropertyReadsTheCommittedValue()
+    public void Own_WriteIsVisibleAtOnceToPropertyReads()
     {
         var (output, _) = Run(Counter + """
 class Writer {

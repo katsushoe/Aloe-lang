@@ -564,7 +564,7 @@
 
 
       <h3>4.4 Committed / Volatile lifetime of Reference members</h3>
-<div class="note" id="lock-reference-members">Decision 0083: removed in migration step 5 together with Volatile State.</div>
+<div class="note" id="lock-reference-members">Decision 0083: removed in migration step 5 together with Volatile State. Step 5c (decision 0088, 2026-12-08) removed it: a Reference member write replaces the old edge at once.</div>
       <ul>
         <li>Object Reference members follow the same Committed / Volatile rules as other members.</li>
         <li>If a Reference member changes during a Tick, the owner Object sees the Volatile Reference while external Properties continue to observe the Committed Reference until Tick end.</li>
@@ -666,7 +666,7 @@
 <li>A reference is a pair of an object-table index and a generation number. Freeing an entry marks the object as no longer needed and advances the generation. Every access compares the generation; a mismatch, a marked object or freed storage raises <code>InvalidReferenceException</code>. A freed entry is reused only after the safepoint.</li>
 <li>Where the compiler proves the same reference was checked just before, the comparison may be skipped.</li>
 <li>There are no raw pointers, no weak references and no explicit free.</li>
-<li>The object-table entry gains lock bookkeeping, created the first time the object is locked (8.17). Volatile State, dirty-field overlays and CallBuffer metadata (4.2) are removed in migration step 5.</li>
+<li>The object-table entry gains lock bookkeeping, created the first time the object is locked (8.17). Volatile State, dirty-field overlays and CallBuffer metadata (4.2) are removed in migration step 5 (CallBuffer metadata in 5b; Volatile State and the dirty-field overlay in 5c, where each entry keeps one field array).</li>
 <li>Direct WASM relies on WasmGC references, which never dangle, so it needs no generation check (4.10).</li>
 </ul>
     </section><section id="vm-ch5" class="chapter">
@@ -1345,7 +1345,8 @@ Section:
         Another Object obtains state through public properties and requests state changes through public async methods.
       </p>
 <div class="note" id="lock-model-status">Decision 0083 (accepted 2026-12-05) replaces the Volatile State / CallBuffer / Tick Commit model of this chapter with lock-based synchronization. Sections 8.17–8.21 define the target model. Sections 8.1–8.16 describe the model the prototype implements today; they stay in effect until migration step 5 removes it. Migration steps: 3 lock / guarded / own / owners alongside the CallBuffer; 4 deferred reference counting, generation-numbered references, stack slot maps and safepoint checks; 5 removal of Volatile State / CallBuffer / Tick Commit / Quiescence; 6 direct WASM. Each step gets its own decision record. Host synchronous queries (8.15) stay.</div>
-<div class="note" id="lock-step5b-vm">Migration step 5b (decision 0088, implemented 2026-12-08): <code>async</code>, the Instance and Static CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool (<code>AloeVm.MaxVmThreads</code>) and the Task notification queue are removed. Every call runs at the call site; a Task notification runs at once even while the Task is stopped. <code>tick()</code> calls <code>run()</code> of each running Task once, in source order (Task type, then slot). Sections 8.4, 8.5 and 8.7–8.10, 8.13 and 8.16 remain only as a record of the removed model. Volatile / Committed State and the Tick Commit (8.1–8.3, 8.12) remain until step 5c.</div>
+<div class="note" id="lock-step5b-vm">Migration step 5b (decision 0088, implemented 2026-12-08): <code>async</code>, the Instance and Static CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool (<code>AloeVm.MaxVmThreads</code>) and the Task notification queue are removed. Every call runs at the call site; a Task notification runs at once even while the Task is stopped. <code>tick()</code> calls <code>run()</code> of each running Task once, in source order (Task type, then slot). Sections 8.4, 8.5 and 8.7–8.10, 8.13 and 8.16 remain only as a record of the removed model. Volatile / Committed State and the Tick Commit (8.1–8.3, 8.12) were removed in step 5c.</div>
+<div class="note" id="lock-step5c-vm">Migration step 5c (decision 0088, implemented 2026-12-08): Volatile State, Committed State and the Tick Commit are removed. Each object-table entry and each static type keeps one field array; a field, element or reference-slot write is visible at once and replaces the old reference edge at once. A property query (InstancePropertyGet 11 and StaticMemberInvoke 76 with the query flag) reads the current state and still rejects writes. <code>tick()</code> runs the Task <code>run()</code> entries, then refreshes the runtime roots, frees unreachable objects and updates the Reference Graph; when <code>run()</code> throws, it rethrows without rolling back fields, static fields or Task fields. Sections 8.1–8.3 and 8.12 remain only as a record of the removed model. Bytecode, syscall numbers and the AloeBC container are unchanged.</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1527,7 +1528,7 @@ tick() return
 
 
       <h3>8.16 async failure and Tick atomicity (replaced by decision 0088)</h3>
-      <p><strong>Step 5b (2026-12-08).</strong> The three <code>on error</code> forms and <code>CallBuffer.onError</code> are removed. An exception propagates to the caller of the method, as in C#. An exception that escapes a Task's <code>run()</code> fails the <code>tick()</code>: the VM discards that Tick's Volatile State and Task field changes (until step 5c), records the failure in <code>LastTaskFailure</code>, throws it from <code>tick()</code> and accepts the next <code>tick()</code>. Host side effects are not rolled back. Syscall 67 CallBufferSetErrorHandler is removed and its number stays reserved; 68 ExceptionTypeTest, 69 ExceptionCast and 70 ErrorHandlerRethrow stay (filter <code>on error</code> and catch use them). The text below records the earlier model.</p>
+      <p><strong>Step 5b (2026-12-08).</strong> The three <code>on error</code> forms and <code>CallBuffer.onError</code> are removed. An exception propagates to the caller of the method, as in C#. An exception that escapes a Task's <code>run()</code> fails the <code>tick()</code>: the VM records the failure in <code>LastTaskFailure</code>, throws it from <code>tick()</code> and accepts the next <code>tick()</code>. Host side effects are not rolled back. Syscall 67 CallBufferSetErrorHandler is removed and its number stays reserved; 68 ExceptionTypeTest, 69 ExceptionCast and 70 ErrorHandlerRethrow stay (filter <code>on error</code> and catch use them). The text below records the earlier model.</p>
       <p>
         Decision 0065 (implemented 2026-11-29). An exception that escapes a public async instance method, a public static async method
         or a Task notification is escalated in three steps: (1) the first matching <code>on error</code> handler of the target's class
@@ -1560,7 +1561,7 @@ tick() return
 <h3 id="lock-tasks-safepoints">8.18 Tasks and safepoints</h3>
 <ul>
 <li>A Task can keep running across Ticks, like a C# thread or Task.</li>
-<li><code>tick()</code> is a safepoint. It frees objects that are no longer needed (4.11) and does no Volatile commit. Since migration step 4 (decision 0087) the end of <code>tick()</code>, after the Task <code>run()</code> entries finish, frees unreachable objects; until step 5 it still performs the Volatile commit of 8.12.</li>
+<li><code>tick()</code> is a safepoint. It frees objects that are no longer needed (4.11) and does no Volatile commit. Since migration step 4 (decision 0087) the end of <code>tick()</code>, after the Task <code>run()</code> entries finish, frees unreachable objects. Step 5c (decision 0088) removed the Volatile commit of 8.12.</li>
 <li><code>GC.require()</code> is also a safepoint. It frees objects and, within its budget, moves objects and releases Banks as in 8.12.1; <code>GC.finish()</code> completes that work.</li>
 <li>The compiler inserts safepoint checks at loop heads and function calls. These checks are added in migration step 5, when VMThreads start running across Ticks.</li>
 <li>A parallel <code>map</code> does not lock elements automatically.</li>
@@ -1568,7 +1569,8 @@ tick() return
 <h3 id="lock-removed">8.19 Removed in migration step 5</h3>
 <ul>
 <li>Volatile State and Committed State (8.1–8.3), the Instance and Static CallBuffer (8.4, 8.5, 8.7), the async CallGraph (8.8), calls generated during a Tick and Tick Quiescence (8.9, 8.10), and the Tick pipeline steps for Volatile commit (8.12).</li>
-<li>Step 5b (2026-12-08) removed the CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool and the Task notification queue (8.4–8.10, 8.13), and the <code>on error</code> forms (8.16). Syscalls 10 InstanceAsyncEnqueue, 19 StaticAsyncEnqueue, 20 InstanceVirtualAsyncEnqueue and 67 CallBufferSetErrorHandler are removed; their numbers stay reserved. Step 5c removes Volatile State and Committed State.</li>
+<li>Step 5b (2026-12-08) removed the CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool and the Task notification queue (8.4–8.10, 8.13), and the <code>on error</code> forms (8.16). Syscalls 10 InstanceAsyncEnqueue, 19 StaticAsyncEnqueue, 20 InstanceVirtualAsyncEnqueue and 67 CallBufferSetErrorHandler are removed; their numbers stay reserved.</li>
+<li>Step 5c (2026-12-08) removed Volatile State, Committed State and the Tick Commit (8.1–8.3, 8.12). No syscall or opcode changed.</li>
 </ul>
 <h3 id="lock-direct-wasm">8.20 Direct WASM under the lock model</h3>
 <ul>

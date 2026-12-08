@@ -4,23 +4,15 @@ using Aloe.CommonLib.Exceptions;
 
 namespace Aloe.RuntimeLib;
 
-// Decision 0069: the static state of a type follows the Object state model. Writes during a Tick update the
-// Volatile State and are committed at the end of the Tick (or discarded when the Tick fails); writes outside a
-// Tick go straight to the Committed State. Static code of one type runs one at a time during a Tick.
+// Decision 0069 / 0088: the static state of a type follows the Object state model. A write is visible at once;
+// there is no Volatile State. Static code of one type runs one at a time during a Tick.
 public sealed partial class AloeVm
 {
     private sealed class StaticState
     {
-        public StaticState(int fieldCount)
-        {
-            Committed = new AloeValue[fieldCount];
-            Volatile = new AloeValue[fieldCount];
-            Dirty = new bool[fieldCount];
-        }
+        public StaticState(int fieldCount) => Values = new AloeValue[fieldCount];
 
-        public AloeValue[] Committed { get; }
-        public AloeValue[] Volatile { get; }
-        public bool[] Dirty { get; }
+        public AloeValue[] Values { get; }
     }
 
     private readonly Dictionary<string, StaticState> _staticStates = new(StringComparer.Ordinal);
@@ -45,7 +37,7 @@ public sealed partial class AloeVm
         var index = Pop();
         var state = GetStaticState(ReadStaticTypeName(Pop()), index, out var field);
         lock (_staticStateGate)
-            Push(_committedQueryDepth == 0 && state.Dirty[field] ? state.Volatile[field] : state.Committed[field]);
+            Push(state.Values[field]);
     }
 
     // Stack: type-name constant index, field index, value.
@@ -55,19 +47,7 @@ public sealed partial class AloeVm
         var index = Pop();
         var state = GetStaticState(ReadStaticTypeName(Pop()), index, out var field);
         lock (_staticStateGate)
-        {
-            if (_tickActive && _committedQueryDepth == 0)
-            {
-                state.Volatile[field] = value;
-                state.Dirty[field] = true;
-            }
-            else
-            {
-                state.Committed[field] = value;
-                state.Volatile[field] = value;
-                state.Dirty[field] = false;
-            }
-        }
+            state.Values[field] = value;
     }
 
     // Stack: arguments..., function index, argument count, type-name constant index, committed-query flag.
@@ -86,14 +66,14 @@ public sealed partial class AloeVm
             arguments[i] = Pop();
 
         var acquired = AcquireStaticType(type);
-        if (committed.AsInt != 0) _committedQueryDepth++;
+        if (committed.AsInt != 0) _propertyQueryDepth++;
         try
         {
             InvokeStaticFunction((int)functionIndex.AsInt, arguments);
         }
         finally
         {
-            if (committed.AsInt != 0) _committedQueryDepth--;
+            if (committed.AsInt != 0) _propertyQueryDepth--;
             if (acquired) ReleaseStaticType(type);
         }
     }
@@ -150,41 +130,6 @@ public sealed partial class AloeVm
         }
     }
 
-    private int CommitStaticStates()
-    {
-        var count = 0;
-        lock (_staticStateGate)
-        {
-            foreach (var state in _staticStates.Values)
-            {
-                for (var i = 0; i < state.Dirty.Length; i++)
-                {
-                    if (!state.Dirty[i]) continue;
-                    state.Committed[i] = state.Volatile[i];
-                    state.Dirty[i] = false;
-                    count++;
-                }
-            }
-        }
-        return count;
-    }
-
-    private void DiscardStaticStates()
-    {
-        lock (_staticStateGate)
-        {
-            foreach (var state in _staticStates.Values)
-            {
-                for (var i = 0; i < state.Dirty.Length; i++)
-                {
-                    if (!state.Dirty[i]) continue;
-                    state.Volatile[i] = state.Committed[i];
-                    state.Dirty[i] = false;
-                }
-            }
-        }
-    }
-
     private string ReadStaticTypeName(AloeValue index)
     {
         if (!index.IsInt || index.AsInt < 0 || index.AsInt >= _module.Constants.Count || !_module.Constants[(int)index.AsInt].IsString)
@@ -199,7 +144,7 @@ public sealed partial class AloeVm
             _staticStates.TryGetValue(type, out state);
         if (state == null)
             throw new VmException($"The static state of '{type}' is not initialized.");
-        if (!index.IsInt || index.AsInt < 0 || index.AsInt >= state.Committed.Length)
+        if (!index.IsInt || index.AsInt < 0 || index.AsInt >= state.Values.Length)
             throw new VmException($"Static field index {index} is out of range for '{type}'.");
         field = (int)index.AsInt;
         return state;

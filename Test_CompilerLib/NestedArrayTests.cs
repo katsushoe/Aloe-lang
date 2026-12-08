@@ -145,20 +145,17 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void NestedArrays_VolatileReplacementRetainsBothChildrenUntilCommitAndGuardsReads()
+    public void NestedArrays_ReplacementReleasesTheOldChildAtOnceAndGuardsReads()
     {
+        // Decision 0088: there is no Volatile State; a replaced child loses its reference immediately.
         var vm = CreateVm();
         var oldRow = CreateArray(vm, "int[]", AloeValue.FromInt(1));
         var outer = CreateArray(vm, "int[][]", oldRow);
         vm.Heap.SetExternalReferenceCount(outer.AsObjectId, 1);
         var newRow = CreateArray(vm, "int[]", AloeValue.FromInt(42));
-        vm.Heap.SetVolatileField(outer.AsObjectId, 0, newRow);
-        vm.RequireGc(); vm.FinishGc();
-        Assert.That(vm.Heap.ContainsObject(oldRow.AsObjectId), Is.True);
-        Assert.That(vm.Heap.ContainsObject(newRow.AsObjectId), Is.True);
-        Assert.That(vm.Heap.GetCommittedField(outer.AsObjectId, 0).AsObjectId, Is.EqualTo(oldRow.AsObjectId));
+        vm.Heap.SetField(outer.AsObjectId, 0, newRow);
         Assert.That(vm.Heap.GetField(outer.AsObjectId, 0).AsObjectId, Is.EqualTo(newRow.AsObjectId));
-        vm.Heap.CommitVolatileFields(); vm.RequireGc(); vm.FinishGc();
+        vm.RequireGc(); vm.FinishGc();
         Assert.That(vm.Heap.ContainsObject(oldRow.AsObjectId), Is.False);
         Assert.That(vm.Heap.ContainsObject(newRow.AsObjectId), Is.True);
         var wrongRow = CreateArray(vm, "bool[]", AloeValue.FromBool(true));

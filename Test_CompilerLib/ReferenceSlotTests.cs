@@ -85,7 +85,7 @@ function main(args:string[]):int {var alias=new Integer(42);var store=new Store(
     }
 
     [Test]
-    public void ReferenceSlots_TickUsesVolatileInvalidationAndCommittedQueries()
+    public void ReferenceSlots_InvalidationIsVisibleAtOnceToPropertyQueries()
     {
         const string source = """
 class Store {

@@ -111,27 +111,18 @@ namespace Aloe.RuntimeLib
             }
         }
 
-        public AloeValue GetCommittedField(long objectId, int fieldIndex)
-        {
-            lock (_gate)
-            {
-            var entry = GetEntry(objectId);
-            return entry.GetCommittedField(fieldIndex);
-            }
-        }
-
-        /// <summary>Write directly to Committed State. Used by construction and non-Tick synchronous execution.</summary>
+        /// <summary>Decision 0088: a field write is visible at once; there is no Volatile State.</summary>
         public void SetField(long objectId, int fieldIndex, AloeValue value)
         {
             lock (_gate)
             {
             var entry = GetEntry(objectId);
-            var previous = entry.GetCommittedField(fieldIndex, allowUninitialized: true);
+            var previous = entry.GetCurrentField(fieldIndex, allowUninitialized: true);
 
             if (previous.IsObject)
                 RemoveReference(objectId, previous.AsObjectId);
 
-            entry.SetCommittedField(fieldIndex, value);
+            entry.SetCurrentField(fieldIndex, value);
 
             if (value.IsObject)
                 AddReference(objectId, value.AsObjectId);
@@ -140,25 +131,7 @@ namespace Aloe.RuntimeLib
             }
         }
 
-        /// <summary>Write Tick-local Volatile State while retaining the old Committed reference until commit.</summary>
-        public void SetVolatileField(long objectId, int fieldIndex, AloeValue value)
-        {
-            lock (_gate)
-            {
-            var entry = GetEntry(objectId);
-
-            if (entry.TryGetVolatileField(fieldIndex, out var previousVolatile) && previousVolatile.IsObject)
-                RemoveReference(objectId, previousVolatile.AsObjectId);
-
-            entry.SetVolatileField(fieldIndex, value);
-            if (value.IsObject)
-                AddReference(objectId, value.AsObjectId);
-
-            _lifetimeVersion++;
-            }
-        }
-
-        internal void ResizeCollection(long objectId, IReadOnlyList<AloeValue> values, bool volatileState)
+        internal void ResizeCollection(long objectId, IReadOnlyList<AloeValue> values)
         {
             lock (_gate)
             {
@@ -193,74 +166,10 @@ namespace Aloe.RuntimeLib
                     }
                     entry.SlotCount = requiredSlots;
                 }
-                entry.ResizeFields(values, volatileState);
+                entry.ResizeFields(values);
                 SetReferences(objectId, entry.GetReferenceValues().Where(x => x.IsObject).Select(x => x.AsObjectId));
                 _allocationVersion++;
                 _lifetimeVersion++;
-            }
-        }
-
-        /// <summary>
-        /// Decision 0065: discard all dirty Volatile fields after a failed Tick, keeping Committed State and
-        /// restoring Committed reference edges.
-        /// </summary>
-        public int DiscardVolatileFields()
-        {
-            lock (_gate)
-            {
-                var discarded = 0;
-                foreach (var entry in _objects.Values)
-                {
-                    if (entry.HasVolatileResize)
-                    {
-                        discarded += entry.FieldCount;
-                        entry.DiscardVolatileState();
-                        SetReferences(entry.ObjectId, entry.GetCommittedReferenceValues().Where(x => x.IsObject).Select(x => x.AsObjectId));
-                        continue;
-                    }
-                    foreach (var fieldIndex in entry.GetDirtyFieldIndices())
-                    {
-                        if (entry.TryGetVolatileField(fieldIndex, out var value) && value.IsObject)
-                            RemoveReference(entry.ObjectId, value.AsObjectId);
-                        discarded++;
-                    }
-                    entry.DiscardVolatileState();
-                }
-                if (discarded > 0)
-                    _lifetimeVersion++;
-                return discarded;
-            }
-        }
-
-        /// <summary>Commit all dirty Volatile fields. The Volatile reference edge becomes the Committed edge.</summary>
-        public int CommitVolatileFields()
-        {
-            lock (_gate)
-            {
-            var committed = 0;
-            foreach (var entry in _objects.Values)
-            {
-                if (entry.HasVolatileResize)
-                {
-                    entry.CommitVolatileResize();
-                    SetReferences(entry.ObjectId, entry.GetCommittedReferenceValues().Where(x => x.IsObject).Select(x => x.AsObjectId));
-                    committed += entry.FieldCount;
-                    continue;
-                }
-                foreach (var fieldIndex in entry.GetDirtyFieldIndices())
-                {
-                    var previousCommitted = entry.GetCommittedField(fieldIndex, allowUninitialized: true);
-                    if (previousCommitted.IsObject)
-                        RemoveReference(entry.ObjectId, previousCommitted.AsObjectId);
-
-                    entry.CommitVolatileField(fieldIndex);
-                    committed++;
-                }
-            }
-
-            if (committed > 0)
-                _lifetimeVersion++;
-            return committed;
             }
         }
 
@@ -524,16 +433,11 @@ namespace Aloe.RuntimeLib
             DataSizeBytes = dataSizeBytes;
             ReferenceGroupId = referenceGroupId;
             TypeName = typeName;
-            _committedFields = Enumerable.Repeat(AloeValue.Null, fieldCount).ToArray();
-            _volatileFields = Enumerable.Repeat(AloeValue.Null, fieldCount).ToArray();
-            _volatileDirty = new bool[fieldCount];
+            _fields = Enumerable.Repeat(AloeValue.Null, fieldCount).ToArray();
         }
 
         private readonly Dictionary<long, int> _outgoingReferences = new();
-        private AloeValue[] _committedFields;
-        private AloeValue[] _volatileFields;
-        private bool[] _volatileDirty;
-        private bool _volatileResize;
+        private AloeValue[] _fields;
 
         public long ObjectId { get; }
         public int BankId { get; internal set; }
@@ -541,9 +445,7 @@ namespace Aloe.RuntimeLib
         public int SlotCount { get; internal set; }
         public int DataSizeBytes { get; }
         public int AllocatedBytes => SlotCount * AloeHeap.HeapSlotSize;
-        public int FieldCount => _volatileResize ? _volatileFields.Length : _committedFields.Length;
-        public int CommittedFieldCount => _committedFields.Length;
-        internal bool HasVolatileResize => _volatileResize;
+        public int FieldCount => _fields.Length;
         public string? TypeName { get; }
         public long ReferenceGroupId { get; internal set; }
         public bool ReferenceDirty { get; internal set; } = true;
@@ -566,107 +468,22 @@ namespace Aloe.RuntimeLib
 
         internal AloeValue GetCurrentField(int fieldIndex, bool allowUninitialized = false)
         {
-            ValidateFieldIndex(fieldIndex, FieldCount);
-            var value = _volatileDirty[fieldIndex]
-                ? _volatileFields[fieldIndex]
-                : _committedFields[fieldIndex];
+            ValidateFieldIndex(fieldIndex, _fields.Length);
+            var value = _fields[fieldIndex];
             if (!allowUninitialized && value.IsNull)
                 throw new InvalidOperationException($"Field {fieldIndex} of object {ObjectId} is uninitialized.");
             return value;
         }
 
-        internal AloeValue GetCommittedField(int fieldIndex, bool allowUninitialized = false)
+        internal void SetCurrentField(int fieldIndex, AloeValue value)
         {
-            ValidateFieldIndex(fieldIndex, _committedFields.Length);
-            var value = _committedFields[fieldIndex];
-            if (!allowUninitialized && value.IsNull)
-                throw new InvalidOperationException($"Field {fieldIndex} of object {ObjectId} is uninitialized.");
-            return value;
+            ValidateFieldIndex(fieldIndex, _fields.Length);
+            _fields[fieldIndex] = value;
         }
 
-        internal bool TryGetVolatileField(int fieldIndex, out AloeValue value)
-        {
-            ValidateFieldIndex(fieldIndex, FieldCount);
-            if (_volatileDirty[fieldIndex])
-            {
-                value = _volatileFields[fieldIndex];
-                return true;
-            }
-            value = AloeValue.Null;
-            return false;
-        }
+        internal void ResizeFields(IReadOnlyList<AloeValue> values) => _fields = values.ToArray();
 
-        internal void SetCommittedField(int fieldIndex, AloeValue value)
-        {
-            ValidateFieldIndex(fieldIndex, _committedFields.Length);
-            _committedFields[fieldIndex] = value;
-        }
-
-        internal void SetVolatileField(int fieldIndex, AloeValue value)
-        {
-            ValidateFieldIndex(fieldIndex, FieldCount);
-            _volatileFields[fieldIndex] = value;
-            _volatileDirty[fieldIndex] = true;
-        }
-
-        internal IReadOnlyList<int> GetDirtyFieldIndices()
-        {
-            var result = new List<int>();
-            for (var i = 0; i < _volatileDirty.Length; i++)
-            {
-                if (_volatileDirty[i]) result.Add(i);
-            }
-            return result;
-        }
-
-        internal void CommitVolatileField(int fieldIndex)
-        {
-            ValidateFieldIndex(fieldIndex, FieldCount);
-            if (!_volatileDirty[fieldIndex]) return;
-            _committedFields[fieldIndex] = _volatileFields[fieldIndex];
-            _volatileFields[fieldIndex] = AloeValue.Null;
-            _volatileDirty[fieldIndex] = false;
-        }
-
-        internal void ResizeFields(IReadOnlyList<AloeValue> values, bool volatileState)
-        {
-            var next = values.ToArray();
-            if (volatileState)
-            {
-                _volatileFields = next;
-                _volatileDirty = Enumerable.Repeat(true, next.Length).ToArray();
-                _volatileResize = true;
-            }
-            else
-            {
-                _committedFields = next;
-                _volatileFields = Enumerable.Repeat(AloeValue.Null, next.Length).ToArray();
-                _volatileDirty = new bool[next.Length];
-                _volatileResize = false;
-            }
-        }
-
-        internal void DiscardVolatileState()
-        {
-            _volatileFields = Enumerable.Repeat(AloeValue.Null, _committedFields.Length).ToArray();
-            _volatileDirty = new bool[_committedFields.Length];
-            _volatileResize = false;
-        }
-
-        internal void CommitVolatileResize()
-        {
-            _committedFields = _volatileFields;
-            _volatileFields = Enumerable.Repeat(AloeValue.Null, _committedFields.Length).ToArray();
-            _volatileDirty = new bool[_committedFields.Length];
-            _volatileResize = false;
-        }
-
-        internal IReadOnlyList<AloeValue> GetReferenceValues()
-            => _volatileResize
-                ? _committedFields.Concat(_volatileFields).ToArray()
-                : _committedFields.Concat(_volatileFields.Where((_, i) => _volatileDirty[i])).ToArray();
-
-        internal IReadOnlyList<AloeValue> GetCommittedReferenceValues() => _committedFields;
+        internal IReadOnlyList<AloeValue> GetReferenceValues() => _fields;
 
         private void ValidateFieldIndex(int fieldIndex, int length)
         {

@@ -1050,7 +1050,7 @@ var p = Point { y: 2 };   // x comes from its initializer
       <li>Declaration: <code>static field name: Type = initializer;</code> and <code>static readonly field name: Type = initializer;</code>. An initializer is required. Static fields cannot be <code>public</code> and Tasks cannot declare them. They currently hold <code>int</code>, <code>bool</code>, <code>byte</code>, <code>char</code>, <code>float</code>, <code>decimal</code>, <code>string</code> and enum values.</li>
       <li>Initialization: before the first statement of <code>main</code>, every type's static fields are initialized once, in declaration order. A <code>static readonly field</code> cannot be assigned after its initializer.</li>
       <li>Owner: only the type's own static methods and static property accessors use its static fields directly. Other code, including the type's instance methods, uses public static properties and public static methods; <code>TypeName.field</code> is a compile error.</li>
-      <li>Visibility: during a Tick, writes update the Volatile State and are committed at the end of the Tick. The type's own code reads its latest values; a static property getter called from other code reads the Committed State. A failed Tick discards the type's Volatile State like any other Object (decision 0065). Writes outside a Tick (in <code>main</code>) go straight to the Committed State.</li>
+      <li>Visibility (decision 0088 step 5c): a write to a static field is visible at once to every reader, including a static property getter called from other code. A failed Tick keeps what was written.</li>
       <li>Concurrency: during a Tick, static methods and static property accessors of one type that has static state run one at a time. Different types may run in parallel.</li>
       <li>Top-level global variables are not provided; only <code>const</code> is allowed at the top level.</li>
     </ul>
@@ -1952,7 +1952,7 @@ function main(args: string[]): int {
 
 
     <h3 id="async-errors">Errors in methods and Tick failure (decisions 0065 and 0088)</h3>
-<div class="note" id="async-errors-contract">Decision 0088 step 5b (2026-12-08) removes class <code>on error</code>, <code>static on error</code>, Task <code>on error</code>, <code>CallBuffer.onError</code> and the <code>CallInfo</code> struct; writing one of them is a compile error. An exception thrown by a method, static method, constructor or Task method propagates to the caller, as in C#, and is caught with <code>try</code> / <code>catch</code>. An exception that escapes a Task's <code>run()</code> fails the <code>tick()</code>: <code>tick()</code> throws it to its caller, the VM records the failure (the host sees <code>LastTaskFailure</code>) and accepts the next <code>tick()</code>. Until step 5c the failed Tick's Volatile State is still discarded; host side effects are not rolled back. Filter <code>on error</code> (18.2.2, decision 0068) is unchanged. Syscall 67 (CallBufferSetErrorHandler) is removed and its number stays reserved; 68&ndash;70 stay.</div>
+<div class="note" id="async-errors-contract">Decision 0088 step 5b (2026-12-08) removes class <code>on error</code>, <code>static on error</code>, Task <code>on error</code>, <code>CallBuffer.onError</code> and the <code>CallInfo</code> struct; writing one of them is a compile error. An exception thrown by a method, static method, constructor or Task method propagates to the caller, as in C#, and is caught with <code>try</code> / <code>catch</code>. An exception that escapes a Task's <code>run()</code> fails the <code>tick()</code>: <code>tick()</code> throws it to its caller, the VM records the failure (the host sees <code>LastTaskFailure</code>) and accepts the next <code>tick()</code>. Since step 5c a failed Tick keeps what was written before the exception; host side effects are not rolled back. Filter <code>on error</code> (18.2.2, decision 0068) is unchanged. Syscall 67 (CallBufferSetErrorHandler) is removed and its number stays reserved; 68&ndash;70 stay.</div>
 <pre><code>exception OutOfStock { field itemId: int; }
 
 class Shop {
@@ -2219,11 +2219,12 @@ foreach (r in results) {
     <h2 id="ch19">19. Object / lock / Tick Runtime Model</h2>
     <p>
       Each Aloe class Object owns its Mutable State. State-change requests from another Object are received through
-      <strong>public methods</strong>, which run at the call site (decision 0088). Until migration step 5c, changes during a Tick
-      are held as Volatile State and become Committed State at the end of the Tick.
+      <strong>public methods</strong>, which run at the call site (decision 0088). A change is visible at once; there is no
+      Volatile State (step 5c).
     </p>
     <div class="note" id="lock-model-status">Decision 0083 (accepted 2026-12-05) replaces the Volatile State / CallBuffer / Tick Commit model of this chapter with lock-based synchronization. Sections 19.14&ndash;19.25 define the target model. Sections 19.1&ndash;19.13 and the async method rules elsewhere in this specification describe the model the prototype implements today; they stay in effect until migration step 5 removes it. Migration steps: 3 lock / guarded / own / owners alongside the CallBuffer; 4 deferred reference counting, generation-numbered references, stack slot maps and safepoint checks; 5 removal of Volatile State / CallBuffer / Tick Commit / Quiescence; 6 direct WASM. Each step gets its own decision record.</div>
-    <div class="note" id="lock-step5b-status">Implementation status (decision 0088, step 5b, 2026-12-08): <code>async</code>, the CallBuffer, Tick Quiescence, the async CallGraph check (19.5), the Task notification queue and the three <code>on error</code> forms are removed. Sections 19.3, 19.5, 19.6 and 19.11 are kept only as records of the removed model. <code>tick()</code> calls <code>run()</code> of each running Task once, in source order (task type, then slot); an exception that escapes <code>run()</code> fails the <code>tick()</code>. A call to a Task method from outside the Task (a notification) runs at the call site, even while the Task is stopped. Volatile / Committed State and Tick Commit (19.2) remain until step 5c.</div>
+    <div class="note" id="lock-step5b-status">Implementation status (decision 0088, step 5b, 2026-12-08): <code>async</code>, the CallBuffer, Tick Quiescence, the async CallGraph check (19.5), the Task notification queue and the three <code>on error</code> forms are removed. Sections 19.3, 19.5, 19.6 and 19.11 are kept only as records of the removed model. <code>tick()</code> calls <code>run()</code> of each running Task once, in source order (task type, then slot); an exception that escapes <code>run()</code> fails the <code>tick()</code>. A call to a Task method from outside the Task (a notification) runs at the call site, even while the Task is stopped. Volatile / Committed State and Tick Commit (19.2) were removed in step 5c.</div>
+    <div class="note" id="lock-step5c-status">Implementation status (decision 0088, step 5c, 2026-12-08): Volatile State, Committed State and Tick Commit are removed. A write to an instance field, a static field, an array, List, Set or Map element, or a reference slot is visible at once to every reader. A property query (a getter called from other code) reads the current state; it stays read-only, so writes inside it remain errors. <code>tick()</code> calls <code>run()</code> of the running Tasks and then frees unreachable objects (decision 0087); it commits nothing. A failed <code>tick()</code> keeps the writes made before the exception. Where other sections say that a property query reads the Committed State, or that a change is held as Volatile State until the end of the Tick, read it as the current state.</div>
     <div class="note" id="lock-step3a-status">Implementation status (decision 0084, step 3a, 2026-12-06): the reference VM and the AloeBC compiler implement the <code>lock</code> statement, <code>guarded field</code>, <code>guarded method</code>, <code>own</code> blocks with the <code>.name</code> short form, <code>owners</code>, the visibility rules of 19.20 and the errors of 19.24. <code>lock</code>, <code>own</code>, <code>owners</code> and <code>guarded</code> are reserved words. While the CallBuffer remains (until step 5): a field of another object read or written inside <code>own</code> or <code>lock</code> follows the owner's Volatile State rules (reads see the latest Volatile value, a public property read from outside sees Committed State); a guarded method can only be a synchronous private or protected instance method, so it is called as <code>this.m()</code> inside <code>lock(this)</code> or another guarded method; a locked or owned variable cannot be reassigned inside its block. Lock targets are class instances, arrays and Tasks (the current subset has no List / Set / Map); a deleted or invalid reference raises InvalidReferenceException. Direct WASM reports these constructs as unsupported until step 6. Step 3b (2026-12-07) adds the warnings of 19.24 (see <a href="#lock-step3b-status">the step 3b note</a>). Guarded function types (19.18) wait for a decision that adds function types and lambdas to the language.</div>
 
 
@@ -2241,7 +2242,8 @@ foreach (r in results) {
 
 
 
-    <h3>19.2 Volatile State and Tick Commit</h3>
+    <h3>19.2 Volatile State and Tick Commit (removed by decision 0088)</h3>
+    <p><strong>Removed in step 5c.</strong> A write is visible at once and <code>tick()</code> commits nothing. The list below records the removed model.</p>
     <ul>
       <li>Member-variable changes do not modify Committed State directly during a Tick; they update Volatile State.</li>
       <li>Semantically the Object has a Volatile State, but an implementation may store only Dirty Member + Volatile Value using lazy copy.</li>
@@ -2313,8 +2315,6 @@ Scheduler pending work == 0
 <pre><code>tick()
   ↓
 run() of each running Task, once, in source order (decision 0088)
-  ↓
-Volatile → Committed (until step 5c)
   ↓
 Reference Graph update
   ↓
@@ -2413,8 +2413,6 @@ tick() return
   ▼
 tick()
   ├─ run() of each running Task
-  ▼
-Volatile → Committed (until step 5c)
   ▼
 Reference Graph / SCC / Reference Group
   ▼

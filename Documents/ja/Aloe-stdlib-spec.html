@@ -686,7 +686,7 @@ function main(args: string[]): int {
       本章は、標準ライブラリと Aloe Runtime の Object / Tick / CallBuffer 実行モデルの境界を定義する。
       Object ownership、CallBuffer、Volatile / Committed State、Reference Group の意味論そのものは言語仕様・VM仕様で定義する。
     </p>
-    <div class="note" id="stdlib-step5b">決定0088の段階5b（2026-12-08）で、<code>async</code>、CallBuffer、Tick Quiescence を削除しました。Host API を含むメソッドは呼んだ場所で実行し、<code>tick()</code> は Running の Task の <code>run()</code> を1回ずつ呼びます。本章の async メソッド・CallBuffer の entry・Static CallBuffer についての記述（7.1、7.4）は、以前のモデルの記録です。</div>
+    <div class="note" id="stdlib-step5b">決定0088の段階5b（2026-12-08）で、<code>async</code>、CallBuffer、Tick Quiescence を削除しました。Host API を含むメソッドは呼んだ場所で実行し、<code>tick()</code> は Running の Task の <code>run()</code> を1回ずつ呼びます。本章の async メソッド・CallBuffer の entry・Static CallBuffer についての記述（7.1、7.4）は、以前のモデルの記録です。段階5c（2026-12-08）で Volatile / Committed State と Tick Commit を削除しました。これらについての記述（7.2、7.5）も以前のモデルの記録です。</div>
 
 
     <h3>7.1 Object state access</h3>

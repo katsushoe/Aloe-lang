@@ -81,14 +81,12 @@ public sealed partial class AloeVm
                 throw new VmException("Map key iteration requires a live Map handle.");
             var keyEntry = Heap.GetEntry(keyOwner.AsObjectId);
             if (!IsSupportedMapName(keyEntry.TypeName)) throw new VmException("Map key iteration requires a supported Map descriptor.");
-            var fields = _committedQueryDepth > 0 ? keyEntry.CommittedFieldCount : keyEntry.FieldCount;
+            var fields = keyEntry.FieldCount;
             if (fields % 2 != 0) throw new VmException("Map fields must contain key/value pairs.");
             if (!keyIndex.IsInt || keyIndex.AsInt < 0 || keyIndex.AsInt >= fields / 2)
                 throw new VmException("Map key index must be an int within 0..Count-1.");
             TrySplitMapDescriptor(keyEntry.TypeName!, out var keyType, out _);
-            var keyValue = _committedQueryDepth > 0
-                ? keyEntry.GetCommittedField(checked((int)keyIndex.AsInt * 2))
-                : keyEntry.GetCurrentField(checked((int)keyIndex.AsInt * 2));
+            var keyValue = keyEntry.GetCurrentField(checked((int)keyIndex.AsInt * 2));
             ValidateArrayElement(keyType, keyValue);
             Push(keyValue);
             return;
@@ -101,15 +99,15 @@ public sealed partial class AloeVm
         var entry = Heap.GetEntry(owner.AsObjectId);
         if (!IsSupportedMapName(entry.TypeName)) throw new VmException("Map operation requires a supported Map descriptor.");
         var mutating = id is EnumSyscall.MapSet or EnumSyscall.MapRemove;
-        if (mutating && _committedQueryDepth > 0)
-            throw new VmException("Map mutations are forbidden during committed property queries.");
-        var countFields = _committedQueryDepth > 0 ? entry.CommittedFieldCount : entry.FieldCount;
+        if (mutating && _propertyQueryDepth > 0)
+            throw new VmException("Map mutations are forbidden during property queries.");
+        var countFields = entry.FieldCount;
         if (countFields % 2 != 0) throw new VmException("Map fields must contain key/value pairs.");
         if (id == EnumSyscall.MapCount) { Push(AloeValue.FromInt(countFields / 2)); return; }
         var typeParts = GetMapDescriptorParts(entry.TypeName!);
         ValidateArrayElement(typeParts.Key, key);
         var fieldsNow = Enumerable.Range(0, countFields)
-            .Select(i => _committedQueryDepth > 0 ? entry.GetCommittedField(i) : entry.GetCurrentField(i)).ToList();
+            .Select(i => entry.GetCurrentField(i)).ToList();
         for (var i = 0; i < fieldsNow.Count; i += 2)
         {
             ValidateArrayElement(typeParts.Key, fieldsNow[i]);
@@ -139,7 +137,7 @@ public sealed partial class AloeVm
             if (index < 0) return;
             fieldsNow.RemoveRange(index, 2);
         }
-        Heap.ResizeCollection(owner.AsObjectId, fieldsNow, _tickActive);
+        Heap.ResizeCollection(owner.AsObjectId, fieldsNow);
     }
 
     private static (string Key, string Value) GetMapDescriptorParts(string name)

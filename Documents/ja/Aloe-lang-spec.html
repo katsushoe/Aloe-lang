@@ -1254,7 +1254,7 @@ var p = Point { y: 2 };   // xは初期化子の値
       <li>宣言: <code>static field 名前: 型 = 初期値;</code> と <code>static readonly field 名前: 型 = 初期値;</code>。初期値は必須である。staticフィールドは <code>public</code> にできず、Taskは宣言できない。現在保持できる型は <code>int</code>・<code>bool</code>・<code>byte</code>・<code>char</code>・<code>float</code>・<code>decimal</code>・<code>string</code>・enum である。</li>
       <li>初期化: <code>main</code> の最初の文の前に、各型のstaticフィールドを宣言順に1回だけ初期化する。<code>static readonly field</code> は初期化後に代入できない。</li>
       <li>所有者: staticフィールドを直接使えるのは、その型のstaticメソッドとstatic propertyのアクセサだけである。その型のインスタンスメソッドを含む他のコードは、public static propertyとpublic staticメソッドを使う。<code>TypeName.field</code> はコンパイルエラーである。</li>
-      <li>見え方: Tick中の書き込みはVolatile Stateを更新し、Tickの終了時に確定する。型自身のコードは最新の値を、他のコードから呼んだstatic propertyのgetterはCommitted Stateを読む。Tickが失敗した場合は他のObjectと同じく確定前の状態を捨てる（決定0065）。Tickの外（<code>main</code>）での書き込みは直ちにCommitted Stateへ反映する。</li>
+      <li>見え方（決定0088の段階5c）: static field への書き込みは、他のコードから呼んだ static property の getter を含め、すぐにすべての読み手から見える。Tick が失敗しても、書いた内容は元に戻さない。</li>
       <li>同時実行: Tick中、static状態を持つ1つの型のstaticメソッドとstatic propertyのアクセサは1つずつ順に実行する。異なる型どうしは並列に実行され得る。</li>
       <li>トップレベルのグローバル変数は設けない。トップレベルには <code>const</code> だけを許す。</li>
     </ul>
@@ -2223,7 +2223,7 @@ function main(args: string[]): int {
 
 
     <h3 id="async-errors">メソッドの例外とTickの失敗（決定0065・0088）</h3>
-<div class="note" id="async-errors-contract">決定0088の段階5b（2026-12-08）で、クラスの <code>on error</code>、<code>static on error</code>、Task の <code>on error</code>、<code>CallBuffer.onError</code> と <code>CallInfo</code> 構造体を削除しました。書くとコンパイルエラーです。メソッド・static メソッド・constructor・Task のメソッドが投げた例外は、C#と同じく呼び出し元へ伝わり、<code>try</code> / <code>catch</code> で受けます。Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になり、<code>tick()</code> が呼び出し元へ投げます。VMは失敗を記録し（組み込み側は <code>LastTaskFailure</code> で見られます）、次の <code>tick()</code> を受け付けます。段階5cまでは、失敗した Tick の Volatile State を今までどおり捨てます。組み込み側の副作用は元に戻しません。filter の <code>on error</code>（18.2.2、決定0068）は変わりません。Syscall 67（CallBufferSetErrorHandler）は削除し、番号は欠番として残します。68〜70 は残します。</div>
+<div class="note" id="async-errors-contract">決定0088の段階5b（2026-12-08）で、クラスの <code>on error</code>、<code>static on error</code>、Task の <code>on error</code>、<code>CallBuffer.onError</code> と <code>CallInfo</code> 構造体を削除しました。書くとコンパイルエラーです。メソッド・static メソッド・constructor・Task のメソッドが投げた例外は、C#と同じく呼び出し元へ伝わり、<code>try</code> / <code>catch</code> で受けます。Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になり、<code>tick()</code> が呼び出し元へ投げます。VMは失敗を記録し（組み込み側は <code>LastTaskFailure</code> で見られます）、次の <code>tick()</code> を受け付けます。段階5cから、失敗した Tick でも例外の前に書き込んだ内容は残ります。組み込み側の副作用は元に戻しません。filter の <code>on error</code>（18.2.2、決定0068）は変わりません。Syscall 67（CallBufferSetErrorHandler）は削除し、番号は欠番として残します。68〜70 は残します。</div>
 <pre><code>exception OutOfStock { field itemId: int; }
 
 class Shop {
@@ -2512,10 +2512,11 @@ foreach (r in results) {
     <p>
       Aloe の class Object は自身の Mutable State を所有し、外部 Object からの状態変更要求は
       <strong>public method</strong> を通して受け取る。public method は呼んだ場所ですぐ実行する（決定0088）。
-      移行の段階5cまでは、Tick 中の内部更新は Volatile State として保持し、Tick 終了時に Committed State へ確定する。
+      変更はすぐにほかの場所から見える。Volatile State はない（段階5c）。
     </p>
     <div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。19.14〜19.25 が移行後の仕様です。19.1〜19.13 と、この仕様書の他の章にある async メソッドの規則は、試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。</div>
-    <div class="note" id="lock-step5b-status">実装状況（決定0088、段階5b、2026-12-08）：<code>async</code>、CallBuffer、Tick Quiescence、async の呼び出しの循環の検査（19.5）、Task の通知の待ち行列と、3種類の <code>on error</code> を削除しました。19.3・19.5・19.6・19.11 は、削除したモデルの記録としてだけ残します。<code>tick()</code> は Running の Task の <code>run()</code> をソースの順（Task の型、次にスロット）に1回ずつ呼びます。<code>run()</code> から出た例外は <code>tick()</code> の失敗になります。Task の外からその Task のメソッドを呼ぶこと（通知）は、Task が止まっていても、呼んだ場所ですぐ実行します。Volatile / Committed State と Tick Commit（19.2）は段階5cまで残ります。</div>
+    <div class="note" id="lock-step5b-status">実装状況（決定0088、段階5b、2026-12-08）：<code>async</code>、CallBuffer、Tick Quiescence、async の呼び出しの循環の検査（19.5）、Task の通知の待ち行列と、3種類の <code>on error</code> を削除しました。19.3・19.5・19.6・19.11 は、削除したモデルの記録としてだけ残します。<code>tick()</code> は Running の Task の <code>run()</code> をソースの順（Task の型、次にスロット）に1回ずつ呼びます。<code>run()</code> から出た例外は <code>tick()</code> の失敗になります。Task の外からその Task のメソッドを呼ぶこと（通知）は、Task が止まっていても、呼んだ場所ですぐ実行します。Volatile / Committed State と Tick Commit（19.2）は段階5cで削除しました。</div>
+    <div class="note" id="lock-step5c-status">実装状況（決定0088、段階5c、2026-12-08）：Volatile State、Committed State と Tick Commit を削除しました。インスタンスの field、static field、配列・List・Set・Map の要素、参照slotへの書き込みは、すぐにすべての読み手から見えます。プロパティの問い合わせ（他のコードから呼んだ getter）は現在の状態を読みます。読み取り専用であることは変わらず、中での書き込みは今までどおりエラーです。<code>tick()</code> は Running の Task の <code>run()</code> を呼んだあと、到達できないオブジェクトを解放します（決定0087）。確定の処理はありません。<code>tick()</code> が失敗しても、例外の前に書いた内容は元に戻しません。ほかの節で「プロパティの問い合わせは Committed State を読む」「変更は Tick の終了まで Volatile State として保持する」とある箇所は、現在の状態と読み替えてください。</div>
     <div class="note" id="lock-step3a-status">実装状況（決定0084、段階3a、2026-12-06）：参照VMとAloeBCのコンパイラは、<code>lock</code> 文、<code>guarded field</code>、<code>guarded method</code>、<code>own</code> ブロックと <code>.名前</code> の省略形、<code>owners</code>、19.20の公開範囲、19.24のエラーを実装しています。<code>lock</code>・<code>own</code>・<code>owners</code>・<code>guarded</code> は予約語です。CallBuffer が残っている間（段階5まで）は次のとおりです。<code>own</code>・<code>lock</code> の中で他のオブジェクトのフィールドを読み書きすると、持ち主と同じ Volatile State の規則に従います（読み取りは最新の Volatile の値、外からの public property の読み取りは Committed State）。guarded メソッドは同期の private / protected のインスタンスメソッドだけなので、<code>lock(this)</code> の中か別の guarded メソッドの中で <code>this.m()</code> として呼びます。lock・own の対象の変数は、そのブロックの中で代入し直せません。lock の対象はクラスのインスタンス・配列・Task です（今のサブセットに List / Set / Map はありません）。削除済みや無効な参照は InvalidReferenceException です。直接WASMは段階6まで未対応のエラーにします。段階3b（2026-12-07）で19.24の警告を追加しました（<a href="#lock-step3b-status">段階3bの注記</a>）。guarded 関数型（19.18）は、関数型とラムダを言語に入れる決定を待ちます。</div>
 
 
@@ -2533,7 +2534,8 @@ foreach (r in results) {
 
 
 
-    <h3>19.2 Volatile State と Tick Commit</h3>
+    <h3>19.2 Volatile State と Tick Commit（決定0088で削除）</h3>
+    <p><strong>段階5cで削除しました。</strong>書き込みはすぐに見え、<code>tick()</code> は確定の処理をしません。以下は削除したモデルの記録です。</p>
     <ul>
       <li>Object の member variable 変更は Tick 中に Committed State へ直接反映せず、Volatile State を更新する。</li>
       <li>意味論上は Object 全体に Volatile State が存在するが、実装は Dirty Member + Volatile Value のみを保持する Lazy Copy 方式でよい。</li>
@@ -2605,8 +2607,6 @@ Scheduler pending work == 0
 <pre><code>tick()
   ↓
 Running の Task の run() をソースの順に1回ずつ（決定0088）
-  ↓
-Volatile → Committed（段階5cまで）
   ↓
 Reference Graph update
   ↓
@@ -2705,8 +2705,6 @@ tick() return
   ▼
 tick()
   ├─ run() of each running Task
-  ▼
-Volatile → Committed（段階5cまで）
   ▼
 Reference Graph / SCC / Reference Group
   ▼

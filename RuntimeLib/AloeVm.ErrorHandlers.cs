@@ -103,16 +103,4 @@ public sealed partial class AloeVm
             return exception is AloeThrownException thrown && thrown.TypeChain.Contains(declared);
         return AloeExceptionTypes.TryResolve(descriptor, out var type) && AloeExceptionTypes.Matches(type, exception);
     }
-
-    /// <summary>Discards Volatile State and Task changes of a failed Tick and returns the exception to report.</summary>
-    private Exception RollBackFailedTick(Exception failure, IReadOnlyList<(AloeValue[] Fields, AloeValue[] Copy)>? taskSnapshot)
-    {
-        Heap.DiscardVolatileFields();
-        DiscardStaticStates();
-        if (taskSnapshot != null)
-            foreach (var (fields, copy) in taskSnapshot)
-                Array.Copy(copy, fields, copy.Length);
-        TaskScheduler.RecoverAfterFailure();
-        return failure;
-    }
 }

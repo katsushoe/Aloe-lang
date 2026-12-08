@@ -19,7 +19,7 @@ public sealed partial class AloeVm
         var owner = Pop();
         RequireLiveReference(owner);
         var ownerEntry = Heap.GetEntry(owner.AsObjectId);
-        var validLength = _committedQueryDepth > 0 ? ownerEntry.CommittedFieldCount : ownerEntry.FieldCount;
+        var validLength = ownerEntry.FieldCount;
         if (!index.IsInt || index.AsInt < 0 || index.AsInt >= validLength)
             throw new VmException("Reference slot index is outside its owner fields.");
         var isArray = id == EnumSyscall.ReferenceArrayInvalidate;
@@ -28,14 +28,11 @@ public sealed partial class AloeVm
             var entry = Heap.GetEntry(owner.AsObjectId);
             if (isArray && !IsReferenceArrayName(entry.TypeName))
                 throw new VmException("Only reference-array elements can be invalidated.");
-            var value = _committedQueryDepth > 0
-                ? entry.GetCommittedField((int)index.AsInt, allowUninitialized: true)
-                : entry.GetCurrentField((int)index.AsInt, allowUninitialized: true);
+            var value = entry.GetCurrentField((int)index.AsInt, allowUninitialized: true);
             if (!value.IsObject && !value.IsNull) throw new VmException("Reference slot contains a primitive value.");
             if (id == EnumSyscall.ReferenceFieldGet) { Push(value); return; }
-            if (_committedQueryDepth > 0) throw new VmException("Reference slot invalidation is forbidden during committed queries.");
-            if (_tickActive) Heap.SetVolatileField(owner.AsObjectId, (int)index.AsInt, AloeValue.Null);
-            else Heap.SetField(owner.AsObjectId, (int)index.AsInt, AloeValue.Null);
+            if (_propertyQueryDepth > 0) throw new VmException("Reference slot invalidation is forbidden during property queries.");
+            Heap.SetField(owner.AsObjectId, (int)index.AsInt, AloeValue.Null);
         }
     }
 }

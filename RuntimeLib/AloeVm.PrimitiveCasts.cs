@@ -44,9 +44,7 @@ public sealed partial class AloeVm
             if (!Heap.ContainsObject(value.AsObjectId)) return false;
             var entry = Heap.GetEntry(value.AsObjectId);
             if (entry.TypeName != "box:" + name || entry.FieldCount != 1) return false;
-            payload = _committedQueryDepth > 0
-                ? entry.GetCommittedField(0, allowUninitialized: true)
-                : entry.GetCurrentField(0, allowUninitialized: true);
+            payload = entry.GetCurrentField(0, allowUninitialized: true);
         }
         return payload.Kind == kind && IsValidBoxPrimitive(payload);
     }

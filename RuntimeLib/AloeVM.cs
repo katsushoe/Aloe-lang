@@ -45,7 +45,7 @@ namespace Aloe.RuntimeLib
             public bool ContextSuspendRequested { get; set; }
             public bool SuspendCurrentInstruction { get; set; }
             public int SynchronousCallDepth { get; set; }
-            public int CommittedQueryDepth { get; set; }
+            public int PropertyQueryDepth { get; set; }
             public long? TaskIdentity { get; set; }
             public TaskDeletionState? TaskDeletion { get; set; }
         }
@@ -197,11 +197,11 @@ namespace Aloe.RuntimeLib
         /// <summary>True while tick() runs Task run() entries (decision 0088).</summary>
         private volatile bool _tickActive;
 
-        /// <summary>Nested synchronous property-query depth. Field reads use Committed State while positive.</summary>
-        private int _committedQueryDepth
+        /// <summary>Nested synchronous property-query depth. Writes are forbidden while positive (decision 0088: reads see the current state).</summary>
+        private int _propertyQueryDepth
         {
-            get => CurrentThreadState.CommittedQueryDepth;
-            set => CurrentThreadState.CommittedQueryDepth = value;
+            get => CurrentThreadState.PropertyQueryDepth;
+            set => CurrentThreadState.PropertyQueryDepth = value;
         }
 
 
@@ -660,7 +660,7 @@ namespace Aloe.RuntimeLib
             _contextSuspendRequested = false;
             _suspendCurrentInstruction = false;
             _tickActive = false;
-            _committedQueryDepth = 0;
+            _propertyQueryDepth = 0;
             _synchronousCallDepth = 0;
         }
 
@@ -1294,9 +1294,7 @@ namespace Aloe.RuntimeLib
                             throw new VmException($"Object field read expects an object; found {objectValue.Kind}.");
 
                         var fieldIndex = (int)fieldIndexValue.AsInt;
-                        var fieldValue = _committedQueryDepth > 0
-                            ? Heap.GetCommittedField(objectValue.AsObjectId, fieldIndex)
-                            : Heap.GetField(objectValue.AsObjectId, fieldIndex);
+                        var fieldValue = Heap.GetField(objectValue.AsObjectId, fieldIndex);
                         Push(fieldValue);
                         break;
                     }
@@ -1312,10 +1310,7 @@ namespace Aloe.RuntimeLib
                             throw new VmException($"Object field write expects an object; found {objectValue.Kind}.");
 
                         var fieldIndex = (int)fieldIndexValue.AsInt;
-                        if (_tickActive && _committedQueryDepth == 0)
-                            Heap.SetVolatileField(objectValue.AsObjectId, fieldIndex, value);
-                        else
-                            Heap.SetField(objectValue.AsObjectId, fieldIndex, value);
+                        Heap.SetField(objectValue.AsObjectId, fieldIndex, value);
                         break;
                     }
 
@@ -2870,8 +2865,8 @@ namespace Aloe.RuntimeLib
 
         /// <summary>
         /// Implements Aloe tick() (decision 0088): call run() of each running Task once in source order,
-        /// commit per-field Volatile State to Committed State, refresh reference state, and free unreachable
-        /// objects at this safepoint (decision 0087).
+        /// refresh reference state, and free unreachable objects at this safepoint (decision 0087). Field writes
+        /// are visible at once; a failed Tick keeps what was written (decision 0088, item 5).
         /// </summary>
         public AloeReferenceGraphUpdateResult Tick()
         {
@@ -2884,17 +2879,15 @@ namespace Aloe.RuntimeLib
 
             var wasTickActive = _tickActive;
             _tickActive = true;
-            var taskSnapshot = TaskPool.LiveCount > 0 ? TaskPool.CaptureFieldSnapshot() : null;
-            Exception? reported = null;
             try
             {
                 TaskScheduler.Tick();
             }
-            catch (Exception exception)
+            catch
             {
-                // An exception from run() fails the Tick; Volatile State is discarded and the VM stays usable.
-                lock (_callBufferGate)
-                    reported = RollBackFailedTick(exception, taskSnapshot);
+                // An exception from run() fails the Tick and propagates to the caller; nothing is rolled back.
+                TaskScheduler.RecoverAfterFailure();
+                throw;
             }
             finally
             {
@@ -2905,10 +2898,6 @@ namespace Aloe.RuntimeLib
                     Monitor.PulseAll(_callBufferGate);
                 }
             }
-            if (reported != null)
-                ExceptionDispatchInfo.Capture(reported).Throw();
-
-            var committedFields = Heap.CommitVolatileFields() + CommitStaticStates();
             var rootCount = RefreshRuntimeTemporaryRoots();
             // Decision 0087: tick() is a safepoint; no other VMThread runs here, so unreachable objects are freed now.
             GarbageCollector.LogWriter = TraceWriter;
@@ -2918,7 +2907,7 @@ namespace Aloe.RuntimeLib
             if (TraceEnabled)
             {
                 TraceWriter?.Invoke(
-                    $"[TICK] Reference state committed: roots={rootCount}, committedFields={committedFields}, groups={update.GroupCount}, " +
+                    $"[TICK] Reference state refreshed: roots={rootCount}, groups={update.GroupCount}, " +
                     $"rebuilt={update.GroupsRebuilt}, fullRebuild={update.FullRebuild}, " +
                     $"analyzedObjects={update.AnalyzedObjectCount}.");
             }
@@ -3000,7 +2989,7 @@ namespace Aloe.RuntimeLib
                 Push(argument);
 
             if (committedQuery)
-                _committedQueryDepth++;
+                _propertyQueryDepth++;
             _synchronousCallDepth++;
 
             try
@@ -3018,7 +3007,7 @@ namespace Aloe.RuntimeLib
             {
                 _synchronousCallDepth--;
                 if (committedQuery)
-                    _committedQueryDepth--;
+                    _propertyQueryDepth--;
             }
         }
 

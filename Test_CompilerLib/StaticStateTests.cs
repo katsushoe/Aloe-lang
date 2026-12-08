@@ -61,7 +61,7 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void FailedTick_DiscardsStaticChanges()
+    public void FailedTick_KeepsStaticWrites()
     {
         var output = Run("""
 exception Broken { }
@@ -78,7 +78,8 @@ function main(args: string[]): int {
     return 0;
 }
 """);
-        Assert.That(output, Is.EqualTo("failed\n1\n"));
+        // Decision 0088 step 5c: a failed Tick rolls nothing back.
+        Assert.That(output, Is.EqualTo("failed\n99\n"));
     }
 
     [Test]

@@ -41,10 +41,10 @@ public sealed partial class AloeVm
             throw new VmException("Set elements cannot be assigned by index.");
         if (id == EnumSyscall.ArrayLength)
         {
-            Push(AloeValue.FromInt(_committedQueryDepth > 0 ? entry.CommittedFieldCount : entry.FieldCount));
+            Push(AloeValue.FromInt(entry.FieldCount));
             return;
         }
-        var accessLength = _committedQueryDepth > 0 ? entry.CommittedFieldCount : entry.FieldCount;
+        var accessLength = entry.FieldCount;
         if (!index.IsInt || index.AsInt < 0 || index.AsInt >= accessLength)
             throw new VmException("Array index must be an int within 0..Length-1.");
         if (id == EnumSyscall.ArrayGet)
@@ -52,17 +52,16 @@ public sealed partial class AloeVm
             lock (Heap.SyncRoot)
             {
                 var referenceArray = IsReferenceArrayName(entry.TypeName);
-                var element = _committedQueryDepth > 0 ? entry.GetCommittedField((int)index.AsInt, allowUninitialized: referenceArray) : entry.GetCurrentField((int)index.AsInt, allowUninitialized: referenceArray);
+                var element = entry.GetCurrentField((int)index.AsInt, allowUninitialized: referenceArray);
                 if (!element.IsNull || !referenceArray) ValidateArrayElement(entry.TypeName!, element);
                 Push(element);
             }
         }
         else
         {
-            if (_committedQueryDepth > 0) throw new VmException("Array writes are forbidden during committed property queries.");
+            if (_propertyQueryDepth > 0) throw new VmException("Array writes are forbidden during property queries.");
             ValidateArrayElement(entry.TypeName!, value);
-            if (_tickActive && _committedQueryDepth == 0) Heap.SetVolatileField(array.AsObjectId, (int)index.AsInt, value);
-            else Heap.SetField(array.AsObjectId, (int)index.AsInt, value);
+            Heap.SetField(array.AsObjectId, (int)index.AsInt, value);
         }
     }
 
@@ -70,8 +69,8 @@ public sealed partial class AloeVm
     {
         var operand = Pop();
         var owner = Pop();
-        if (_committedQueryDepth > 0)
-            throw new VmException("List mutations are forbidden during committed property queries.");
+        if (_propertyQueryDepth > 0)
+            throw new VmException("List mutations are forbidden during property queries.");
         if (!owner.IsObject || !Heap.ContainsObject(owner.AsObjectId))
             throw new VmException("List mutation expects a live List handle.");
         var entry = Heap.GetEntry(owner.AsObjectId);
@@ -85,7 +84,7 @@ public sealed partial class AloeVm
         {
             ValidateArrayElement(entry.TypeName!, operand);
             var values = Enumerable.Range(0, entry.FieldCount).Select(i => entry.GetCurrentField(i, allowUninitialized: IsReferenceArrayName(entry.TypeName))).Append(operand).ToArray();
-            Heap.ResizeCollection(owner.AsObjectId, values, _tickActive);
+            Heap.ResizeCollection(owner.AsObjectId, values);
             return;
         }
 
@@ -98,15 +97,15 @@ public sealed partial class AloeVm
             if (source == removedIndex) continue;
             next[target++] = entry.GetCurrentField(source, allowUninitialized: IsReferenceArrayName(entry.TypeName));
         }
-        Heap.ResizeCollection(owner.AsObjectId, next, _tickActive);
+        Heap.ResizeCollection(owner.AsObjectId, next);
     }
 
     private void InvokeSetMutation(EnumSyscall id)
     {
         var value = Pop();
         var owner = Pop();
-        if (_committedQueryDepth > 0)
-            throw new VmException("Set mutations are forbidden during committed property queries.");
+        if (_propertyQueryDepth > 0)
+            throw new VmException("Set mutations are forbidden during property queries.");
         if (!owner.IsObject || !Heap.ContainsObject(owner.AsObjectId))
             throw new VmException("Set mutation expects a live Set handle.");
         var entry = Heap.GetEntry(owner.AsObjectId);
@@ -128,7 +127,7 @@ public sealed partial class AloeVm
             values.RemoveAt(existing);
         }
         if (values.Count != entry.FieldCount)
-            Heap.ResizeCollection(owner.AsObjectId, values, _tickActive);
+            Heap.ResizeCollection(owner.AsObjectId, values);
     }
 
     private void InvokeSetContains()
@@ -141,32 +140,32 @@ public sealed partial class AloeVm
         if (entry.TypeName is not { } typeName || !typeName.StartsWith("set:", StringComparison.Ordinal))
             throw new VmException("Set.Contains expects a Set handle.");
         ValidateArrayElement(typeName[4..], value);
-        var count = _committedQueryDepth > 0 ? entry.CommittedFieldCount : entry.FieldCount;
+        var count = entry.FieldCount;
         var found = Enumerable.Range(0, count).Any(i => SetValuesEqual(
-            _committedQueryDepth > 0 ? entry.GetCommittedField(i) : entry.GetCurrentField(i), value));
+            entry.GetCurrentField(i), value));
         Push(AloeValue.FromBool(found));
     }
 
     private void InvokeSetClear()
     {
         var owner = Pop();
-        if (_committedQueryDepth > 0)
-            throw new VmException("Set mutations are forbidden during committed property queries.");
+        if (_propertyQueryDepth > 0)
+            throw new VmException("Set mutations are forbidden during property queries.");
         if (!owner.IsObject || !Heap.ContainsObject(owner.AsObjectId))
             throw new VmException("Set.Clear expects a live Set handle.");
         var entry = Heap.GetEntry(owner.AsObjectId);
         if (entry.TypeName is not { } typeName || !typeName.StartsWith("set:", StringComparison.Ordinal))
             throw new VmException("Set.Clear expects a Set handle.");
         if (entry.FieldCount != 0)
-            Heap.ResizeCollection(owner.AsObjectId, Array.Empty<AloeValue>(), _tickActive);
+            Heap.ResizeCollection(owner.AsObjectId, Array.Empty<AloeValue>());
     }
 
     private void InvokeSetAlgebra(EnumSyscall id)
     {
         var other = Pop();
         var owner = Pop();
-        if (_committedQueryDepth > 0)
-            throw new VmException("Set mutations are forbidden during committed property queries.");
+        if (_propertyQueryDepth > 0)
+            throw new VmException("Set mutations are forbidden during property queries.");
         if (!owner.IsObject || !Heap.ContainsObject(owner.AsObjectId))
             throw new VmException("Set operation expects a live destination Set handle.");
         if (!other.IsObject || !Heap.ContainsObject(other.AsObjectId))
@@ -197,7 +196,7 @@ public sealed partial class AloeVm
                 throw new VmException($"Unsupported Set operation {id}.");
         }
         if (left.Count != destination.FieldCount)
-            Heap.ResizeCollection(owner.AsObjectId, left, _tickActive);
+            Heap.ResizeCollection(owner.AsObjectId, left);
     }
 
     private static bool SetValuesEqual(AloeValue left, AloeValue right)

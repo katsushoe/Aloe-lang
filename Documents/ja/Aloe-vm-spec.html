@@ -596,7 +596,7 @@
 
 
       <h3>4.4 Reference member の Committed / Volatile lifetime</h3>
-<div class="note" id="lock-reference-members">決定0083：移行の段階5で Volatile State とともに取り除きます。</div>
+<div class="note" id="lock-reference-members">決定0083：移行の段階5で Volatile State とともに取り除きます。段階5c（決定0088、2026-12-08）で取り除きました。Reference member への書き込みは、古い参照の辺をすぐに置き換えます。</div>
       <ul>
         <li>Object Reference 型 member も通常 member と同じ Committed / Volatile 規則に従う。</li>
         <li>Tick 中に Reference member が変更された場合、Object 自身は Volatile Reference を参照するが、外部 Property からは Tick 終了まで Committed Reference が見える。</li>
@@ -698,7 +698,7 @@
 <li>参照はObject表の番号と世代番号の組で表します。解放するとオブジェクトに不要の印を付け、世代番号を進めます。アクセスのたびに世代番号を照合し、不一致、印の付いたオブジェクト、解放済みの領域へのアクセスは <code>InvalidReferenceException</code> にします。解放した枠の再利用は安全点の後にします。</li>
 <li>同じ参照が直前に検査済みだとコンパイラが証明できる箇所では、照合を省いてよいです。</li>
 <li>生のポインタ、弱参照、明示的な解放は設けません。</li>
-<li>Object表の項目にlockの管理情報を加えます。初めてlockしたときに作ります（8.17）。Volatile State、dirty fieldの重ね書き、CallBufferの管理情報（4.2）は移行の段階5で取り除きます。</li>
+<li>Object表の項目にlockの管理情報を加えます。初めてlockしたときに作ります（8.17）。Volatile State、dirty fieldの重ね書き、CallBufferの管理情報（4.2）は移行の段階5で取り除きます（CallBufferの管理情報は5b、Volatile Stateとdirty fieldの重ね書きは5cで取り除き、各項目はfieldの配列を1つだけ持ちます）。</li>
 <li>直接WASMは WasmGC の参照がダングリングにならないため、世代番号の照合は不要です（4.10）。</li>
 </ul>
     </section><section id="vm-ch5" class="chapter">
@@ -1350,7 +1350,8 @@ Section:
         外部 Object は public property によって Committed State を取得し、public async method によって状態変更を要求する。
       </p>
 <div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。8.17〜8.21 が移行後の仕様です。8.1〜8.16 は試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。Host の同期問い合わせ（8.15）は残します。</div>
-<div class="note" id="lock-step5b-vm">移行の段階5b（決定0088、2026-12-08実装）：<code>async</code>、Instance / Static CallBuffer、async CallGraph、Tick Quiescence、VMThread pool（<code>AloeVm.MaxVmThreads</code>）と Task の通知の待ち行列を削除しました。呼び出しはすべて呼んだ場所で実行し、Task の通知は Task が止まっていてもすぐ実行します。<code>tick()</code> は Running の Task の <code>run()</code> をソースの順（Task の型、次にスロット）に1回ずつ呼びます。8.4、8.5、8.7〜8.10、8.13、8.16 は削除したモデルの記録としてだけ残します。Volatile / Committed State と Tick Commit（8.1〜8.3、8.12）は段階5cまで残ります。</div>
+<div class="note" id="lock-step5b-vm">移行の段階5b（決定0088、2026-12-08実装）：<code>async</code>、Instance / Static CallBuffer、async CallGraph、Tick Quiescence、VMThread pool（<code>AloeVm.MaxVmThreads</code>）と Task の通知の待ち行列を削除しました。呼び出しはすべて呼んだ場所で実行し、Task の通知は Task が止まっていてもすぐ実行します。<code>tick()</code> は Running の Task の <code>run()</code> をソースの順（Task の型、次にスロット）に1回ずつ呼びます。8.4、8.5、8.7〜8.10、8.13、8.16 は削除したモデルの記録としてだけ残します。Volatile / Committed State と Tick Commit（8.1〜8.3、8.12）は段階5cで削除しました。</div>
+<div class="note" id="lock-step5c-vm">移行の段階5c（決定0088、2026-12-08実装）：Volatile State、Committed State と Tick Commit を削除しました。Object表の各項目と各 static 型は field の配列を1つだけ持ちます。field・要素・参照slotへの書き込みはすぐに見え、古い参照の辺もすぐに置き換えます。プロパティの問い合わせ（InstancePropertyGet 11 と、問い合わせの印を付けた StaticMemberInvoke 76）は現在の状態を読み、書き込みは今までどおり拒否します。<code>tick()</code> は Task の <code>run()</code> を呼んだあと、実行時の root を更新し、到達できないオブジェクトを解放し、Reference Graph を更新します。<code>run()</code> が例外を投げたときは、field・static field・Task の field を巻き戻さずにそのまま投げます。8.1〜8.3 と 8.12 は削除したモデルの記録としてだけ残します。バイトコード、syscall の番号、AloeBC のコンテナは変わりません。</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1531,7 +1532,7 @@ tick() return
 
 
       <h3>8.16 async failure と Tick atomicity（決定0088で置き換え）</h3>
-      <p><strong>段階5b（2026-12-08）。</strong>3種類の <code>on error</code> と <code>CallBuffer.onError</code> を削除した。例外はC#と同じくメソッドの呼び出し元へ伝わる。Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になり、VMはそのTickの Volatile State と Task の field の変更を捨て（段階5cまで）、失敗を <code>LastTaskFailure</code> に記録して <code>tick()</code> から投げ、次の <code>tick()</code> を受け付ける。Host の副作用は巻き戻さない。syscall 67 CallBufferSetErrorHandler は削除し番号は欠番として残す。68 ExceptionTypeTest、69 ExceptionCast、70 ErrorHandlerRethrow は残す（filter の <code>on error</code> と catch が使う）。以下は以前のモデルの記録である。</p>
+      <p><strong>段階5b（2026-12-08）。</strong>3種類の <code>on error</code> と <code>CallBuffer.onError</code> を削除した。例外はC#と同じくメソッドの呼び出し元へ伝わる。Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になり、VMは失敗を <code>LastTaskFailure</code> に記録して <code>tick()</code> から投げ、次の <code>tick()</code> を受け付ける。Host の副作用は巻き戻さない。syscall 67 CallBufferSetErrorHandler は削除し番号は欠番として残す。68 ExceptionTypeTest、69 ExceptionCast、70 ErrorHandlerRethrow は残す（filter の <code>on error</code> と catch が使う）。以下は以前のモデルの記録である。</p>
       <p>
         決定0065（2026-11-29実装）。public asyncインスタンスメソッド、public static asyncメソッド、Taskの通知から漏れた例外は、
         次の3段で処理する。(1) 呼び出し先のクラス（派生クラスを基底クラスより先に照合）、<code>static on error</code> の場合はその型、
@@ -1562,7 +1563,7 @@ tick() return
 <h3 id="lock-tasks-safepoints">8.18 タスクと安全点</h3>
 <ul>
 <li>タスクはTickをまたいで動けます（C#のスレッドや Task と同じ）。</li>
-<li><code>tick()</code> は安全点です。不要になったオブジェクトを解放し（4.11）、Volatile の確定は行いません。移行の段階4（決定0087）から、<code>tick()</code> の最後（Task の <code>run()</code> を呼び終えた時点）で到達できないオブジェクトを解放します。段階5までは、8.12の Volatile の確定も引き続き行います。</li>
+<li><code>tick()</code> は安全点です。不要になったオブジェクトを解放し（4.11）、Volatile の確定は行いません。移行の段階4（決定0087）から、<code>tick()</code> の最後（Task の <code>run()</code> を呼び終えた時点）で到達できないオブジェクトを解放します。段階5c（決定0088）で、8.12の Volatile の確定を取り除きました。</li>
 <li><code>GC.require()</code> も安全点です。オブジェクトを解放し、8.12.1のとおり予算の範囲で移動と Bank の解放を進めます。<code>GC.finish()</code> はそれを最後まで進めます。</li>
 <li>安全点の確認位置（ループの先頭と関数呼び出し）はコンパイラが入れます。この確認は、VMThread がTickをまたいで動くようになる移行の段階5で入れます。</li>
 <li>並列 <code>map</code> は要素のlockを自動では取りません。</li>
@@ -1570,7 +1571,8 @@ tick() return
 <h3 id="lock-removed">8.19 移行の段階5で取り除くもの</h3>
 <ul>
 <li>Volatile State と Committed State（8.1〜8.3）、Instance / Static CallBuffer（8.4、8.5、8.7）、async CallGraph（8.8）、Tick中に生成された呼び出しと Tick Quiescence（8.9、8.10）、Tickの処理順のうち Volatile の確定に関わる段（8.12）。</li>
-<li>段階5b（2026-12-08）で、CallBuffer、async CallGraph、Tick Quiescence、VMThread pool、Task の通知の待ち行列（8.4〜8.10、8.13）と、<code>on error</code>（8.16）を取り除きました。syscall 10 InstanceAsyncEnqueue、19 StaticAsyncEnqueue、20 InstanceVirtualAsyncEnqueue、67 CallBufferSetErrorHandler は削除し、番号は欠番として残します。Volatile State と Committed State は段階5cで取り除きます。</li>
+<li>段階5b（2026-12-08）で、CallBuffer、async CallGraph、Tick Quiescence、VMThread pool、Task の通知の待ち行列（8.4〜8.10、8.13）と、<code>on error</code>（8.16）を取り除きました。syscall 10 InstanceAsyncEnqueue、19 StaticAsyncEnqueue、20 InstanceVirtualAsyncEnqueue、67 CallBufferSetErrorHandler は削除し、番号は欠番として残します。</li>
+<li>段階5c（2026-12-08）で、Volatile State、Committed State と Tick Commit（8.1〜8.3、8.12）を取り除きました。syscall と opcode は変わりません。</li>
 </ul>
 <h3 id="lock-direct-wasm">8.20 lockモデルでの直接WASM</h3>
 <ul>

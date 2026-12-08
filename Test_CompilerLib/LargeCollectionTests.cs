@@ -136,7 +136,7 @@ function main(args: string[]): int {
         for (var i = 0; i < 1000; i++)
         {
             values.Add(AloeValue.FromInt(i));
-            heap.ResizeCollection(list, values, volatileState: false);
+            heap.ResizeCollection(list, values);
             var bankId = heap.GetEntry(list).BankId;
             if (values.Count > 128 && dedicatedBank != bankId)
             {

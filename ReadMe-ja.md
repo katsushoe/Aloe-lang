@@ -204,7 +204,7 @@ function main(args: string[]): int {
 
 ## Object / Tick / CallBuffer VM（設計ドラフト）
 
-> 決定0088の段階5b（2026-12-08）で、`async`、CallBuffer、Tick Quiescence と、クラス・static・Task の `on error` を削除しました。メソッドはすべて呼んだ場所で実行し、`tick()` は Running の Task の `run()` を1回ずつ呼びます。この節は以前の設計ドラフトの記録です。Volatile / Committed State は段階5cで削除します。言語仕様19章と VM 仕様8章を参照してください。
+> 決定0088の段階5b（2026-12-08）で、`async`、CallBuffer、Tick Quiescence と、クラス・static・Task の `on error` を削除しました。メソッドはすべて呼んだ場所で実行し、`tick()` は Running の Task の `run()` を1回ずつ呼びます。段階5c（2026-12-08）で Volatile / Committed State と Tick Commit を削除しました。書き込みはすぐに見え、`tick()` が失敗しても書いた内容は元に戻しません。この節は以前の設計ドラフトの記録です。言語仕様19章と VM 仕様8章を参照してください。
 
 
 Aloe の並列実行モデルでは、**Mutable State の所有単位を class Object** とします。
@@ -509,7 +509,7 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 
 
 - 命令セット（オペコード）と AloeBC バイナリ形式の確定
-- Volatile / Committed State と Tick Commit の実装
+- ~~Volatile / Committed State と Tick Commit の実装~~（実装後、決定0088の段階5cで削除）
 - Reference Counting / Reference Group / Destruction Candidate の実装
 - 簡易 GC を含むリファレンス C# VM の実装
 

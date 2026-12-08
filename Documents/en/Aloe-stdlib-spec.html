@@ -688,7 +688,7 @@ function main(args: string[]): int {
       This chapter defines the boundary between the standard library and Aloe Runtime's Object / Tick / CallBuffer execution model.
       The semantics of Object ownership, CallBuffer, Volatile / Committed State, and Reference Groups are defined by the language and VM specifications.
     </p>
-    <div class="note" id="stdlib-step5b">Decision 0088 step 5b (2026-12-08) removed <code>async</code>, the CallBuffer and Tick Quiescence. Methods, including Host APIs, run at the call site; <code>tick()</code> calls <code>run()</code> of each running Task once. Statements in this chapter about async methods, CallBuffer entries and Static CallBuffers (7.1, 7.4) describe the earlier model.</div>
+    <div class="note" id="stdlib-step5b">Decision 0088 step 5b (2026-12-08) removed <code>async</code>, the CallBuffer and Tick Quiescence. Methods, including Host APIs, run at the call site; <code>tick()</code> calls <code>run()</code> of each running Task once. Statements in this chapter about async methods, CallBuffer entries and Static CallBuffers (7.1, 7.4) describe the earlier model. Step 5c (2026-12-08) removed Volatile / Committed State and the Tick Commit; statements about them (7.2, 7.5) also describe the earlier model.</div>
 
 
     <h3>7.1 Object state access</h3>

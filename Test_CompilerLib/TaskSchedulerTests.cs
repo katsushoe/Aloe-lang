@@ -122,22 +122,22 @@ public sealed class TaskSchedulerTests
     }
 
     [Test]
-    public void VmTickRunsTaskPhaseBeforeVolatileCommit()
+    public void VmTickWritesAreVisibleAtOnce()
     {
         var vm = Vm(); var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1)); vm.Heap.SetExternalReferenceCount(obj, 1); // decision 0087: the host holds obj across tick()
         vm.TaskPool.RegisterType("Worker"); var id = vm.TaskPool.Create("Worker");
-        vm.TaskScheduler.Bind("Worker", "run", (_, _) => { vm.Heap.SetVolatileField(obj, 0, AloeValue.FromInt(2)); Assert.That(vm.Heap.GetCommittedField(obj, 0).AsInt, Is.EqualTo(1)); });
-        vm.TaskPool.Start(id); vm.Tick(); Assert.That(vm.Heap.GetCommittedField(obj, 0).AsInt, Is.EqualTo(2));
+        vm.TaskScheduler.Bind("Worker", "run", (_, _) => { vm.Heap.SetField(obj, 0, AloeValue.FromInt(2)); Assert.That(vm.Heap.GetField(obj, 0).AsInt, Is.EqualTo(2)); });
+        vm.TaskPool.Start(id); vm.Tick(); Assert.That(vm.Heap.GetField(obj, 0).AsInt, Is.EqualTo(2));
     }
 
     [Test]
-    public void VmTaskFailureSkipsCommitAndPersistsUntilRuntimeReset()
+    public void VmTaskFailureKeepsWritesAndPersistsUntilRuntimeReset()
     {
         var vm = Vm(); var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1)); vm.Heap.SetExternalReferenceCount(obj, 1); // decision 0087: the host holds obj across tick()
         vm.TaskPool.RegisterType("Worker"); var id = vm.TaskPool.Create("Worker"); var exception = new InvalidOperationException("run fault");
-        vm.TaskScheduler.Bind("Worker", "run", (_, _) => { vm.Heap.SetVolatileField(obj, 0, AloeValue.FromInt(2)); throw exception; }); vm.TaskPool.Start(id);
+        vm.TaskScheduler.Bind("Worker", "run", (_, _) => { vm.Heap.SetField(obj, 0, AloeValue.FromInt(2)); throw exception; }); vm.TaskPool.Start(id);
         Assert.That(Assert.Throws<InvalidOperationException>(() => vm.Tick()), Is.SameAs(exception));
-        Assert.That(vm.Heap.GetCommittedField(obj, 0).AsInt, Is.EqualTo(1)); Assert.That(vm.LastTaskFailure?.MethodName, Is.EqualTo("run"));
+        Assert.That(vm.Heap.GetField(obj, 0).AsInt, Is.EqualTo(2)); Assert.That(vm.LastTaskFailure?.MethodName, Is.EqualTo("run"));
         Assert.That(Assert.Throws<InvalidOperationException>(() => vm.Tick()), Is.SameAs(exception));
         vm.RunFromEntryPoint(); vm.Pop(); Assert.That(vm.LastTaskFailure, Is.Null);
     }

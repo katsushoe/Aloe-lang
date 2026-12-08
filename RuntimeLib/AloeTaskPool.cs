@@ -155,12 +155,6 @@ internal sealed class AloeTaskPool
         return value;
     }
 
-    /// <summary>Decision 0065: copies of every Task field chunk, restored when a Tick fails.</summary>
-    internal List<(AloeValue[] Fields, AloeValue[] Copy)> CaptureFieldSnapshot()
-        => _orderedTypes.SelectMany(type => type.Chunks)
-            .Select(chunk => (chunk.Fields, (AloeValue[])chunk.Fields.Clone()))
-            .ToList();
-
     internal void SetField(long identity, int field, AloeValue value)
     {
         var address = RequireLive(identity);

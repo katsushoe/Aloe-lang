@@ -143,7 +143,7 @@ function main(args:string[]):int {
         foreach (var value in values)
         {
             vm.Push(value); vm.InvokeSyscall(EnumSyscall.PrimitiveBox); var box = vm.Pop();
-            var entry = vm.Heap.GetEntry(box.AsObjectId); var stored = vm.Heap.GetCommittedField(box.AsObjectId, 0);
+            var entry = vm.Heap.GetEntry(box.AsObjectId); var stored = vm.Heap.GetField(box.AsObjectId, 0);
             Assert.That(entry.FieldCount, Is.EqualTo(1)); Assert.That(stored.Kind, Is.EqualTo(value.Kind));
             var name = entry.TypeName![4..]; vm.Push(box); vm.Push(AloeValue.FromString(name)); vm.InvokeSyscall(EnumSyscall.PrimitiveCast); var result = vm.Pop();
             Assert.That(result.Kind, Is.EqualTo(value.Kind)); Assert.That(result.ToString(), Is.EqualTo(value.ToString()));
