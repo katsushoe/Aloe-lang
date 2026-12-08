@@ -44,9 +44,9 @@ function main(args: string[]): int {
 class Counter {
     static field total: int = 0;
     public static property Total: int { get { return total; } }
-    public static async method add(n: int): void { total = total + n; }
+    public static method add(n: int): void { total = total + n; }
 }
-class Reader { public async method read(): void { print(Counter.Total); } }
+class Reader { public method read(): void { print(Counter.Total); } }
 function main(args: string[]): int {
     Counter.add(5);
     Counter.add(3);
@@ -57,7 +57,7 @@ function main(args: string[]): int {
     return 0;
 }
 """);
-        Assert.That(output, Is.EqualTo("0\n8\n"));
+        Assert.That(output, Is.EqualTo("8\n8\n"));
     }
 
     [Test]
@@ -68,10 +68,11 @@ exception Broken { }
 class Counter {
     static field total: int = 1;
     public static property Total: int { get { return total; } }
-    public static async method breakAfterWrite(): void { total = 99; throw Broken { Message: "x" }; }
+    public static method breakAfterWrite(): void { total = 99; throw Broken { Message: "x" }; }
 }
+task Breaker { method run(): void { Counter.breakAfterWrite(); } }
 function main(args: string[]): int {
-    Counter.breakAfterWrite();
+    var breaker = new Breaker(); breaker.start();
     try { tick(); } catch (e: Broken) { print("failed"); }
     print(Counter.Total);
     return 0;
@@ -94,7 +95,7 @@ class Counter {
         total = current + 1;
     }
 }
-class Worker { public async method work(): void { Counter.increment(); } }
+class Worker { public method work(): void { Counter.increment(); } }
 function main(args: string[]): int {
     var i = 0;
     while (i < 200) { var worker = new Worker(); worker.work(); i = i + 1; }
@@ -126,8 +127,8 @@ function main(args: string[]): int {
         Assert.That(output, Is.EqualTo("true\nfalse\n"));
     }
 
-    [TestCase("class C { static field x: int = 0; public async method m(): void { x = 1; } }", "can be used directly only in its static methods")]
-    [TestCase("class C { static field x: int = 0; public async method m(): void { print(x); } }", "can be used directly only in its static methods")]
+    [TestCase("class C { static field x: int = 0; public method m(): void { x = 1; } }", "can be used directly only in its static methods")]
+    [TestCase("class C { static field x: int = 0; public method m(): void { print(x); } }", "can be used directly only in its static methods")]
     [TestCase("class C { static field x: int = 0; } class D { public static method m(): void { print(C.x); } }", "private to its type")]
     [TestCase("class C { static field x: int = 0; } function f(): void { C.x = 1; }", "private to its type")]
     [TestCase("class C { static field x: int; }", "needs an initializer")]

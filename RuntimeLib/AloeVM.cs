@@ -56,25 +56,14 @@ namespace Aloe.RuntimeLib
         private Stack<AloeValue> _valueStack => CurrentThreadState.ValueStack;
         private CallStack _callStack => CurrentThreadState.CallStack;
 
-        private sealed record PendingInstanceCall(long TargetObjectId, int FunctionIndex, AloeValue[] Arguments);
-        private sealed record PendingStaticCall(string TypeName, int FunctionIndex, AloeValue[] Arguments);
 
         /// <summary>Prototype instance CallBuffer. Entries are drained synchronously by tick().</summary>
-        private readonly Queue<PendingInstanceCall> _instanceCallBuffer = new();
-        private readonly Dictionary<string, Queue<PendingStaticCall>> _staticCallBuffers = new(StringComparer.Ordinal);
-        private readonly Queue<string> _readyStaticCallTypes = new();
         private readonly object _callBufferGate = new();
         private readonly object _pipeGate = new();
         private readonly object _hostCallGate = new();
         private readonly object _outputGate = new();
-        private readonly HashSet<long> _runningInstanceObjects = new();
         private readonly HashSet<string> _runningStaticTypes = new(StringComparer.Ordinal);
-        private Exception? _tickFailure;
-        private bool _tickFaulted;
-        private int _tickInFlight;
         private bool _tickCoordinatorActive;
-        private bool _preferInstanceCall = true;
-        private int _maxVmThreads = Math.Max(1, Environment.ProcessorCount);
 
         private sealed class FilterBinding
         {
@@ -205,7 +194,7 @@ namespace Aloe.RuntimeLib
             set => CurrentThreadState.SynchronousCallDepth = value;
         }
 
-        /// <summary>True while tick() is executing queued public async instance methods.</summary>
+        /// <summary>True while tick() runs Task run() entries (decision 0088).</summary>
         private volatile bool _tickActive;
 
         /// <summary>Nested synchronous property-query depth. Field reads use Committed State while positive.</summary>
@@ -289,17 +278,6 @@ namespace Aloe.RuntimeLib
 
         /// <summary>Host sleep provider used by sleep(ms). Replaceable for deterministic tests.</summary>
         public Action<int> SleepHandler { get; set; } = Thread.Sleep;
-
-        /// <summary>Maximum number of independent async CallBuffer workers used during Tick.</summary>
-        public int MaxVmThreads
-        {
-            get => _maxVmThreads;
-            set
-            {
-                if (value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
-                _maxVmThreads = value;
-            }
-        }
 
         /// <summary>Capabilities granted to host-facing syscalls.</summary>
         public AloeHostCapability AllowedHostCapabilities { get; }
@@ -573,7 +551,7 @@ namespace Aloe.RuntimeLib
             ArgumentNullException.ThrowIfNull(module);
             if (_module.TaskTypes.Count != 0 || module.TaskTypes.Count != 0)
                 throw new InvalidOperationException("Module replacement with Task bytecode bindings is not implemented yet.");
-            if (!_callStack.IsEmpty || _valueStack.Count != 0 || _tickCoordinatorActive || _tickInFlight != 0)
+            if (!_callStack.IsEmpty || _valueStack.Count != 0 || _tickCoordinatorActive)
                 throw new InvalidOperationException("A running VM cannot replace its module.");
             AloeBytecodeVerifier.Verify(module);
             _module = module;
@@ -667,19 +645,12 @@ namespace Aloe.RuntimeLib
             }
         }
 
-        /// <summary>Clears CallBuffers, Tick bookkeeping, pipes and execution contexts of the previous run.</summary>
+        /// <summary>Clears Tick bookkeeping, pipes and execution contexts of the previous run.</summary>
         private void ResetSchedulerState()
         {
             lock (_callBufferGate)
             {
-                _instanceCallBuffer.Clear();
-                _staticCallBuffers.Clear();
-                _readyStaticCallTypes.Clear();
-                _runningInstanceObjects.Clear();
                 _runningStaticTypes.Clear();
-                _tickFailure = null;
-                _tickFaulted = false;
-                _tickInFlight = 0;
                 _tickCoordinatorActive = false;
             }
             _pipes.Clear();
@@ -1169,9 +1140,6 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.ErrorHandlerSet:
                     SetReportingErrorHandler();
                     break;
-                case EnumSyscall.CallBufferSetErrorHandler:
-                    SetCallBufferErrorHandler();
-                    break;
                 case EnumSyscall.ExceptionTypeTest:
                     ExceptionTypeTest();
                     break;
@@ -1367,120 +1335,6 @@ namespace Aloe.RuntimeLib
                             committedQuery: true);
                         break;
                     }
-
-                case EnumSyscall.InstanceAsyncEnqueue:
-                    {
-                        var argumentCountValue = Pop();
-                        var functionIndexValue = Pop();
-                        if (!argumentCountValue.IsInt || argumentCountValue.AsInt < 0 || argumentCountValue.AsInt > int.MaxValue)
-                            throw new VmException("Async enqueue expects a non-negative argument count.");
-                        if (!functionIndexValue.IsInt || functionIndexValue.AsInt < 0 || functionIndexValue.AsInt >= _module.Functions.Count)
-                            throw new VmException("Async enqueue expects a valid function index.");
-
-                        var argumentCount = (int)argumentCountValue.AsInt;
-                        var arguments = new AloeValue[argumentCount];
-                        for (var i = argumentCount - 1; i >= 0; i--)
-                            arguments[i] = Pop();
-
-                        var target = Pop();
-                        if (!target.IsObject)
-                            throw new VmException($"Async enqueue expects an object target; found {target.Kind}.");
-
-                        lock (_callBufferGate)
-                        {
-                            ThrowIfTickFaulted();
-                            _instanceCallBuffer.Enqueue(new PendingInstanceCall(
-                                target.AsObjectId,
-                                (int)functionIndexValue.AsInt,
-                                arguments));
-                            Monitor.PulseAll(_callBufferGate);
-                        }
-                        break;
-                    }
-
-                case EnumSyscall.InstanceVirtualAsyncEnqueue:
-                    {
-                        var argumentCountValue = Pop();
-                        var dispatchIndexValue = Pop();
-                        if (!argumentCountValue.IsInt || argumentCountValue.AsInt < 0 || argumentCountValue.AsInt > int.MaxValue)
-                            throw new VmException("Virtual async enqueue expects a non-negative argument count.");
-                        if (!dispatchIndexValue.IsInt || dispatchIndexValue.AsInt < 0 || dispatchIndexValue.AsInt >= _module.Constants.Count)
-                            throw new VmException("Virtual async enqueue expects a valid dispatch descriptor constant index.");
-                        var dispatchDescriptor = _module.Constants[(int)dispatchIndexValue.AsInt];
-                        if (!dispatchDescriptor.IsString)
-                            throw new VmException("Virtual async enqueue dispatch descriptor must be a string constant.");
-
-                        var argumentCount = (int)argumentCountValue.AsInt;
-                        var arguments = new AloeValue[argumentCount];
-                        for (var i = argumentCount - 1; i >= 0; i--)
-                            arguments[i] = Pop();
-
-                        var target = Pop();
-                        if (!target.IsObject)
-                            throw new VmException($"Virtual async enqueue expects an object target; found {target.Kind}.");
-
-                        var typeName = Heap.GetEntry(target.AsObjectId).TypeName;
-                        if (typeName == null)
-                            throw new VmException("Virtual async enqueue target has no runtime class type name.");
-                        var functionIndex = -1;
-                        foreach (var entry in dispatchDescriptor.AsString.Split(';', StringSplitOptions.RemoveEmptyEntries))
-                        {
-                            var separator = entry.LastIndexOf('=');
-                            if (separator <= 0 || !int.TryParse(entry[(separator + 1)..], out var candidateIndex))
-                                throw new VmException("Virtual async enqueue dispatch descriptor is malformed.");
-                            if (string.Equals(entry[..separator], typeName, StringComparison.Ordinal))
-                            {
-                                functionIndex = candidateIndex;
-                                break;
-                            }
-                        }
-                        if ((uint)functionIndex >= (uint)_module.Functions.Count)
-                            throw new VmException($"No virtual method implementation is registered for runtime type '{typeName}'.");
-
-                        lock (_callBufferGate)
-                        {
-                            ThrowIfTickFaulted();
-                            _instanceCallBuffer.Enqueue(new PendingInstanceCall(target.AsObjectId, functionIndex, arguments));
-                            Monitor.PulseAll(_callBufferGate);
-                        }
-                        break;
-                    }
-
-                case EnumSyscall.StaticAsyncEnqueue:
-                    {
-                        var argumentCountValue = Pop();
-                        var functionIndexValue = Pop();
-                        if (!argumentCountValue.IsInt || argumentCountValue.AsInt < 0 || argumentCountValue.AsInt > int.MaxValue)
-                            throw new VmException("Static async enqueue expects a non-negative argument count.");
-                        if (!functionIndexValue.IsInt || functionIndexValue.AsInt < 0 || functionIndexValue.AsInt >= _module.Functions.Count)
-                            throw new VmException("Static async enqueue expects a valid function index.");
-
-                        var argumentCount = (int)argumentCountValue.AsInt;
-                        var arguments = new AloeValue[argumentCount];
-                        for (var i = argumentCount - 1; i >= 0; i--)
-                            arguments[i] = Pop();
-
-                        var functionIndex = (int)functionIndexValue.AsInt;
-                        var function = _module.Functions[functionIndex];
-                        if (function.ParameterCount != argumentCount || function.Name.IndexOf('.', StringComparison.Ordinal) <= 0)
-                            throw new VmException("Static async enqueue target has an invalid signature.");
-                        var typeName = function.Name[..function.Name.IndexOf('.', StringComparison.Ordinal)];
-                        lock (_callBufferGate)
-                        {
-                            ThrowIfTickFaulted();
-                            if (!_staticCallBuffers.TryGetValue(typeName, out var buffer))
-                            {
-                                buffer = new Queue<PendingStaticCall>();
-                                _staticCallBuffers.Add(typeName, buffer);
-                            }
-                            if (buffer.Count == 0)
-                                _readyStaticCallTypes.Enqueue(typeName);
-                            buffer.Enqueue(new PendingStaticCall(typeName, functionIndex, arguments));
-                            Monitor.PulseAll(_callBufferGate);
-                        }
-                        break;
-                    }
-
 
                 case EnumSyscall.PipeCreate:
                     {
@@ -3015,15 +2869,14 @@ namespace Aloe.RuntimeLib
         }
 
         /// <summary>
-        /// Implements Aloe tick(): drain Instance and Static CallBuffers to quiescence,
-        /// commit per-field Volatile State to Committed State, refresh reference state,
-        /// and return without running physical GC Plan / Sweep / Move / FreeBlock work.
+        /// Implements Aloe tick() (decision 0088): call run() of each running Task once in source order,
+        /// commit per-field Volatile State to Committed State, refresh reference state, and free unreachable
+        /// objects at this safepoint (decision 0087).
         /// </summary>
         public AloeReferenceGraphUpdateResult Tick()
         {
             lock (_callBufferGate)
             {
-                ThrowIfTickFaulted();
                 if (_tickCoordinatorActive)
                     throw new VmException("Nested or concurrent tick() execution is not supported.");
                 _tickCoordinatorActive = true;
@@ -3036,21 +2889,12 @@ namespace Aloe.RuntimeLib
             try
             {
                 TaskScheduler.Tick();
-                ProcessCallBuffersToQuiescence();
             }
             catch (Exception exception)
             {
-                // Decision 0065: whole-Tick failure discards Volatile State and pending calls, then the VM stays usable.
+                // An exception from run() fails the Tick; Volatile State is discarded and the VM stays usable.
                 lock (_callBufferGate)
-                {
-                    _tickFailure ??= exception;
-                    if (_tickFailureCount == 0) _tickFailureCount = 1;
-                    _instanceCallBuffer.Clear();
-                    foreach (var buffer in _staticCallBuffers.Values) buffer.Clear();
-                    _readyStaticCallTypes.Clear();
-                    TaskScheduler.DiscardPending();
-                    reported = RollBackFailedTick(_tickFailure, taskSnapshot);
-                }
+                    reported = RollBackFailedTick(exception, taskSnapshot);
             }
             finally
             {
@@ -3082,267 +2926,9 @@ namespace Aloe.RuntimeLib
             return update;
         }
 
-        private void ProcessCallBuffersToQuiescence()
-        {
-            // Synchronous browser hosts cannot block waiting for Task.Run workers.
-            var runInline = OperatingSystem.IsBrowser();
-            while (true)
-            {
-                lock (_callBufferGate)
-                {
-                    if (_tickFailure != null)
-                        _tickFaulted = true;
-
-                    if (!_tickFaulted)
-                    {
-                        while (!_tickFaulted && _tickInFlight < _maxVmThreads &&
-                               TryTakeRunnableCall(out var instanceCall, out var staticCall))
-                        {
-                            _tickInFlight++;
-                            if (runInline)
-                            {
-                                // ExecutePendingCall owns worker failure recording and cleanup.
-                                // Keep it outside the task-dispatch catch to avoid double cleanup.
-                                if (instanceCall != null) ExecutePendingInstanceCall(instanceCall);
-                                else if (staticCall != null) ExecutePendingStaticCall(staticCall);
-                                else throw new InvalidOperationException("CallBuffer scheduler selected an empty call.");
-                                continue;
-                            }
-
-                            try
-                            {
-                                if (instanceCall != null)
-                                    _ = Task.Run(() => ExecutePendingInstanceCall(instanceCall));
-                                else if (staticCall != null)
-                                    _ = Task.Run(() => ExecutePendingStaticCall(staticCall));
-                                else
-                                    throw new InvalidOperationException("CallBuffer scheduler selected an empty call.");
-                            }
-                            catch (Exception ex)
-                            {
-                                if (instanceCall != null) _runningInstanceObjects.Remove(instanceCall.TargetObjectId);
-                                if (staticCall != null) _runningStaticTypes.Remove(staticCall.TypeName);
-                                _tickInFlight--;
-                                _tickFailure ??= ex;
-                                _tickFaulted = true;
-                            }
-                        }
-                    }
-
-                    if (_tickInFlight == 0)
-                    {
-                        if (_tickFaulted)
-                        {
-                            _instanceCallBuffer.Clear();
-                            foreach (var buffer in _staticCallBuffers.Values) buffer.Clear();
-                            _readyStaticCallTypes.Clear();
-                            var failure = _tickFailure ?? new VmException("VMThread Pool failed during tick().");
-                            ExceptionDispatchInfo.Capture(failure).Throw();
-                        }
-
-                        if (!HasPendingCalls())
-                            return;
-
-                        throw new VmException("CallBuffer scheduler has pending calls but no runnable worker.");
-                    }
-
-                    // Workers signal both when they enqueue child calls and when they finish.
-                    // The Tick thread remains the only scheduler and waits for complete quiescence.
-                    Monitor.Wait(_callBufferGate);
-                }
-            }
-        }
-
-        private bool TryTakeRunnableCall(
-            out PendingInstanceCall? instanceCall,
-            out PendingStaticCall? staticCall)
-        {
-            instanceCall = null;
-            staticCall = null;
-
-            for (var attempt = 0; attempt < 2; attempt++)
-            {
-                var tryInstance = attempt == 0 ? _preferInstanceCall : !_preferInstanceCall;
-                if (tryInstance && TryTakeRunnableInstance(out instanceCall))
-                {
-                    _preferInstanceCall = false;
-                    return true;
-                }
-                if (!tryInstance && TryTakeRunnableStatic(out staticCall))
-                {
-                    _preferInstanceCall = true;
-                    return true;
-                }
-            }
-
-            return TryTakeRunnableInstance(out instanceCall) || TryTakeRunnableStatic(out staticCall);
-        }
-
-        private bool TryTakeRunnableInstance(out PendingInstanceCall? call)
-        {
-            call = null;
-            var queuedCount = _instanceCallBuffer.Count;
-            for (var i = 0; i < queuedCount; i++)
-            {
-                var candidate = _instanceCallBuffer.Dequeue();
-                if (call == null && _runningInstanceObjects.Add(candidate.TargetObjectId))
-                {
-                    call = candidate;
-                }
-                else _instanceCallBuffer.Enqueue(candidate);
-            }
-            // Complete the pass so skipped busy calls keep their order before later calls.
-            return call != null;
-        }
-
-        private bool TryTakeRunnableStatic(out PendingStaticCall? call)
-        {
-            call = null;
-            var readyCount = _readyStaticCallTypes.Count;
-            for (var i = 0; i < readyCount; i++)
-            {
-                var typeName = _readyStaticCallTypes.Dequeue();
-                if (!_staticCallBuffers.TryGetValue(typeName, out var buffer) || buffer.Count == 0)
-                    continue;
-
-                if (!_runningStaticTypes.Add(typeName))
-                {
-                    _readyStaticCallTypes.Enqueue(typeName);
-                    continue;
-                }
-
-                call = buffer.Dequeue();
-                if (buffer.Count > 0)
-                    _readyStaticCallTypes.Enqueue(typeName);
-                return true;
-            }
-            return false;
-        }
-
-        private bool HasPendingCalls()
-            => _instanceCallBuffer.Count > 0 || _readyStaticCallTypes.Count > 0;
-
-        private void ExecutePendingInstanceCall(PendingInstanceCall pending)
-        {
-            ExecutePendingCall(
-                pending.TargetObjectId,
-                pending.FunctionIndex,
-                pending.Arguments,
-                isStatic: false,
-                typeName: null);
-        }
-
-        private void ExecutePendingStaticCall(PendingStaticCall pending)
-        {
-            ExecutePendingCall(
-                targetObjectId: null,
-                functionIndex: pending.FunctionIndex,
-                arguments: pending.Arguments,
-                isStatic: true,
-                typeName: pending.TypeName);
-        }
-
-        private void ExecutePendingCall(
-            long? targetObjectId,
-            int functionIndex,
-            IReadOnlyList<AloeValue> arguments,
-            bool isStatic,
-            string? typeName)
-        {
-            var previousState = _threadState.Value;
-            _threadState.Value = new VmThreadState();
-            if (isStatic && typeName != null) MarkStaticTypeOwned(typeName);
-            try
-            {
-                if ((uint)functionIndex >= (uint)_module.Functions.Count)
-                    throw new VmException($"Async call function index is out of range: {functionIndex}.");
-
-                var function = _module.Functions[functionIndex];
-                var expectedParameters = arguments.Count + (isStatic ? 0 : 1);
-                if (function.ParameterCount != expectedParameters ||
-                    function.Name.IndexOf('.', StringComparison.Ordinal) <= 0)
-                    throw new VmException("Async call target has an invalid signature.");
-
-                if (targetObjectId is long objectId && !Heap.ContainsObject(objectId))
-                    throw new VmException($"Instance call target Object {objectId} no longer exists.");
-
-                var locals = new AloeValue[Math.Max(function.LocalCount, function.ParameterCount)];
-                var argumentOffset = 0;
-                if (!isStatic)
-                {
-                    locals[0] = AloeValue.FromObject(targetObjectId!.Value);
-                    argumentOffset = 1;
-                }
-                for (var i = 0; i < arguments.Count; i++)
-                    locals[i + argumentOffset] = arguments[i];
-
-                _callStack.Push(new CallFrame(
-                    module: _module,
-                    function: function,
-                    ip: function.EntryIp,
-                    locals: locals));
-
-                while (!_callStack.IsEmpty)
-                    ExecuteOneInstruction();
-            }
-            catch (Exception ex)
-            {
-                RecordAsyncFailure(ex, targetObjectId, functionIndex, isStatic, typeName);
-            }
-            finally
-            {
-                _threadState.Value = previousState;
-                if (isStatic && typeName != null) UnmarkStaticTypeOwned(typeName);
-                lock (_callBufferGate)
-                {
-                    if (targetObjectId is long objectId)
-                        _runningInstanceObjects.Remove(objectId);
-                    if (isStatic && typeName != null)
-                        _runningStaticTypes.Remove(typeName);
-                    _tickInFlight--;
-                    Monitor.PulseAll(_callBufferGate);
-                }
-            }
-        }
-
-        private void ThrowIfTickFaulted()
-        {
-            if (!_tickFaulted) return;
-            if (_tickFailure != null)
-                ExceptionDispatchInfo.Capture(_tickFailure).Throw();
-            throw new VmException("VMThread Pool is faulted and cannot execute another Tick.");
-        }
-
-        private void InvokeStaticFunctionSynchronously(int functionIndex, IReadOnlyList<AloeValue> arguments)
-        {
-            if ((uint)functionIndex >= (uint)_module.Functions.Count)
-                throw new VmException($"Static async call function index is out of range: {functionIndex}.");
-            var function = _module.Functions[functionIndex];
-            if (function.ParameterCount != arguments.Count || function.Name.IndexOf('.', StringComparison.Ordinal) <= 0)
-                throw new VmException("Static async call target has an invalid signature.");
-            var caller = CurrentFrame ?? throw new VmException("Static async call requires an active caller frame.");
-            var depthBeforeCall = _callStack.Count;
-            var callerIp = caller.Ip;
-            foreach (var argument in arguments)
-                Push(argument);
-
-            _synchronousCallDepth++;
-            try
-            {
-                var instruction = new Instruction(EnumOpcode.Call, functionIndex);
-                new CallCommand().Execute(this, caller, in instruction);
-                RunUntilCallDepth(depthBeforeCall);
-                caller.Ip = callerIp;
-            }
-            finally
-            {
-                _synchronousCallDepth--;
-            }
-        }
-
         /// <summary>
-        /// Decision 0088 step 5a: resolve a public method by the target's runtime class. A synchronous implementation is
-        /// entered like a CALL instruction (no nested run loop); an async implementation is enqueued in the CallBuffer.
+        /// Decision 0088: resolve a public method by the target's runtime class and enter it like a CALL instruction
+        /// (no nested run loop).
         /// </summary>
         private void DispatchInstanceCall()
         {
@@ -3366,36 +2952,21 @@ namespace Aloe.RuntimeLib
             var typeName = Heap.GetEntry(target.AsObjectId).TypeName
                 ?? throw new VmException("Instance dispatch target has no runtime class type name.");
             var functionIndex = -1;
-            var isAsync = false;
             foreach (var entry in descriptor.Split(';', StringSplitOptions.RemoveEmptyEntries))
             {
                 var separator = entry.LastIndexOf('=');
                 if (separator <= 0)
                     throw new VmException("Instance dispatch descriptor is malformed.");
-                var indexText = entry[(separator + 1)..];
-                var entryAsync = indexText.StartsWith('@');
-                if (!int.TryParse(entryAsync ? indexText[1..] : indexText, out var candidateIndex))
+                if (!int.TryParse(entry[(separator + 1)..], out var candidateIndex))
                     throw new VmException("Instance dispatch descriptor is malformed.");
                 if (string.Equals(entry[..separator], typeName, StringComparison.Ordinal))
                 {
                     functionIndex = candidateIndex;
-                    isAsync = entryAsync;
                     break;
                 }
             }
             if ((uint)functionIndex >= (uint)_module.Functions.Count)
                 throw new VmException($"No method implementation is registered for runtime type '{typeName}'.");
-
-            if (isAsync)
-            {
-                lock (_callBufferGate)
-                {
-                    ThrowIfTickFaulted();
-                    _instanceCallBuffer.Enqueue(new PendingInstanceCall(target.AsObjectId, functionIndex, arguments));
-                    Monitor.PulseAll(_callBufferGate);
-                }
-                return;
-            }
 
             var caller = CurrentFrame ?? throw new VmException("Instance dispatch requires an active caller frame.");
             Push(target);
@@ -3480,24 +3051,6 @@ namespace Aloe.RuntimeLib
                             roots.Add(value.AsObjectId);
                     }
                 }
-            }
-
-            foreach (var pending in _instanceCallBuffer)
-            {
-                roots.Add(pending.TargetObjectId);
-                foreach (var argument in pending.Arguments)
-                {
-                    if (argument.IsObject)
-                        roots.Add(argument.AsObjectId);
-                }
-            }
-
-            foreach (var buffer in _staticCallBuffers.Values)
-            {
-                foreach (var pending in buffer)
-                    foreach (var argument in pending.Arguments)
-                        if (argument.IsObject)
-                            roots.Add(argument.AsObjectId);
             }
 
             foreach (var pipeId in _pipes.Keys)

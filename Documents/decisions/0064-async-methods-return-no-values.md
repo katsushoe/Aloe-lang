@@ -4,6 +4,7 @@ Status: Accepted (option B)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user response「B」 (after「asyncの戻り値は導入しない で終わりなのでは？」)
 Implementation status: Existing compiler behavior already rejects value-returning async declarations; acceptance requires a consolidated regression test set and `.local/async-no-values-<date>/acceptance.json`.
+Superseded (2026-12-08): decision 0088 step 5b removes `async`; every method runs at the call site and may return a value, so this record is historical. See decision 0088.
 Rubric: L40 (Value-returning async semantics beyond current void subset), closed by confirming the existing principle.
 
 ## 経緯

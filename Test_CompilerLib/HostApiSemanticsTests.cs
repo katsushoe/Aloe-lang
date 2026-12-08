@@ -25,9 +25,8 @@ public sealed class HostApiSemanticsTests
     public void HostCallsInsideATickRunImmediatelyInCallOrder()
     {
         const string source = """
-class Worker {
-    construct() { }
-    public async method work(): void {
+task Worker {
+    method run(): void {
         print("before");
         sleep(5);
         print(readLine());
@@ -35,7 +34,7 @@ class Worker {
 }
 function main(args: string[]): int {
     var worker = new Worker();
-    worker.work();
+    worker.start();
     print("queued");
     tick();
     print("after");
@@ -57,7 +56,7 @@ class Worker {
     private method trySleep(): int {
         try { sleep(1); return 0; } catch (e: Exception) { return 1; }
     }
-    public async method work(): void {
+    public method work(): void {
         this.failures = this.failures + trySleep();   // the host exception is caught at its call site
     }
     public property Failures: int { get { return this.failures; } }
@@ -91,9 +90,8 @@ function main(args: string[]): int {
     public void HostSideEffectsAreNotRolledBackWhenATickFails()
     {
         const string source = """
-class Worker {
-    construct() { }
-    public async method work(): void {
+task Worker {
+    method run(): void {
         sleep(7);
         var zero = 0;
         var fail = 1 / zero;
@@ -101,7 +99,7 @@ class Worker {
 }
 function main(args: string[]): int {
     var worker = new Worker();
-    worker.work();
+    worker.start();
     try { tick(); } catch (e: Exception) { print("tick failed"); }
     return 0;
 }

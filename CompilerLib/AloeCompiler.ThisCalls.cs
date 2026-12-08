@@ -27,8 +27,6 @@ public sealed partial class AloeCompiler
         private ExprType ParseThisClassMethodValue()
         {
             var target = ParseThisClassMethodTarget();
-            if (target.Method.Function.IsPublicAsync)
-                throw Error(target.Member, "Public async instance methods are commands and cannot be used as values.");
             if (target.Method.Function is { IsPublicSync: true, IsVirtual: true })
             {
                 Emit(EnumOpcode.LoadLocal, 0);
@@ -40,12 +38,6 @@ public sealed partial class AloeCompiler
         private void ParseThisClassMethodStatement()
         {
             var target = ParseThisClassMethodTarget();
-            if (target.Method.Function.IsPublicAsync)
-            {
-                ParseInstanceAsyncMethodCallStatement(new LocalInfo(0, ExprType.Object, target.ClassName),
-                    target.ClassName, target.Method, target.Member);
-                return;
-            }
             if (target.Method.Function is { IsPublicSync: true, IsVirtual: true })
             {
                 Emit(EnumOpcode.LoadLocal, 0);

@@ -68,7 +68,7 @@ public sealed class InterfaceStructBindingFlowTests
 
     private static string Source(string body,string inputType="Leaf",string initial="Leaf { value: 42 }") => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 struct Leaf { field value: int; }
 struct Other { field value: int; }
@@ -86,7 +86,7 @@ function main(args: string[]): int { var input={{initial}}; var result=choose(in
     private static void Conservative(string source)
     {
         var error=Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(source));
-        Assert.That(error!.Message,Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message,Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static void Safe(string source)

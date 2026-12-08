@@ -81,7 +81,7 @@ class Box {
     construct(values: int[]) { this.values = values; }
     public property Values: int[] { get { return this.values; } }
     public property First: int { get { var values = this.values; return values[0]; } }
-    public async method set(values: int[], query: Box): void {
+    public method set(values: int[], query: Box): void {
         var current = this.values; current[0] = values[0]; print(query.First); print(current[0]);
     }
 }
@@ -97,7 +97,7 @@ function main(args: string[]): int {
 """;
         var result = Run(source);
         Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("1\n3\n"));
+        Assert.That(result.Output, Is.EqualTo("3\n3\n"));
     }
 
     [Test]

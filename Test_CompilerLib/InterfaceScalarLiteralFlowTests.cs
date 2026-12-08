@@ -34,7 +34,7 @@ public sealed class InterfaceScalarLiteralFlowTests
         var source = Source(type, initial, body);
         Assert.DoesNotThrow(() => new AloeCompiler().Compile(source.Replace("value.emit();", "print(\"continued\");")));
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [Test]
@@ -56,7 +56,7 @@ public sealed class InterfaceScalarLiteralFlowTests
 
     private static string Source(string type, string initial, string body) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function choose(flag: bool,input: {{type}}): int {
  let boxed: object = new Plain();

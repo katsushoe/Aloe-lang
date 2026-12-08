@@ -9,8 +9,6 @@ public sealed partial class AloeCompiler
     private sealed partial class Parser
     {
         private IReadOnlyList<TaskDeclaration> _taskDeclarations = Array.Empty<TaskDeclaration>();
-        private int _taskProtectedDepth;
-        private readonly HashSet<int> _taskStableSelfAliases = new();
         private bool InTask => _currentFunction?.DeclaringClass is string name && _classes.TryGetValue(name, out var type) && type.IsTask;
 
         private void CollectTaskFunctions()
@@ -31,24 +29,7 @@ public sealed partial class AloeCompiler
                     throw new AloeCompileException("Task fields require a constructor to initialize them.");
                 foreach (var method in task.Methods)
                     type.Methods.Add(new MethodSignature(method.Name, TaskFunction(task.Name, method.Name, method.Parameters, method.Body, false)));
-                foreach (var handler in task.ErrorHandlers)
-                    type.ErrorHandlers.Add(TaskErrorHandlerFunction(type, handler));
             }
-        }
-
-        // Decision 0065: a Task `on error` handler runs in the Task's serial context (this = the Task).
-        private ClassErrorHandler TaskErrorHandlerFunction(ClassSignature type, TaskErrorHandler handler)
-        {
-            var exceptionType = handler.ExceptionType.Lexeme;
-            if (!_exceptionTypes.ContainsKey(exceptionType))
-                throw Error(handler.ExceptionType, "'on error' handles an exception type: a built-in or declared exception.");
-            var parameters = new List<ParameterSignature> { new(handler.ExceptionName, ExprType.Struct, exceptionType) };
-            if (handler.CallInfoName is { } callInfo)
-                parameters.Add(new ParameterSignature(callInfo, ExprType.Struct, "CallInfo"));
-            var function = new FunctionSignature($"{type.Name}.$onError{type.ErrorHandlers.Count}", _functions.Count, parameters,
-                ExprType.Void, handler.Body.Start + 1, handler.Body.End - 1, false, DeclaringClass: type.Name, IsErrorHandler: true);
-            _functions.Add(function);
-            return new ClassErrorHandler(false, exceptionType, function, parameters.Count == 2);
         }
 
         private FunctionSignature TaskFunction(string owner, string name, IReadOnlyList<TaskParameter> parameters, TaskBody body, bool constructor)
@@ -116,7 +97,6 @@ public sealed partial class AloeCompiler
         private ExprType ParseNewTask(ClassSignature task, AloeToken token)
         {
             var count = ParseTaskArguments(task.Constructor?.Parameters ?? Array.Empty<ParameterSignature>(), token);
-            if (task.Constructor is { } constructor) RecordTaskSynchronousCall(constructor.Index, token);
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(task.Name))); EmitIntConstant(count);
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.TaskConstruct); _lastExpressionClassName = task.Name; return ExprType.Task;
         }
@@ -134,16 +114,9 @@ public sealed partial class AloeCompiler
             }
             else
             {
-                if (InTask && _taskProtectedDepth > 0 && !throughThis && !_taskStableSelfAliases.Contains(target.Slot))
-                    throw Error(receiver, "Task protected regions require proven synchronous self calls; use this for a self receiver.");
                 var method = FindMethod(target.ClassName!, member.Lexeme)
                     ?? throw Error(member, "Unknown Task method.");
                 var count = ParseTaskArguments(method.Function.Parameters, member);
-                if (throughThis || InTask && _taskStableSelfAliases.Contains(target.Slot))
-                    RecordTaskSynchronousCall(method.Function.Index, member);
-                else
-                    RecordTaskNotification(InTask ? TaskNotificationEffect.Unknown : TaskNotificationEffect.MayNotify,
-                        "Task notification " + method.Function.Name);
                 Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(member.Lexeme))); EmitIntConstant(count);
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.TaskInvoke);
             }
@@ -174,23 +147,7 @@ public sealed partial class AloeCompiler
             _lastExpressionClassName = field.ClassName; return field.Type;
         }
 
-        private bool ParseTryCatch()
-        {
-            if (InTask) _taskProtectedDepth++;
-            try { return ParseTryCatchWithFinally(); }
-            finally { if (InTask) _taskProtectedDepth--; }
-        }
+        private bool ParseTryCatch() => ParseTryCatchWithFinally();
 
-        private void RecordStableTaskSelfAlias(AloeToken name, LocalInfo local, int expressionStart)
-        {
-            if (!InTask || local.Type != ExprType.Task || _code.Count != expressionStart + 2) return;
-            var source = _code[expressionStart];
-            if (source.Opcode != EnumOpcode.LoadLocal || source.Operand0 != 0 && !_taskStableSelfAliases.Contains(source.Operand0)) return;
-            // A single initialized binding is stable only if no later lexical write exists.
-            // Counting shadowed declarations/fields too is conservative; it never proves a retargeted alias.
-            for (var cursor = _position; cursor < _currentFunction!.BodyEnd; cursor++)
-                if (TokenAt(cursor).Lexeme == name.Lexeme && TokenAt(cursor + 1).Kind == TokenKind.Assign) return;
-            _taskStableSelfAliases.Add(local.Slot);
-        }
     }
 }

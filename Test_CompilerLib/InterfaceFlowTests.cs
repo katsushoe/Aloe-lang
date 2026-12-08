@@ -12,10 +12,10 @@ interface J extends I { method extra(): void; }
 interface K { method other(): void; }
 class C implements J {
     public property Value: int { get { return 7; } }
-    public async method emit(message: string): void { print(message); }
-    public async method extra(): void { print("extra"); }
+    public method emit(message: string): void { print(message); }
+    public method extra(): void { print("extra"); }
 }
-class Other implements I { public async method emit(message: string): void { print(message); } }
+class Other implements I { public method emit(message: string): void { print(message); } }
 class Plain { }
 """;
 
@@ -529,9 +529,7 @@ function main(args: string[]): int {
     GC.require(); GC.finish(); tick(); return 0;
 }
 """);
-        Assert.That(result.Output, Does.StartWith("plain\n"));
-        Assert.That(result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1),
-            Is.EquivalentTo(new[] { "parent", "extra" }));
+        Assert.That(result.Output, Is.EqualTo("extra\nparent\nplain\n"));
     }
 
     [Test]
@@ -571,9 +569,7 @@ function main(args: string[]): int {
     print(value is I); GC.require(); GC.finish(); tick(); return 0;
 }
 """);
-        Assert.That(result.Output, Does.StartWith("true\n"));
-        Assert.That(result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1),
-            Is.EquivalentTo(new[] { "before", "fresh" }));
+        Assert.That(result.Output, Is.EqualTo("before\nfresh\ntrue\n"));
     }
 
     [Test]
@@ -600,7 +596,7 @@ function main(args: string[]): int {
     print(value == invalid); GC.require(); GC.finish(); tick(); return 0;
 }
 """);
-        Assert.That(result.Output, Is.EqualTo("true\nbefore-delete\n"));
+        Assert.That(result.Output, Is.EqualTo("before-delete\ntrue\n"));
     }
 
     [Test]
@@ -633,7 +629,7 @@ function main(args: string[]): int {
     print(value is I); GC.require(); GC.finish(); tick(); return 0;
 }
 """.Replace("CHANGE", change ? "true" : "false"));
-        Assert.That(result.Output, Is.EqualTo(change ? "false\nbefore\nthen\n" : "true\nbefore\nelse\nfresh\n"));
+        Assert.That(result.Output, Is.EqualTo(change ? "before\nthen\nfalse\n" : "before\nelse\nfresh\ntrue\n"));
     }
 
     [Test]
@@ -709,7 +705,7 @@ function main(args: string[]): int {
     tick(); return 0;
 }
 """.Replace("WRITE", write));
-        Assert.That(result.Output, Is.EqualTo(invalid + "\nbefore\nextra\n"));
+        Assert.That(result.Output, Is.EqualTo("before\n" + invalid + "\nextra\n"));
     }
 
     [TestCase(true)]
@@ -764,7 +760,7 @@ function main(args: string[]): int {
     tick(); return 0;
 }
 """);
-        Assert.That(result.Output, Is.EqualTo("true\nbefore\n"));
+        Assert.That(result.Output, Is.EqualTo("before\ntrue\n"));
     }
 
     [TestCase(true)]
@@ -787,10 +783,7 @@ function main(args: string[]): int {
 }
 """.Replace("FIRST", writeFirst ? "value = new Plain();" : "")
     .Replace("LAST", writeFirst ? "" : "value = new Plain();"));
-        Assert.That(result.Output, Does.StartWith(writeFirst ? "false\n" : "true\n"));
-        var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).ToArray();
-        Assert.That(lines, Is.EquivalentTo(writeFirst ? new[] { "before", "peer" } : new[] { "before", "peer", "fresh" }));
-        if (!writeFirst) Assert.That(Array.IndexOf(lines, "before"), Is.LessThan(Array.IndexOf(lines, "fresh")));
+        Assert.That(result.Output, Is.EqualTo(writeFirst ? "before\npeer\nfalse\n" : "before\npeer\nfresh\ntrue\n"));
     }
 
     [Test]
@@ -880,7 +873,7 @@ function main(args: string[]): int {
     print(value is I); tick(); return 0;
 }
 """);
-        Assert.That(result.Output, Is.EqualTo("true\nbefore\nfresh\n"));
+        Assert.That(result.Output, Is.EqualTo("before\nfresh\ntrue\n"));
     }
 
     [Test]
@@ -901,11 +894,7 @@ function main(args: string[]): int {
     print(value is I); GC.require(); GC.finish(); tick(); return count;
 }
 """);
-        Assert.That(result.Output, Does.StartWith("false\n"));
-        var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).ToArray();
-        Assert.That(lines, Is.EquivalentTo(new[] { "before-loop", "peer", "first", "peer", "second", "after-loop" }));
-        Assert.That(lines.Where(line => line is "peer" or "after-loop"), Is.EqualTo(new[] { "peer", "peer", "after-loop" }));
-        Assert.That(Array.IndexOf(lines, "before-loop"), Is.LessThan(Array.IndexOf(lines, "first")));
+        Assert.That(result.Output, Is.EqualTo("before-loop\npeer\nfirst\npeer\nsecond\nafter-loop\nfalse\n"));
         Assert.That(result.ExitCode, Is.EqualTo(2));
     }
 
@@ -922,7 +911,7 @@ function main(args: string[]): int {
     print(value == invalid); GC.require(); GC.finish(); tick(); return 0;
 }
 """);
-        Assert.That(result.Output, Is.EqualTo("true\nbefore-delete\n"));
+        Assert.That(result.Output, Is.EqualTo("before-delete\ntrue\n"));
     }
 
     [TestCase("let items: int[] = [1, 2];")]
@@ -985,11 +974,7 @@ function main(args: string[]): int {
     print(value == invalid); GC.require(); GC.finish(); tick(); return 0;
 }
 """);
-        Assert.That(result.Output, Does.StartWith("true\n"));
-        var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).ToArray();
-        Assert.That(lines, Is.EquivalentTo(new[] { "before", "one", "first", "two", "after" }));
-        Assert.That(lines.Where(line => line is "one" or "two" or "after"), Is.EqualTo(new[] { "one", "two", "after" }));
-        Assert.That(Array.IndexOf(lines, "before"), Is.LessThan(Array.IndexOf(lines, "first")));
+        Assert.That(result.Output, Is.EqualTo("before\none\nfirst\ntwo\nafter\ntrue\n"));
     }
 
     [TestCase("let value: object = value;", "new Plain()")]
@@ -1206,7 +1191,7 @@ function main(args: string[]): int {
     {
         var result = Run("""
 interface K2 extends I { }
-class KValue implements K2 { public async method emit(message: string): void { print(message); } }
+class KValue implements K2 { public method emit(message: string): void { print(message); } }
 function route(value: object, first: bool, second: bool): void {
     if (first) {
         if (not (value is J)) { return; }

@@ -14,12 +14,12 @@ public sealed class InterfaceCollectionTests
         const string source = """
 interface I { method emit(): void; }
 interface IStore { method drain(extra: I[]): void; }
-class Base implements I { public virtual async method emit(): void { print("base"); } }
-class Derived extends Base { public override async method emit(): void { print("derived"); } }
+class Base implements I { public virtual method emit(): void { print("base"); } }
+class Derived extends Base { public override method emit(): void { print("derived"); } }
 class Store implements IStore {
     field values: I[];
     construct(values: I[]) { this.values = values; }
-    public async method drain(extra: I[]): void {
+    public method drain(extra: I[]): void {
         foreach (value in this.values) { value.emit(); }
         foreach (value in extra) { value.emit(); }
     }
@@ -49,7 +49,7 @@ function main(args: string[]): int {
     {
         const string source = """
 interface I { method emit(message: string): void; }
-class Item implements I { public async method emit(message: string): void { print(message); } }
+class Item implements I { public method emit(message: string): void { print(message); } }
 function main(args: string[]): int {
     let a: I = new Item(); let b: I = new Item();
     let values: I{} = {a, a}; values.Add(b);
@@ -65,9 +65,7 @@ function main(args: string[]): int {
 """;
         var result = Run(source);
         Assert.That(result.ExitCode, Is.EqualTo(21));
-        Assert.That(result.Output, Does.StartWith("true\nfalse\n"));
-        Assert.That(result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(2),
-            Is.EquivalentTo(new[] { "set", "set", "key", "value", "key", "value" }));
+        Assert.That(result.Output, Is.EqualTo("true\nset\nset\nkey\nvalue\nkey\nvalue\nfalse\n"));
     }
 
     [Test]
@@ -77,7 +75,7 @@ function main(args: string[]): int {
 interface I { method emit(): void; }
 interface J { method emit(): void; }
 interface IUnused { method emit(): void; }
-class C implements I, J { public async method emit(): void { } }
+class C implements I, J { public method emit(): void { } }
 function main(args: string[]): int {
     let values: I[] = [new C()]; let reference: object = values;
     print(reference is I[]); print(reference is J[]);
@@ -97,7 +95,7 @@ function main(args: string[]): int {
     [Test]
     public void InterfaceCollections_RuntimeRejectsNonconformingElementWithoutReplacingSlot()
     {
-        var result = Run("interface I { method emit(): void; } class C implements I { public async method emit(): void { } } function main(args: string[]): int { let values: I[] = [new C()]; return 0; }");
+        var result = Run("interface I { method emit(): void; } class C implements I { public method emit(): void { } } function main(args: string[]): int { let values: I[] = [new C()]; return 0; }");
         var vm = result.Vm;
         var values = vm.Heap.ObjectTable.Values.Single(entry => entry.TypeName == "class:I|C[]");
         var original = vm.Heap.GetField(values.ObjectId, 0).AsObjectId;
@@ -116,7 +114,7 @@ function main(args: string[]): int {
     [TestCase("let values: I[] = []; let aliases: J[] = values;")]
     public void InterfaceCollections_RejectNonconformingValuesAndCovariantAliases(string body)
     {
-        var source = "interface I { method emit(): void; } interface J { method emit(): void; } class C implements I, J { public async method emit(): void { } } class D { } function main(args: string[]): int { " + body + " return 0; }";
+        var source = "interface I { method emit(): void; } interface J { method emit(): void; } class C implements I, J { public method emit(): void { } } class D { } function main(args: string[]): int { " + body + " return 0; }";
         Assert.That(() => new AloeCompiler().Compile(source), Throws.TypeOf<AloeCompileException>());
     }
 

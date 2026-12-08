@@ -82,7 +82,7 @@ function main(args: string[]): int { return 0; }
     public void GetterCannotInvalidateReference()=>Rejected(Source("object","new C()").Replace("get { return this.held; }","get { delete this.held; return this.held; }"));
 
     private static string Source(string type,string value,string method="",string constructor="")=>$$"""
-interface I { method emit(): void; } class C implements I { public async method emit(): void { } }
+interface I { method emit(): void; } class C implements I { public method emit(): void { } }
 enum E { One } struct Point { field x: int; }
 class Box { readonly field held: {{type}}; construct(input: {{type}}) { this.held=input; this.held=input; {{constructor}} }
  public property Value: {{type}} { get { return this.held; } }

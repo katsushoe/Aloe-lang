@@ -67,11 +67,11 @@ function main(args:string[]):int {
 class Store {
     field values:int{};construct(){this.values={1,2};}
     public property Snapshot:int {get{return this.values.Count;}}
-    public async method clear(query:Store):void {var values=this.values;values.Clear();print(query.Snapshot);print(this.values.Count);}
+    public method clear(query:Store):void {var values=this.values;values.Clear();print(query.Snapshot);print(this.values.Count);}
 }
 function main(args:string[]):int {var store=new Store();store.clear(store);tick();return store.Snapshot;}
 """;
-        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(0));Assert.That(result.Output,Is.EqualTo("2\n0\n"));
+        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(0));Assert.That(result.Output,Is.EqualTo("0\n0\n"));
         Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class C {field values:int{};construct(){this.values={1};}public property N:int {get{this.values.Clear();return 0;}}}function main(args:string[]):int{return 0;}"));
     }
 
@@ -101,7 +101,7 @@ function main(args:string[]):int {
 class Store {
     field values:int{};field other:int{};construct(){this.values={1};this.other={2};}
     public property Snapshot:int {get{return this.values.Count;}}
-    public async method merge(query:Store):void {var values=this.values;values.UnionWith(this.other);print(query.Snapshot);print(this.values.Count);}
+    public method merge(query:Store):void {var values=this.values;values.UnionWith(this.other);print(query.Snapshot);print(this.values.Count);}
 }
 function main(args:string[]):int {
     var store=new Store();store.merge(store);tick();
@@ -109,7 +109,7 @@ function main(args:string[]):int {
     if(values.Count==0 and store.Snapshot==2){return 42;}return 0;
 }
 """;
-        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("1\n2\n"));
+        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("2\n2\n"));
     }
 
     [Test]
@@ -197,11 +197,11 @@ class Store {
     field values:int();construct(){this.values=(1,);}
     public property Values:int(){get{return this.values;}}
     public property Current:int {get{return this.values[0];}}
-    public async method update(query:Store):void {this.values[0]=42;print(query.Current);print(this.values[0]);}
+    public method update(query:Store):void {this.values[0]=42;print(query.Current);print(this.values[0]);}
 }
 function main(args:string[]):int {var store=new Store();store.update(store);tick();return store.Values[0];}
 """;
-        var r=Run(source);Assert.That(r.ExitCode,Is.EqualTo(42));Assert.That(r.Output,Is.EqualTo("1\n42\n"));
+        var r=Run(source);Assert.That(r.ExitCode,Is.EqualTo(42));Assert.That(r.Output,Is.EqualTo("42\n42\n"));
         Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class C {field xs:int();construct(){this.xs=(1,);}public property N:int {get{this.xs[0]=2;return 0;}}}function main(args:string[]):int{return 0;}"));
         Assert.Throws<VmException>(()=>Run("function change(xs:int()):int{xs[0]=2;return 0;}class C {field xs:int();construct(){this.xs=(1,);}public property N:int {get{return change(this.xs);}}}function main(args:string[]):int {var c=new C();return c.N;}"));
     }
@@ -236,7 +236,7 @@ function main(args:string[]):int {
     {
         const string source = """
 class Item { field value:int; construct(value:int){this.value=value;} public property Value:int {get{return this.value;}} }
-class Mutator { field values:Item(); construct(values:Item()){this.values=values;} public property Count:int {get{return this.values.Length;}} public async method change(values:Item(), view:Mutator):void { values.Add(new Item(42)); print(view.Count); values.RemoveAt(0); } }
+class Mutator { field values:Item(); construct(values:Item()){this.values=values;} public property Count:int {get{return this.values.Length;}} public method change(values:Item(), view:Mutator):void { values.Add(new Item(42)); print(view.Count); values.RemoveAt(0); } }
 function main(args:string[]):int {
     var values=(new Item(20),);var alias=values;var worker=new Mutator(values);worker.change(values,worker);tick();GC.require();GC.finish();
     if(alias==values and values.Length==1){return alias[0].Value;}return 0;
@@ -244,7 +244,7 @@ function main(args:string[]):int {
 """;
         var result = Run(source);
         Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("1\n"));
+        Assert.That(result.Output, Is.EqualTo("2\n"));
     }
 
     [Test]

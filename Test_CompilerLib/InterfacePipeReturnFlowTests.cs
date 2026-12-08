@@ -76,7 +76,7 @@ public sealed class InterfacePipeReturnFlowTests
             (empty ? "" : $"let element: {type}={literal}; input.write(element); ") + "input.close();";
         return $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("after-empty"); } }
+class C implements I { public method emit(): void { print("after-empty"); } }
 class Plain { }
 function unknown(input: {{type}}): {{type}} { return input; }
 function choose(flag: bool{{(parameter ? ", input: pipe<"+type+">" : "")}}): {{type}} {
@@ -102,7 +102,7 @@ function main(args: string[]): int {
     private static void AssertRejected(string source)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static void AssertReturns(string source, bool empty)

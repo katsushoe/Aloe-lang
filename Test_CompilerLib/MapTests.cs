@@ -120,7 +120,7 @@ class Store {
     public property Current: int { get { return this.values["x"]; } }
     public property Count: int { get { return this.values.Count; } }
     public property HasNew: bool { get { return this.values.ContainsKey("new"); } }
-    public async method update(values: map<int>, query: Store): void {
+    public method update(values: map<int>, query: Store): void {
         values.Set("x", 42); values.Set("new", 9);
         print(query.Current); print(query.Count); print(query.HasNew);
         print(values["x"]); print(values.Count);
@@ -135,7 +135,7 @@ function main(args: string[]): int {
 """;
         var result = Run(source);
         Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("1\n1\nfalse\n42\n2\n"));
+        Assert.That(result.Output, Is.EqualTo("42\n2\ntrue\n42\n2\n"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("class C {field m:map<int>;construct(){this.m=[];}public property N:int {get{var m=this.m;m.Set(\"x\",2);return 0;}}}function main(args:string[]):int{return 0;}"));
         Assert.Throws<VmException>(() => Run("function change(m:map<int>):int{m.Set(\"x\",2);return 0;}class C {field m:map<int>;construct(){this.m=[];}public property N:int {get{return change(this.m);}}}function main(args:string[]):int{var c=new C();return c.N;}"));
     }
@@ -237,7 +237,7 @@ class Store {
     construct(value:Item){this.values=["x":value];}
     public property Values:map<Item>{get{return this.values;}}
     public property OldN:int{get{let old:Item=this.values["x"];return old.N;}}
-    public async method replace(values:map<Item>,query:Store,next:Item):void{
+    public method replace(values:map<Item>,query:Store,next:Item):void{
         values.Set("x",next);print(query.OldN);let current:Item=values["x"];print(current.N);
     }
 }
@@ -249,7 +249,7 @@ function main(args:string[]):int{
 """;
         var result = Run(source);
         Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("5\n42\n"));
+        Assert.That(result.Output, Is.EqualTo("42\n42\n"));
     }
 
     [Test]

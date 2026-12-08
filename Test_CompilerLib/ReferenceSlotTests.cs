@@ -65,7 +65,7 @@ class Store {
     field value:Integer;
     construct(value:Integer){this.value=value;}
     public property Invalid:bool {get{return this.value==invalid;}}
-    public async method consume():void {let n:int=unbox this.value;print(n);delete this.value;with(this){delete .value;.value=42;let again:int=unbox .value;print(again);}}
+    public method consume():void {let n:int=unbox this.value;print(n);delete this.value;with(this){delete .value;.value=42;let again:int=unbox .value;print(again);}}
 }
 function main(args:string[]):int {var alias=new Integer(42);var store=new Store(alias);store.consume();tick();if(store.Invalid and alias.ToInt()==42){return 42;}return 0;}
 """;
@@ -93,14 +93,14 @@ class Store {
     construct(){this.value=new Integer(41);this.values=[42];}
     public property FieldInvalid:bool {get{return this.value==invalid;}}
     public property ElementInvalid:bool {get{return this.values[0]==invalid;}}
-    public async method consume(query:Store):void {
+    public method consume(query:Store):void {
         let a:int=unbox this.value;let b:int=unbox this.values[0];print(a+b);
         print(this.value==invalid);print(query.FieldInvalid);print(this.values[0]==invalid);print(query.ElementInvalid);
     }
 }
 function main(args:string[]):int {var store=new Store();store.consume(store);tick();GC.require();GC.finish();if(store.FieldInvalid and store.ElementInvalid){return 42;}return 0;}
 """;
-        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("83\ntrue\nfalse\ntrue\nfalse\n"));
+        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("83\ntrue\ntrue\ntrue\ntrue\n"));
         Assert.That(result.Vm.Heap.ObjectTable.Values.Any(x=>x.TypeName=="box:int"),Is.False);
     }
 

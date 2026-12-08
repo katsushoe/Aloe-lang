@@ -18,7 +18,7 @@ I/O とデータ変換を第一級機能として設計しています。
 - 読みやすく、仕様として明示された **言語仕様**
 - **WebAssembly と対応しやすい** AloeVM バイトコード形式（`AloeBC`）
 - テキスト処理・REST 呼び出し・ストリーミングなどを気持ちよく書ける **pipe/filter モデル**
-- Object ownership / CallBuffer / Volatile→Committed / Tick による **race-free マルチスレッド実行モデル**
+- Object ownership・`lock`（決定0083）・Tick による実行モデル。メソッドはC#と同じく呼んだ場所で実行（決定0088）
 
 
 > ⚠️ Aloe は実験的な言語であり、実運用向けではありません。
@@ -82,7 +82,7 @@ let name: string = "Aloe";
 
 - すべての文末に `;` が必須
 - インデントに意味はない（Python 的な構文ではない）
-- `try / catch / finally`、`throw;`による再throw、例外宣言と例外値の`throw`（決定0059）に対応。asyncの失敗は、クラス・static・Taskの`on error`、`CallBuffer.onError`、Tick全体の失敗の順に処理（決定0065）
+- `try / catch / finally`、`throw;`による再throw、例外宣言と例外値の`throw`（決定0059）に対応。例外はメソッドの呼び出し元へ伝わり、Taskの`run()`から出た例外は`tick()`の失敗になる（決定0065・0088）
 
 
 ---
@@ -203,6 +203,8 @@ function main(args: string[]): int {
 
 
 ## Object / Tick / CallBuffer VM（設計ドラフト）
+
+> 決定0088の段階5b（2026-12-08）で、`async`、CallBuffer、Tick Quiescence と、クラス・static・Task の `on error` を削除しました。メソッドはすべて呼んだ場所で実行し、`tick()` は Running の Task の `run()` を1回ずつ呼びます。この節は以前の設計ドラフトの記録です。Volatile / Committed State は段階5cで削除します。言語仕様19章と VM 仕様8章を参照してください。
 
 
 Aloe の並列実行モデルでは、**Mutable State の所有単位を class Object** とします。
@@ -507,7 +509,6 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 
 
 - 命令セット（オペコード）と AloeBC バイナリ形式の確定
-- CallBuffer Scheduler / VMThread Pool / Tick Quiescence の実装
 - Volatile / Committed State と Tick Commit の実装
 - Reference Counting / Reference Group / Destruction Candidate の実装
 - 簡易 GC を含むリファレンス C# VM の実装
@@ -520,7 +521,7 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 
 export関数のchar引数は、surrogateを含む0..65535のUTF-16コード単位を受け付け、範囲外のi32値をtrapで拒否します。
 export関数のint引数もsigned-int32の範囲を検査し、範囲外のi64値をtrapで拒否します。
-heap objectとasync CallBufferを持たない現行範囲では、引数なしの`tick()`、`GC.require()`、`GC.finish()`をno-opへloweringします。`GC.debug`のbool状態をインスタンス別に保持します。スカラーprintは型別の明示的host callbackへ対応し、GC診断ログ出力と他のhost runtime importは未対応です。
+heap objectを持たない現行範囲では、引数なしの`tick()`、`GC.require()`、`GC.finish()`をno-opへloweringします。`GC.debug`のbool状態をインスタンス別に保持します。スカラーprintは型別の明示的host callbackへ対応し、GC診断ログ出力と他のhost runtime importは未対応です。
 
 - AloeからWASMへの対応コアサブセットを拡張し、直接実行の範囲を広げる
 

@@ -16,7 +16,7 @@ class Store implements I {
     construct() { this.value = new Integer(42); this.items = [42]; this.flags = [true]; }
     public property Items: Integer[] { get { return this.items; } }
     public property Flags: Boolean[] { get { return this.flags; } }
-    public async method emit(message: string): void { print(message); }
+    public method emit(message: string): void { print(message); }
     METHOD
 }
 """;
@@ -31,7 +31,7 @@ class Store implements I {
     public void HeapSlotMutationsDoNotInvalidateReceiverOrSameNamedLocalFacts(string operation, string expected)
     {
         var method = """
-    public async method exercise(value: object): void {
+    public method exercise(value: object): void {
         if (value is I) {
             var count = 0;
             while (count < 1) { OPERATION count = count + 1; }
@@ -46,7 +46,7 @@ class Store implements I {
     public void ConsumingHeapSlotInConditionKeepsTheReceiversInterfaceProof()
     {
         var method = """
-    public async method exercise(value: object): void {
+    public method exercise(value: object): void {
         while ((value is I) and unbox ((value as Store).Flags[0])) { value.emit("condition"); break; }
     }
 """;

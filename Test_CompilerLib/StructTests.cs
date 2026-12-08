@@ -206,7 +206,7 @@ class Box {
     field point: Point;
     construct(point: Point) { this.point = point; }
     public property Point: Point { get { return this.point; } }
-    public async method set(point: Point): void { this.point = point; }
+    public method set(point: Point): void { this.point = point; }
 }
 function main(args: string[]): int {
     var point = Point { x: 1 }; var box = new Box(point);
@@ -342,7 +342,7 @@ class Box {
     field point: Point;
     construct(point: Point) { this.point = point; }
     public property Value: Point { get { return this.point; } }
-    public async method set(point: Point): void { this.point = point; }
+    public method set(point: Point): void { this.point = point; }
 }
 function main(args: string[]): int {
     var empty = new Empty(); var point = new Point(1);

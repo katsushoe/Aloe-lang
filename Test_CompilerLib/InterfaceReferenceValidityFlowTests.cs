@@ -38,7 +38,7 @@ public sealed class InterfaceReferenceValidityFlowTests
     public void UnknownOperandsAndReachableExceptionsRetainCatch(string body)
     {
         var error=Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(Source("object",body)));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("var input=1;")]
@@ -55,7 +55,7 @@ public sealed class InterfaceReferenceValidityFlowTests
             "map<int>"=>"[\"key\":7]", "Integer"=>"new Integer(7)", _=>"new C()" };
         return $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 function unknown(value: object): object { return value; }
 function unknownBool(): bool { return true; }

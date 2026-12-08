@@ -3,7 +3,7 @@ using Aloe.RuntimeLib;
 
 namespace Aloe.CompilerLib.Tests;
 
-/// <summary>Decision 0088 step 5a: public methods without async run at the call site and may return values.</summary>
+/// <summary>Decision 0088 (steps 5a and 5b): public methods run at the call site and may return values.</summary>
 public sealed class PublicSyncMethodTests
 {
     private static string Run(string source)
@@ -100,11 +100,11 @@ function main(args: string[]): int {
 """), Is.EqualTo("26"));
 
     [Test]
-    public void VoidInterfaceOperations_MixAsyncAndSynchronousImplementations()
+    public void InterfaceOperations_RunEachImplementationAtTheCallSite()
         => Assert.That(Run("""
 interface Sink { method put(text: string): void; }
 class Now implements Sink { construct() { } public method put(text: string): void { print("now " + text); } }
-class Later implements Sink { construct() { } public async method put(text: string): void { print("later " + text); } }
+class Later implements Sink { construct() { } public method put(text: string): void { print("later " + text); } }
 function main(args: string[]): int {
     let sinks: Sink[] = [new Later(), new Now()];
     foreach (sink in sinks) { sink.put("x"); }
@@ -112,7 +112,7 @@ function main(args: string[]): int {
     tick();
     return 0;
 }
-"""), Is.EqualTo("now x,queued,later x"), "until step 5b an async implementation is still enqueued");
+"""), Is.EqualTo("later x,now x,queued"));
 
     [Test]
     public void TraitPublicMethods_AreSynchronous()
@@ -142,9 +142,7 @@ function main(args: string[]): int {
 }
 """), Is.EqualTo("5"));
 
-    [TestCase("class B { construct() { } public virtual async method f(): void { } } class C extends B { construct() { } public override method f(): void { } }", "must match whether the inherited method is async")]
-    [TestCase("class C { construct() { } public async method f(): int { return 1; } }", "must return void")]
-    [TestCase("interface I { method f(): int; } class C implements I { construct() { } public async method f(): int { return 1; } }", "")]
+    [TestCase("class C { construct() { } public async method f(): void { } }", "async was removed")]
     [TestCase("interface I { method f(): int; } class C implements I { construct() { } private method f(): int { return 1; } }", "must provide public method 'f'")]
     public void InvalidDeclarations_AreRejected(string declarations, string message)
     {

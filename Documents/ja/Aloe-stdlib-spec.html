@@ -634,8 +634,7 @@ function main(args: string[]): int {
     <h2 id="ch6">6. エラーハンドラと LogLevel の扱い</h2>
     <p>決定0066。2026-12-01に実装しました。<code>set_error_handler</code> は<strong>報告専用の最終ハンドラー</strong>を登録します。プログラムを終わらせる失敗の報告を受けますが、終了を止めたり処理を続行させたりはできません。</p>
     <ul>
-      <li>その場で処理する: <code>try</code>/<code>catch</code>、クラス内の <code>on error</code>（決定0065）。</li>
-      <li>Tickを続けるか決める: <code>CallBuffer.onError</code>（決定0065）。</li>
+      <li>その場で処理する: <code>try</code>/<code>catch</code>。クラス内の <code>on error</code> と <code>CallBuffer.onError</code> は決定0088で削除しました。</li>
       <li>最後に報告を受ける: <code>set_error_handler</code>（本章）。</li>
     </ul>
 
@@ -659,7 +658,7 @@ function main(args: string[]): int {
       <li><code>handler</code> は、シグネチャが <code>(level: LogLevel, message: string, ex: ExceptionInfo): void</code> の自由関数の名前です。一般的な関数値は導入しません。それ以外の引数はコンパイルエラーです。</li>
       <li><code>levels</code> は <code>LogLevel</code> の値（レベルのビットOR）で、省略時は <code>LogLevel.All</code> です。それ以外の型はコンパイルエラーです。</li>
       <li>最後に登録したものが有効です。<code>clear_error_handler()</code> は登録を解除し、VMの既定の動作に戻します。</li>
-      <li>設定・解除できるのはObjectの外のコード（<code>main</code> と自由関数）だけです。classのメソッド・コンストラクター・Taskの中ではコンパイルエラー、<code>tick()</code> がCallBufferを処理している間はVMエラーです。</li>
+      <li>設定・解除できるのはObjectの外のコード（<code>main</code> と自由関数）だけです。classのメソッド・コンストラクター・Taskの中ではコンパイルエラー、<code>tick()</code> がTaskのエントリを実行している間はVMエラーです。</li>
     </ul>
 
     <h3>6.2 呼ばれる場面</h3>
@@ -668,7 +667,7 @@ function main(args: string[]): int {
       <li>実行中のVMの致命的エラー（VM内部エラー等）: <code>level = LogLevel.Fatal</code>。</li>
       <li>ハンドラーが戻った後は既定の動作をそのまま続けます。エラーを標準エラーへ出力し、VMは終了コード1で終了します。</li>
       <li><code>message</code> は既定の動作が報告する文字列（送出された例外では <code>TypeName: Message</code>）、<code>ex</code> は例外の <code>Message</code> と <code>TypeName</code> です。</li>
-      <li>呼ばれない場面: <code>try</code>/<code>catch</code> で捕捉された例外（<code>main</code> で捕捉したTick失敗を含む）、<code>on error</code>・<code>CallBuffer.onError</code> で処理済みになった例外、<code>aloe.log</code> の関数の呼び出し、プログラムの通常の終了。</li>
+      <li>呼ばれない場面: <code>try</code>/<code>catch</code> で捕捉された例外（<code>main</code> で捕捉したTick失敗を含む）、<code>aloe.log</code> の関数の呼び出し、プログラムの通常の終了。</li>
       <li><code>levels</code> に該当のレベルが含まれない場合は呼ばれず、既定の動作だけが行われます。</li>
       <li>ホストAPIのエラーは通常の同期の例外です（決定0067）。<code>main</code> から抜けた場合だけハンドラーに届きます。</li>
     </ul>
@@ -687,6 +686,7 @@ function main(args: string[]): int {
       本章は、標準ライブラリと Aloe Runtime の Object / Tick / CallBuffer 実行モデルの境界を定義する。
       Object ownership、CallBuffer、Volatile / Committed State、Reference Group の意味論そのものは言語仕様・VM仕様で定義する。
     </p>
+    <div class="note" id="stdlib-step5b">決定0088の段階5b（2026-12-08）で、<code>async</code>、CallBuffer、Tick Quiescence を削除しました。Host API を含むメソッドは呼んだ場所で実行し、<code>tick()</code> は Running の Task の <code>run()</code> を1回ずつ呼びます。本章の async メソッド・CallBuffer の entry・Static CallBuffer についての記述（7.1、7.4）は、以前のモデルの記録です。</div>
 
 
     <h3>7.1 Object state access</h3>

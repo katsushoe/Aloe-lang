@@ -16,7 +16,7 @@ class Box {
     field value: int;
     construct(value: int) { this.value = value; }
     public property Value: int { get { return this.value; } }
-    public async method update(value: int): void { this.value = value; }
+    public method update(value: int): void { this.value = value; }
 }
 function identity(values: Box[]): Box[] { return values; }
 function main(args: string[]): int {
@@ -37,9 +37,9 @@ function main(args: string[]): int {
         const string source = """
 class Base {
     public property Value: int { get { return 20; } }
-    public async virtual method emit(): void { print(1); }
+    public virtual method emit(): void { print(1); }
 }
-class Derived extends Base { public async override method emit(): void { print(2); } }
+class Derived extends Base { public override method emit(): void { print(2); } }
 function main(args: string[]): int {
     let values: Base[] = []; values = [new Base(), new Derived()];
     let derived: Base = new Derived(); values[0] = derived;
@@ -119,7 +119,7 @@ class Store {
     field values: Box[];
     construct(values: Box[]) { this.values = values; }
     public property First: int { get { return this.values[0].Value; } }
-    public async method update(values: Box[], query: Store, replacement: Box): void {
+    public method update(values: Box[], query: Store, replacement: Box): void {
         values[0] = replacement; print(query.First); print(values[0].Value);
     }
 }
@@ -131,7 +131,7 @@ function main(args: string[]): int {
 }
 """;
         var result = Run(source); Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("1\n42\n"));
+        Assert.That(result.Output, Is.EqualTo("42\n42\n"));
     }
 
     [Test]

@@ -272,9 +272,9 @@
       <h3>1.2 実行単位</h3>
       <ul>
         <li>実行単位は関数 / method invocation であり、同期呼び出しは現在の VMThread 上でその場で実行する。</li>
-        <li>外部 Object からの <code>public async method</code> invocation は対象 Object の CallBuffer に enqueue され、Scheduler が VMThread Pool 上で実行する。</li>
-        <li>self call は実行時の <code>targetObject == currentObject</code> 判定により同期実行する。</li>
-        <li><code>main()</code> は通常 method と異なる Root / Tick Driver であり、CallBuffer では実行しない。</li>
+        <li>ほかの Object の public method の呼び出しを含め、すべての呼び出しは現在の VMThread 上で呼んだ場所ですぐ実行する（決定0088）。</li>
+        <li><code>main()</code> は通常 method と異なる Root / Tick Driver である。</li>
+        <li><code>tick()</code> は Running の Task の <code>run()</code> をソースの順に1回ずつ呼ぶ（決定0088）。</li>
         <li>各関数は AloeBC 内の関数テーブルに登録され、コードオフセット、ローカル変数数、引数数、例外ハンドラ参照等を保持する。</li>
       </ul><h3>1.3 例外処理モデル</h3>
       <ul>
@@ -1350,6 +1350,7 @@ Section:
         外部 Object は public property によって Committed State を取得し、public async method によって状態変更を要求する。
       </p>
 <div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。8.17〜8.21 が移行後の仕様です。8.1〜8.16 は試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。Host の同期問い合わせ（8.15）は残します。</div>
+<div class="note" id="lock-step5b-vm">移行の段階5b（決定0088、2026-12-08実装）：<code>async</code>、Instance / Static CallBuffer、async CallGraph、Tick Quiescence、VMThread pool（<code>AloeVm.MaxVmThreads</code>）と Task の通知の待ち行列を削除しました。呼び出しはすべて呼んだ場所で実行し、Task の通知は Task が止まっていてもすぐ実行します。<code>tick()</code> は Running の Task の <code>run()</code> をソースの順（Task の型、次にスロット）に1回ずつ呼びます。8.4、8.5、8.7〜8.10、8.13、8.16 は削除したモデルの記録としてだけ残します。Volatile / Committed State と Tick Commit（8.1〜8.3、8.12）は段階5cまで残ります。</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1388,7 +1389,7 @@ Section:
       </ul>
 
 
-      <h3>8.4 Instance CallBuffer</h3>
+      <h3>8.4 Instance CallBuffer（決定0088で削除）</h3>
       <p>決定0065：VMのCallBufferは1つです。「Instance CallBuffer」（本節）と「Static CallBuffer」（8.7）は、対象Objectごと・型ごとの2つの順序の保証を表す呼び方であり、別々のバッファではありません。</p>
       <ul>
         <li>各 Object は CallBuffer を持つ。</li>
@@ -1401,7 +1402,7 @@ Section:
       <p id="lock-step5a-vm"><strong>移行の段階5a（決定0088、2026-12-08実装）。</strong> 同期の public メソッドは、<code>CALL</code> 命令と同じくすぐに実行します。実行時のクラスが必要な呼び出し（<code>virtual</code> メソッドと interface の操作）は <code>Syscall InstanceDispatchCall</code>（87）を使います。コンパイラは、受け手・引数・記述子の文字列 <code>Class=index;Class=@index</code>（<code>@</code> は <code>async</code> の実装の印）の定数番号・引数の数を積みます。VMは受け手の実行時のクラスを調べ、同期の実装ならすぐに実行し、<code>async</code> の実装なら今までどおり CallBuffer に積みます。CallBuffer は段階5bで削除します。</p>
 
 
-      <h3>8.5 CallBuffer 順序と決定論</h3>
+      <h3>8.5 CallBuffer 順序と決定論（決定0088で削除）</h3>
       <ul>
         <li>C# reference VM は CallBuffer と Heap 操作を同期し、同一 target Object 宛ての call を重複実行しない。</li>
         <li>別 Object 間の処理順は scheduling によって変わる。同じ参照先 Object を複数 worker から操作するコードには所有権規約が必要だが、prototype は参照を辿った Object 所有権を強制しない。</li>
@@ -1417,14 +1418,14 @@ Section:
       </ul>
 
 
-      <h3>8.7 Static CallBuffer</h3>
+      <h3>8.7 Static CallBuffer（決定0088で削除）</h3>
       <ul>
         <li>public static async method は class / type ごとの Static CallBuffer を使用する。</li>
         <li>C# reference VM は type ごとの Static CallBuffer を FIFO で処理し、同一 type の call は同時実行しない。異なる type の call は並列実行できる。処理中に enqueue された call も同じ Tick 内で処理する。</li>
       </ul>
 
 
-      <h3>8.8 async CallGraph</h3>
+      <h3>8.8 async CallGraph（決定0088で削除）</h3>
       <ul>
         <li>public async instance method と public static async method を CallGraph 解析対象とする。</li>
         <li>async → async call を edge とし、自己循環を含むすべての cycle を Compile Error とする。</li>
@@ -1433,14 +1434,14 @@ Section:
       </ul>
 
 
-      <h3>8.9 Tick 中に生成された Call</h3>
+      <h3>8.9 Tick 中に生成された Call（決定0088で削除）</h3>
       <ul>
         <li>Tick 開始時に存在した Call だけでなく、async method 実行中に enqueue された新規 Call も同じ Tick 中に実行する。</li>
         <li>通常の CallBuffer entry は次 Tick へ持ち越さない。</li>
       </ul>
 
 
-      <h3>8.10 Tick Quiescence</h3>
+      <h3>8.10 Tick Quiescence（決定0088で削除）</h3>
 <pre><code>Running async method count == 0
 AND
 all Instance CallBuffers == empty
@@ -1472,11 +1473,7 @@ Scheduler pending work == 0
       <h3>8.12 VM Tick pipeline</h3>
 <pre><code>tick()
   ↓
-Instance / Static CallBuffer execution
-  ↓
-newly generated Calls
-  ↓
-Tick Quiescence
+Running の Task の run() をソースの順に（決定0088）
   ↓
 Volatile → Committed
   ↓
@@ -1507,7 +1504,7 @@ tick() return
         <li>VM は memory pressure 等に応じ、安全な実行点で <code>GC.require()</code> 相当の自動 GC を開始してよい。明示 API は通常の自動回収を無効化しない。</li>
       </ul>
 
-      <h3>8.13 VMThread Pool と Scheduling</h3>
+      <h3>8.13 VMThread Pool と Scheduling（決定0088で削除）</h3>
       <ul>
         <li>C# reference VM は worker ごとに operand stack と call stack を分離する。<code>AloeVm.MaxVmThreads</code> が worker 数の上限を定め、既定値は processor 数である。</li>
         <li>同一 Object の Instance CallBuffer と同一 type の Static CallBuffer は同時に一件だけ実行し、異なる Object / type の call は並列実行できる。</li>
@@ -1533,7 +1530,8 @@ tick() return
       </ul>
 
 
-      <h3>8.16 async failure と Tick atomicity</h3>
+      <h3>8.16 async failure と Tick atomicity（決定0088で置き換え）</h3>
+      <p><strong>段階5b（2026-12-08）。</strong>3種類の <code>on error</code> と <code>CallBuffer.onError</code> を削除した。例外はC#と同じくメソッドの呼び出し元へ伝わる。Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になり、VMはそのTickの Volatile State と Task の field の変更を捨て（段階5cまで）、失敗を <code>LastTaskFailure</code> に記録して <code>tick()</code> から投げ、次の <code>tick()</code> を受け付ける。Host の副作用は巻き戻さない。syscall 67 CallBufferSetErrorHandler は削除し番号は欠番として残す。68 ExceptionTypeTest、69 ExceptionCast、70 ErrorHandlerRethrow は残す（filter の <code>on error</code> と catch が使う）。以下は以前のモデルの記録である。</p>
       <p>
         決定0065（2026-11-29実装）。public asyncインスタンスメソッド、public static asyncメソッド、Taskの通知から漏れた例外は、
         次の3段で処理する。(1) 呼び出し先のクラス（派生クラスを基底クラスより先に照合）、<code>static on error</code> の場合はその型、
@@ -1564,7 +1562,7 @@ tick() return
 <h3 id="lock-tasks-safepoints">8.18 タスクと安全点</h3>
 <ul>
 <li>タスクはTickをまたいで動けます（C#のスレッドや Task と同じ）。</li>
-<li><code>tick()</code> は安全点です。不要になったオブジェクトを解放し（4.11）、Volatile の確定は行いません。移行の段階4（決定0087）から、<code>tick()</code> の最後（CallBufferを処理し終え、ほかの VMThread が動いていない時点）で到達できないオブジェクトを解放します。段階5までは、8.12の Volatile の確定も引き続き行います。</li>
+<li><code>tick()</code> は安全点です。不要になったオブジェクトを解放し（4.11）、Volatile の確定は行いません。移行の段階4（決定0087）から、<code>tick()</code> の最後（Task の <code>run()</code> を呼び終えた時点）で到達できないオブジェクトを解放します。段階5までは、8.12の Volatile の確定も引き続き行います。</li>
 <li><code>GC.require()</code> も安全点です。オブジェクトを解放し、8.12.1のとおり予算の範囲で移動と Bank の解放を進めます。<code>GC.finish()</code> はそれを最後まで進めます。</li>
 <li>安全点の確認位置（ループの先頭と関数呼び出し）はコンパイラが入れます。この確認は、VMThread がTickをまたいで動くようになる移行の段階5で入れます。</li>
 <li>並列 <code>map</code> は要素のlockを自動では取りません。</li>
@@ -1572,7 +1570,7 @@ tick() return
 <h3 id="lock-removed">8.19 移行の段階5で取り除くもの</h3>
 <ul>
 <li>Volatile State と Committed State（8.1〜8.3）、Instance / Static CallBuffer（8.4、8.5、8.7）、async CallGraph（8.8）、Tick中に生成された呼び出しと Tick Quiescence（8.9、8.10）、Tickの処理順のうち Volatile の確定に関わる段（8.12）。</li>
-<li>非同期の呼び出しを前提にした試験は、その段階で書き直します。CallBuffer なしでの Task の通知と <code>on error</code>（8.16）の扱いも、その段階で決めます。</li>
+<li>段階5b（2026-12-08）で、CallBuffer、async CallGraph、Tick Quiescence、VMThread pool、Task の通知の待ち行列（8.4〜8.10、8.13）と、<code>on error</code>（8.16）を取り除きました。syscall 10 InstanceAsyncEnqueue、19 StaticAsyncEnqueue、20 InstanceVirtualAsyncEnqueue、67 CallBufferSetErrorHandler は削除し、番号は欠番として残します。Volatile State と Committed State は段階5cで取り除きます。</li>
 </ul>
 <h3 id="lock-direct-wasm">8.20 lockモデルでの直接WASM</h3>
 <ul>
@@ -1582,7 +1580,7 @@ tick() return
 <h3 id="lock-vm-open">8.21 未決事項</h3>
 <ol>
 <li><code>GC.require()</code> / <code>GC.finish()</code>（8.12.1）と安全点の関係：決定0087で決めました（8.18）。<code>tick()</code> は移動せずに解放し、<code>GC.require()</code> は予算の範囲で解放と移動を進め、<code>GC.finish()</code> は最後まで進めます。</li>
-<li>CallBuffer なしでの Task の通知と <code>on error</code>：移行の段階5で決めます。</li>
+<li>CallBuffer なしでの Task の通知と <code>on error</code>：決定0088で決めました。通知は呼んだ場所ですぐ実行し、filter 以外の <code>on error</code> はすべて削除しました。</li>
 </ol>
     </section>
 
@@ -1596,10 +1594,10 @@ tick() return
       <ol>
         <li>public property getter を副作用なしの Read-only Query に制限するか。</li>
         <li>一般の mutable global variable / mutable static field と settable public static property の共有状態を VMThread 間でどう同期するか。</li>
-        <li>async method が参照経由で別 Object を更新する場合の所有権規則。target Object ごとの CallBuffer lock を越える規則。</li>
-        <li>constructor の正式な実行方式と constructor 完了前の <code>this</code> の async 流出禁止。</li>
-        <li>決定0065・0067で解決：Tick failure では Host 副作用を rollback せず、call ごとの完了結果も公開しない。失敗は <code>on error</code>、<code>CallBuffer.onError</code>、Tick全体の失敗で扱う（8.16）。</li>
-        <li>言語に mutable static field が追加された場合、Static CallBuffer の所有権をより広い static state モデルへどう結び付けるか。</li>
+        <li>決定0083で解決：参照で共有した Object は <code>lock</code> で守る。</li>
+        <li>決定0088で解決：constructor はほかの Object を呼んだ場所で呼ぶため、<code>this</code> が非同期に流出することはない。</li>
+        <li>決定0065・0067・0088で解決：Tick failure では Host 副作用を rollback しない。例外は呼び出し元へ伝わり、Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になる（8.16）。</li>
+        <li>決定0088で解決：Static CallBuffer はない。</li>
         <li>完全 Replay Determinism の論理順序付け。</li>
         <li>同 Tick Property 可視性による 1 Tick 遅延と Phase 導入の必要性。</li>
         <li>Object Reference property と Collection 内 Object Reference の Graph edge 規則。</li>

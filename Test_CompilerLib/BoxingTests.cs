@@ -106,7 +106,7 @@ class Store {
     construct(value: object) { this.value = value; }
     public property Value: object { get { return this.value; } }
     public property Fresh: object { get { return 42; } }
-    public async method update(value: object, query: Store): void {
+    public method update(value: object, query: Store): void {
         this.value = value; print(query.Value as int); print(this.value as int);
         print(query.Fresh as int);
     }
@@ -118,7 +118,7 @@ function main(args:string[]):int {
 }
 """;
         var result = Run(source);
-        Assert.That(result.ExitCode, Is.EqualTo(42)); Assert.That(result.Output, Is.EqualTo("1\n42\n42\n"));
+        Assert.That(result.ExitCode, Is.EqualTo(42)); Assert.That(result.Output, Is.EqualTo("42\n42\n42\n"));
     }
 
     [Test]

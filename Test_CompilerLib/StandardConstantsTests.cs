@@ -52,7 +52,7 @@ public sealed class StandardConstantsTests
         const string source = """
 class Shop {
     construct() { }
-    public async method buy(): void { print(__CLASS__); print(__FUNCTION__); print(__METHOD__); }
+    public method buy(): void { print(__CLASS__); print(__FUNCTION__); print(__METHOD__); }
 }
 function main(args: string[]): int {
     print(__FILE__); print(__DIR__);

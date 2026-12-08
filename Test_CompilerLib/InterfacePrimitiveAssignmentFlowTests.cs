@@ -28,7 +28,7 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     {
         var source = Program("string", "\"text\"", "let alias: string = input; " + assignment, "value = new Plain();", "value.emit();");
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [Test]
@@ -55,7 +55,7 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     {
         var source = Program("bool", "true", body, "value = new Plain();", "value.emit();");
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("input = not flag;")]
@@ -78,7 +78,7 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     {
         var source = Program("bool", "true", body, "value = new Plain();", "value.emit();");
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("input = 0;")]
@@ -102,7 +102,7 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     {
         var source = Program("int", "1", body, "value = new Plain();", "value.emit();");
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("try { } catch { value = new Plain(); }")]
@@ -152,7 +152,7 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             Program("int", "1", body, "value = new Plain();", "value.emit();")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [Test]
@@ -168,7 +168,7 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             Program(type, initial, $"try {{ input = {expression}; }} catch {{ }}", "value = new Plain();", "value.emit();")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("try { let fail: int = 1 / 0; } catch (OverflowException) { }")]
@@ -183,12 +183,12 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     {
         var source = Program("int", "1", body, "value = new Plain();", "value.emit();");
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static string Program(string type, string initial, string body, string handler, string after) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function source(): string { let fail: int = 1 / 0; return "never"; }
 function choose(flag: bool, input: {{type}}): int {

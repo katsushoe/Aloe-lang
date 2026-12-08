@@ -52,35 +52,27 @@ function main(args: string[]): int { var counts=[0]; var box=new Box(counts); if
 """);
 
     [Test]
-    public void PublicAsyncSelfCallUsesExistingQueue()
+    public void PublicSelfCallFromConstructorRunsAtTheCallSite()
     {
         var result=Run("""
-class Box { construct() { this.emit(); } public async method emit(): void { print(42); } }
+class Box { construct() { this.emit(); } public method emit(): void { print(42); } }
 function main(args: string[]): int { var box=new Box(); print("before"); tick(); tick(); return 42; }
 """);
-        Assert.That(result.Output, Is.EqualTo(new[]{"before","42"})); Assert.That(result.Exit, Is.EqualTo(42));
+        Assert.That(result.Output, Is.EqualTo(new[]{"42","before"})); Assert.That(result.Exit, Is.EqualTo(42));
     }
 
     [Test]
-    public void VirtualAsyncSelfCallUsesRuntimeReceiverDispatch()
+    public void VirtualSelfCallUsesRuntimeReceiverDispatch()
     {
         var result=Run("""
 class Base {
- public async method schedule(): void { this.emit(); }
- public virtual async method emit(): void { print("base"); }
+ public method schedule(): void { this.emit(); }
+ public virtual method emit(): void { print("base"); }
 }
-class Derived extends Base { public override async method emit(): void { print("derived"); } }
+class Derived extends Base { public override method emit(): void { print("derived"); } }
 function main(args: string[]): int { var box=new Derived(); box.schedule(); tick(); tick(); return 42; }
 """);
         Assert.That(result.Output, Is.EqualTo(new[]{"derived"})); Assert.That(result.Exit, Is.EqualTo(42));
-    }
-
-    [Test]
-    public void AsyncSelfCycleIsRejectedByExistingGraphValidation()
-    {
-        var error=Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(
-            "class Box { public async method emit(): void { this.emit(); } } function main(args: string[]): int { return 0; }"));
-        Assert.That(error!.Message, Does.Contain("cycle"));
     }
 
     [Test]
@@ -110,7 +102,7 @@ class Box {
  private method nothing(): void { }
  private method echo(value: int): int { return value; }
  public static method staticAnswer(): int { return 42; }
- public async method emit(): void { }
+ public method emit(): void { }
 """ + member + " } function main(args: string[]): int { return 0; }"));
 
     [Test]

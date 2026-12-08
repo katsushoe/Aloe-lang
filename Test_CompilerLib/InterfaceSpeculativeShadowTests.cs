@@ -25,14 +25,14 @@ public sealed class InterfaceSpeculativeShadowTests
     [Test]
     public void UnknownOuterShadow_DoesNotPreventIndependentConstantInitializerProof()
     {
-        Assert.That(Run(Source("while", "var alias = boxed;", "var number = 1 + 2;")), Is.EqualTo("0\nsafe\nsafe\n"));
+        Assert.That(Run(Source("while", "var alias = boxed;", "var number = 1 + 2;")), Is.EqualTo("safe\nsafe\n0\n"));
     }
 
     private static void AssertUnsafeLoopRejected(string loop, string declaration, string initializer)
     {
         var source = Source(loop, declaration, initializer);
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
         // Independently confirm that unboxing really reaches the handler on both iterations.
         Assert.That(Run(source.Replace("value.emit();", "print(\"attempt\");")), Is.EqualTo("attempt\nattempt\n2\n"));
     }
@@ -47,7 +47,7 @@ public sealed class InterfaceSpeculativeShadowTests
         };
         return $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function main(args: string[]): int {
  let alias: int = 1;

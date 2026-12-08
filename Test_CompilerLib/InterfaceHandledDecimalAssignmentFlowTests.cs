@@ -35,7 +35,7 @@ public sealed class InterfaceHandledDecimalAssignmentFlowTests
     public void UnknownOrOutwardFailure_RemainsConservative(string body)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(Program(body, "true")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [Test]
@@ -43,7 +43,7 @@ public sealed class InterfaceHandledDecimalAssignmentFlowTests
     {
         const string source = """
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function choose(input: decimal): int {
  let value: object=new C();
@@ -72,7 +72,7 @@ function main(args: string[]): int { return check(7:d); }
 
     private static string Program(string body, string flag) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function main(args: string[]): int {
  var input=7:d; var flag={{flag}}; let boxed: object=new Plain(); let value: object=new C();

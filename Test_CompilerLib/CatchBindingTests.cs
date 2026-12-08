@@ -113,7 +113,7 @@ function main(args: string[]): int { var e=42; var n=0; {{loop}} { n=n+1;
     [Test]
     public void HandlerWriteCannotPreserveInvalidInterfaceNarrowing() => Reject("""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 function main(args: string[]): int { object target=new C(); if(target is I) {
  var n=0; while(n < 2) { n=n+1; try { var bad=1/0; } catch(e: Exception) { target=new Plain(); } }

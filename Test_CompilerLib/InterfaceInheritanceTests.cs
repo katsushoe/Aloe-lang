@@ -15,12 +15,12 @@ interface Left extends Root { method left(): void; }
 interface Right extends Root { method right(): void; }
 interface Leaf extends Left, Right { method leaf(): void; }
 class Base implements Leaf {
-    public virtual async method emit(message: string): void { print("base"); }
-    public async method left(): void { print("left"); }
-    public async method right(): void { print("right"); }
-    public async method leaf(): void { print("leaf"); }
+    public virtual method emit(message: string): void { print("base"); }
+    public method left(): void { print("left"); }
+    public method right(): void { print("right"); }
+    public method leaf(): void { print("leaf"); }
 }
-class Derived extends Base { public override async method emit(message: string): void { print("derived"); } }
+class Derived extends Base { public override method emit(message: string): void { print("derived"); } }
 function dispatch(value: Root): void { value.emit("ignored"); }
 function main(args: string[]): int {
     let child: Leaf = new Derived(); let parent: Root = child;
@@ -44,7 +44,7 @@ function main(args: string[]): int {
 interface A { method emit(first: int): void; }
 interface B { method emit(second: int): void; }
 interface C extends A, B { }
-class Item implements C { public async method emit(value: int): void { print(value); } }
+class Item implements C { public method emit(value: int): void { print(value); } }
 function main(args: string[]): int {
     let item: C = new Item(); let a: A = item; let b: B = item;
     a.emit(1); b.emit(2); item.emit(3); tick(); return 0;
@@ -59,8 +59,8 @@ function main(args: string[]): int {
         const string source = """
 interface Parent { method emit(): void; }
 interface Child extends Parent { }
-class ParentOnly implements Parent { public async method emit(): void { print("parent"); } }
-class ChildItem implements Child { public async method emit(): void { print("child"); } }
+class ParentOnly implements Parent { public method emit(): void { print("parent"); } }
+class ChildItem implements Child { public method emit(): void { print("child"); } }
 function main(args: string[]): int {
     let value: object = new ParentOnly(); print(value is Parent); print(value is Child);
     let fallback: Child = value as Child ifnot new ChildItem();

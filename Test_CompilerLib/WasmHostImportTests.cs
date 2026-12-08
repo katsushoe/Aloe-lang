@@ -178,7 +178,7 @@ function main(args: string[]): int { {{body}} return 42; }
 
     [TestCase("class C { extern static method f(): int; public static method g(): int { return 1; } }")]
     [TestCase("class C { field n: int = 0; extern static method f(): int; }")]
-    [TestCase("class C { public async method run(): void { } }")]
+    [TestCase("class C { public method run(): void { } }")]
     public void ClassesWithOtherMembers_AreStillRejected(string declaration)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(declaration + "\nfunction main(args: string[]): int { return 0; }"));

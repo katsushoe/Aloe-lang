@@ -298,7 +298,7 @@ public sealed partial class AloeCompiler
                 else
                 {
                     var property = FindProperty(className, member.Lexeme)
-                        ?? throw Error(member, "Class references expose public getters; use a local or with target for async calls.");
+                        ?? throw Error(member, "Class references expose public getters; use a local or with target for method calls.");
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                     EmitResolvedPropertyGetter(property.Getter, member);
                     type = property.Type;

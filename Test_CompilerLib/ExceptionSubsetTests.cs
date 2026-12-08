@@ -186,7 +186,7 @@ function main(args: string[]): int {
     {
         const string source = """
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void {} }
+class C implements I { public method emit(): void {} }
 function main(args: string[]): int {
     let value: object = new C();
     try { let failed: int = 1 / 0; }
@@ -255,9 +255,9 @@ function main(args: string[]): int {
             "function main(args: string[]): int { try { print(1); } catch { } catch (Exception) { } return 0; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             "function main(args: string[]): int { try { print(1); } catch { } finally { return 2; } return 0; }"));
-        // Decision 0065: try/catch/finally is allowed inside async method bodies.
+        // Decision 0065: try/catch/finally is allowed inside method bodies.
         Assert.DoesNotThrow(() => new AloeCompiler().Compile(
-            "class C { public async method run(): void { try { print(1); } catch { } } } function main(args: string[]): int { return 0; }"));
+            "class C { public method run(): void { try { print(1); } catch { } } } function main(args: string[]): int { return 0; }"));
         // Decision 0082: direct WASM supports try/catch.
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(
             "function main(args: string[]): int { try { print(1); } catch { } return 0; }"));

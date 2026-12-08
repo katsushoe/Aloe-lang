@@ -217,7 +217,7 @@
         <li>命令 ID は 2 バイト長。1 バイト目が<strong>カテゴリ</strong>、2 バイト目が<strong>カテゴリ内連番</strong>（オペコード表の順番）。</li>
         <li>本ファイルに列挙されていないカテゴリ＋インデックスの組み合わせは、現バージョンでは<strong>未使用／予約</strong>とみなす。</li>
         <li>複数バイトの即値オペランドは、AloeVM 本体仕様と同様に<strong>リトルエンディアン</strong>で格納する。</li>
-        <li>命令の意味や VM 全体の振る舞いは、AloeVM 仕様書本体（特に第 1〜8 章）を優先する。public async method の外部呼び出しは CallBuffer enqueue、自 Object への self call や同期 method/function は即時実行という規則に従う。</li>
+        <li>命令の意味や VM 全体の振る舞いは、AloeVM 仕様書本体（特に第 1〜8 章）を優先する。method / function の呼び出しはすべて呼んだ場所で即時実行する（決定0088）。</li>
       </ul>
     </div>
 
@@ -747,21 +747,21 @@
               <td>0x00</td>
               <td>CALL</td>
               <td>関数 ID（uint16）</td>
-              <td>指定された関数 ID を呼び出す。同期 function / method は現在 VMThread 上でフレームを作成して実行する。public static async method 等の async command は VM 仕様に従い Static CallBuffer へ enqueue する。</td>
+              <td>指定された関数 ID を呼び出す。function / method は現在 VMThread 上でフレームを作成して実行する（決定0088）。</td>
             </tr>
             <tr>
               <td>0x06</td>
               <td>0x01</td>
               <td>CALL_VIRT</td>
               <td>スロット ID（uint16）</td>
-              <td>スタック上の this 参照から実際の型を解決する。targetObject == currentObject の self call は同期実行し、外部 Object の public async method は対象 Object の CallBuffer へ enqueue する。</td>
+              <td>スタック上の this 参照から実際の型を解決する。解決したメソッドは現在 VMThread 上で即時実行する（決定0088）。</td>
             </tr>
             <tr>
               <td>0x06</td>
               <td>0x02</td>
               <td>CALL_INTERFACE</td>
               <td>スロット ID（uint16）</td>
-              <td>インターフェース経由で call target を動的解決する。解決後の同期 / self / public async の実行方式は CALL_VIRT と同じ CallBuffer 規則に従う。</td>
+              <td>インターフェース経由で call target を動的解決する。解決したメソッドは CALL_VIRT と同じく即時実行する。</td>
             </tr>
             <tr>
               <td>0x06</td>

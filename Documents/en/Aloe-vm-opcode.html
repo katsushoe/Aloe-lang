@@ -217,7 +217,7 @@
         <li>The instruction ID is 2 bytes long. The first byte is the <strong>category</strong>, and the second byte is the <strong>index within that category</strong> (the order in the opcode table).</li>
         <li>Any category + index combination that is not listed in this file is considered <strong>unused / reserved</strong> in the current version.</li>
         <li>For multi-byte immediate operands, values are stored in <strong>little-endian</strong> format, consistent with the main AloeVM specification.</li>
-        <li>The semantics of each instruction and the overall VM behavior are governed by the main AloeVM specification (especially Chapters 1–8). External public async method calls enqueue into CallBuffer, while self calls and synchronous methods/functions execute immediately.</li>
+        <li>The semantics of each instruction and the overall VM behavior are governed by the main AloeVM specification (especially Chapters 1–8). Every method and function call executes immediately at the call site (decision 0088).</li>
       </ul>
     </div>
 
@@ -747,21 +747,21 @@
               <td>0x00</td>
               <td>CALL</td>
               <td>Function ID (uint16)</td>
-              <td>Invokes the specified function ID. Synchronous functions/methods create a frame and execute on the current VMThread; async Commands such as public static async methods enqueue in the Static CallBuffer according to the VM specification.</td>
+              <td>Invokes the specified function ID. Functions and methods create a frame and execute on the current VMThread (decision 0088).</td>
             </tr>
             <tr>
               <td>0x06</td>
               <td>0x01</td>
               <td>CALL_VIRT</td>
               <td>Slot ID (uint16)</td>
-              <td>Resolves the actual target from the <code>this</code> reference. A self call where targetObject == currentObject executes synchronously; a public async method on another Object is enqueued in the target Object's CallBuffer.</td>
+              <td>Resolves the actual target from the <code>this</code> reference. The resolved method executes immediately on the current VMThread (decision 0088).</td>
             </tr>
             <tr>
               <td>0x06</td>
               <td>0x02</td>
               <td>CALL_INTERFACE</td>
               <td>Slot ID (uint16)</td>
-              <td>Resolves a call target through an interface method slot. After resolution, synchronous / self / public async execution follows the same CallBuffer rules as CALL_VIRT.</td>
+              <td>Resolves a call target through an interface method slot. The resolved method executes immediately, as with CALL_VIRT.</td>
             </tr>
             <tr>
               <td>0x06</td>

@@ -114,11 +114,11 @@ class Counter {
     field value:int;
     construct(){this.value=1;}
     public property Value:int {get{return this.value as int;}}
-    public async method update(target:Counter):void {this.value=42;print(target.Value);print(this.value as int);}
+    public method update(target:Counter):void {this.value=42;print(target.Value);print(this.value as int);}
 }
 function main(args:string[]):int {var counter=new Counter();counter.update(counter);tick();return counter.Value;}
 """;
-        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("1\n42\n"));
+        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("42\n42\n"));
     }
 
     private static void Cast(AloeVm vm,AloeValue value,string name,EnumSyscall id) {vm.Push(value);vm.Push(AloeValue.FromString(name));vm.InvokeSyscall(id);}

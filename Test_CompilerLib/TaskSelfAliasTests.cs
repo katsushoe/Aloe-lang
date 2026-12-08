@@ -21,19 +21,22 @@ public sealed class TaskSelfAliasTests
         Assert.That(Run(source),Is.EqualTo(new[]{"7","7"}));
     }
 
+    // Decision 0088: a call to another Task's method runs at the call site, so protected regions may make it.
     [TestCase("var alias=new Worker();")]
     [TestCase("var alias=this; if(true) { alias=new Worker(); }")]
     [TestCase("var alias=this; alias=new Worker();")]
-    public void ExternalOrRetargetedAliasCannotEnqueueInsideProtectedRegion(string declaration)
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("task Worker { method send(): void { } method run(): void { "+declaration+" try { alias.send(); } catch(Exception) { } } } function main(args: string[]): int { return 0; }"));
+    public void ExternalOrRetargetedAliasRunsAtTheCallSiteInsideProtectedRegion(string declaration)
+    {
+        var source="task Worker { method send(): void { print(7); } method run(): void { "+declaration+" try { alias.send(); } catch(Exception) { } finally { print(8); } this.stop(); } } function main(args: string[]): int { var worker=new Worker(); worker.start(); tick(); return 0; }";
+        Assert.That(Run(source),Is.EqualTo(new[]{"7","8"}));
+    }
 
     [Test]
-    public void LaterLoopRetargetingCannotMakeFirstLexicalReadAppearStable()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("task Worker { method send(): void { } method run(): void { var alias=this; var index=0; while(index < 2) { try { alias.send(); } catch(Exception) { } alias=new Worker(); index=index+1; } } } function main(args: string[]): int { return 0; }"));
-
-    [Test]
-    public void ProofDoesNotLeakBetweenFunctionsOrTaskTypes()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("task First { method send(): void { } method run(): void { var alias=this; try { alias.send(); } catch(Exception) { } } } task Second { method run(): void { var alias=new First(); try { alias.send(); } catch(Exception) { } } } function main(args: string[]): int { return 0; }"));
+    public void OtherTaskTypeNotificationRunsAtTheCallSiteInsideProtectedRegion()
+    {
+        var source="task First { method send(): void { print(7); } method run(): void { } } task Second { method run(): void { var other=new First(); try { other.send(); } catch(Exception) { } this.stop(); } } function main(args: string[]): int { var second=new Second(); second.start(); tick(); return 0; }";
+        Assert.That(Run(source),Is.EqualTo(new[]{"7"}));
+    }
 
     [Test]
     public void ConstructorStableAliasCanCallSelfSynchronouslyWhileStopped()

@@ -9,7 +9,7 @@ public sealed class InterfaceForeachBreakFlowTests
     private const string Declarations = """
 interface I { method emit(message: string): void; }
 class C implements I {
-    public async method emit(message: string): void { print(message); }
+    public method emit(message: string): void { print(message); }
 }
 class Plain {}
 """;

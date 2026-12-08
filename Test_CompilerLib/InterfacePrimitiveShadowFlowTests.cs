@@ -13,7 +13,7 @@ public sealed class InterfacePrimitiveShadowFlowTests
         [Values(false, true)] bool indirect)
     {
         Assert.That(Run(Source(type, loop, "var alias = alias;", indirect)),
-            Is.EqualTo("0\n0\nsafe\nsafe\nsafe\nsafe\n"));
+            Is.EqualTo("safe\nsafe\n0\nsafe\nsafe\n0\n"));
     }
 
     [Test, Combinatorial]
@@ -41,7 +41,7 @@ public sealed class InterfacePrimitiveShadowFlowTests
         [Values(false, true)] bool indirect)
     {
         Assert.That(Run(Source(type, loop, "if(flag) { var alias = boxed; }", indirect)),
-            Is.EqualTo("0\n0\nsafe\nsafe\nsafe\nsafe\n"));
+            Is.EqualTo("safe\nsafe\n0\nsafe\nsafe\n0\n"));
     }
 
     private static void AssertUnsafeRejected(string source)
@@ -49,7 +49,7 @@ public sealed class InterfacePrimitiveShadowFlowTests
         Assert.That(Run(source.Replace("value.emit();", "print(\"attempt\");")),
             Is.EqualTo("attempt\nattempt\n2\nattempt\nattempt\n2\n"));
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static string Source(string type, string loop, string declaration, bool indirect)
@@ -64,7 +64,7 @@ public sealed class InterfacePrimitiveShadowFlowTests
         var read = indirect ? $"var copy = alias; let read: {type} = copy;" : $"let read: {type} = alias;";
         return $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function choose(flag: bool): int {
  let alias: {{type}} = {{literal}};

@@ -39,7 +39,7 @@ class Player implements Scored {
     construct() { this.name = "p1"; }
     public property Score: int { get { return 10; } }
     public property Name: string { get { return this.name; } set { this.name = value; } }
-    public async method reset(): void { }
+    public method reset(): void { }
 }
 
 function main(args: string[]): int {
@@ -124,7 +124,7 @@ class Item implements Both {
     construct() { this.count = 1; }
     public property Name: string { get { return "item"; } }
     public property Count: int { get { return this.count; } set { this.count = value; } }
-    public async method emit(): void { print("emit"); }
+    public method emit(): void { print("emit"); }
 }
 function main(args: string[]): int {
     let both: Both = new Item(); let named: Named = both; let counted: Counted = both;
@@ -174,10 +174,10 @@ interface Valued { property Value: int { get; } }
 class Counter implements Valued {
     field value: int;
     construct() { this.value = 0; }
-    public async method add(amount: int): void { this.value = this.value + amount; }
+    public method add(amount: int): void { this.value = this.value + amount; }
     public property Value: int { get { return this.value; } }
 }
-class Observer { public async method inspect(target: Valued): void { print(target.Value); } }
+class Observer { public method inspect(target: Valued): void { print(target.Value); } }
 function main(args: string[]): int {
     var counter = new Counter(); var observer = new Observer(); let valued: Valued = counter;
     counter.add(5); observer.inspect(valued); tick();
@@ -185,7 +185,7 @@ function main(args: string[]): int {
     return 0;
 }
 """);
-        Assert.That(result.Output, Is.EqualTo("0\n5\n"));
+        Assert.That(result.Output, Is.EqualTo("5\n5\n"));
     }
 
     [Test]
@@ -261,7 +261,7 @@ interface Rw { property Value: int { get; set; } }
     [TestCase("interface A { property P: int { set; } }", "expected 'get'")]
     [TestCase("interface A { property P: int[] { get; set; } }", "seven scalar types only")]
     [TestCase("interface A { method f(): void { } }", "")]
-    [TestCase("interface A { public method f(): void; }", "async method and property contracts")]
+    [TestCase("interface A { public method f(): void; }", "method and property contracts")]
     public void InvalidInterfaceDeclarations_AreRejected(string declarations, string message)
         => AssertRejected(declarations + "\nfunction main(args: string[]): int { return 0; }", message);
 

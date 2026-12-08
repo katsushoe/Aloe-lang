@@ -89,7 +89,7 @@ public sealed class InterfaceDecimalConstantFlowTests
 
     private static string Program(string body, bool dispatch = true) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function unknown(): decimal { return 1:d / 0:d; }
 function main(args: string[]): int {
@@ -102,7 +102,7 @@ function main(args: string[]): int {
     private static void AssertRejected(string source)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static List<string> Run(string source)

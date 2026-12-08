@@ -91,7 +91,7 @@ class Holder {
     field value:Integer;
     construct(){this.value=new Integer(1);}
     public property Value:int {get {with(this.value){return .ToInt();}}}
-    public async method update():void {
+    public method update():void {
         this.value=new Integer(42);
         with(this.value){print(.ToInt());}
     }
@@ -101,7 +101,7 @@ function main(args:string[]):int {
 }
 """;
         var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));
-        Assert.That(result.Output,Is.EqualTo("1\n42\n"));
+        Assert.That(result.Output,Is.EqualTo("42\n42\n"));
     }
 
     [Test]

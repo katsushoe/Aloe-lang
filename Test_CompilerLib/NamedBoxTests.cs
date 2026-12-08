@@ -102,13 +102,13 @@ class Store {
     construct(value:Integer){this.value=value;}
     public property Value:Integer {get{return this.value;}}
     public property Fresh:Integer {get{return new Integer(42);}}
-    public async method update(value:Integer,query:Store):void {
+    public method update(value:Integer,query:Store):void {
         this.value=value;print(query.Value.ToInt());print(this.value.ToInt());print(query.Fresh.ToInt());
     }
 }
 function main(args:string[]):int {var store=new Store(1);store.update(42,store);GC.require();GC.finish();tick();return store.Value.ToInt();}
 """;
-        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("1\n42\n42\n"));
+        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("42\n42\n42\n"));
     }
 
     [Test]

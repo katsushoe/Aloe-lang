@@ -35,7 +35,7 @@ function main(args: string[]): int {
     public void TickFailureLeavingMain_IsReported()
     {
         var (_, output) = RunFailing(Prelude + """
-class Shop { public async method buy(itemId: int): void { throw OutOfStock { Message: "sold out", itemId: itemId }; } }
+class Shop { public method buy(itemId: int): void { throw OutOfStock { Message: "sold out", itemId: itemId }; } }
 function main(args: string[]): int {
     set_error_handler(report);
     var shop = new Shop();
@@ -66,11 +66,11 @@ function main(args: string[]): int {
     {
         var (error, output) = RunFailing(Prelude + """
 function changer(): void { clear_error_handler(); }
-class Worker { public async method work(): void { changer(); } }
+task Worker { method run(): void { changer(); } }
 function main(args: string[]): int {
     set_error_handler(report);
     var worker = new Worker();
-    worker.work();
+    worker.start();
     tick();
     return 0;
 }
@@ -123,20 +123,20 @@ function main(args: string[]): int {
     {
         var output = Run(Prelude + """
 class Shop {
-    public async method buy(itemId: int): void { throw OutOfStock { Message: "sold out", itemId: itemId }; }
-    on error (e: OutOfStock) { print("class handler"); }
+    public method buy(itemId: int): void { throw OutOfStock { Message: "sold out", itemId: itemId }; }
 }
-class Failing { public async method fail(): void { throw OutOfStock { Message: "x", itemId: 0 }; } }
+task Failing { method run(): void { throw OutOfStock { Message: "x", itemId: 0 }; } }
 function main(args: string[]): int {
     set_error_handler(report);
     try { throw OutOfStock { Message: "caught", itemId: 1 }; } catch (e: OutOfStock) { print("catch"); }
-    var shop = new Shop(); shop.buy(1); tick();
-    var failing = new Failing(); failing.fail();
+    var shop = new Shop();
+    try { shop.buy(1); } catch (e: OutOfStock) { print("call caught"); }
+    var failing = new Failing(); failing.start();
     try { tick(); } catch (e: OutOfStock) { print("tick caught"); }
     return 0;
 }
 """);
-        Assert.That(output, Is.EqualTo("catch\nclass handler\ntick caught\n"));
+        Assert.That(output, Is.EqualTo("catch\ncall caught\ntick caught\n"));
     }
 
     [Test]
@@ -175,7 +175,7 @@ function main(args: string[]): int {
     [TestCase("function bad(level: LogLevel, message: string): void { }\nfunction f(): void { set_error_handler(bad); }",
         "free function (level: LogLevel, message: string, ex: ExceptionInfo): void")]
     [TestCase("function f(): void { set_error_handler(missing); }", "free function (level: LogLevel")]
-    [TestCase("class C { public async method m(): void { set_error_handler(report); } }", "only from main or free functions")]
+    [TestCase("class C { public method m(): void { set_error_handler(report); } }", "only from main or free functions")]
     [TestCase("class C { private method m(): void { clear_error_handler(); } }", "only from main or free functions")]
     [TestCase("function f(): void { set_error_handler(report, 3); }", "must be an aloe.log.LogLevel value")]
     [TestCase("function f(): void { clear_error_handler(1); }", "does not accept arguments")]

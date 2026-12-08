@@ -95,7 +95,7 @@ class Box {
     construct(values: Point[]) { this.values = values; }
     public property First: Point { get { return this.values[0]; } }
     public property Values: Point[] { get { return this.values; } }
-    public async method update(query: Box): void {
+    public method update(query: Box): void {
         this.values[0].x = 20; with (this) { .Values[0].y = 22; }
         var committed = query.First; print(committed.x); print(this.values[0].x);
     }
@@ -108,7 +108,7 @@ function main(args: string[]): int {
 }
 """;
         var result = Run(source); Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("1\n20\n"));
+        Assert.That(result.Output, Is.EqualTo("20\n20\n"));
     }
 
     [Test]

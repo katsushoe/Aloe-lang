@@ -121,7 +121,7 @@ function main(args: string[]): int { print(Clock.now()); return 0; }
         => Assert.Throws<ArgumentException>(() => new AloeExternRegistry().Register("C.f", (decimal a) => a));
 
     [TestCase("class C { extern method f(): int; }", "extern can be used only on static methods")]
-    [TestCase("class C { extern static async method f(): void; }", "async cannot be combined with extern")]
+    [TestCase("class C { extern static async method f(): void; }", "async was removed")]
     [TestCase("class C { private extern static method f(): int; }", "extern static methods are public")]
     [TestCase("class C { extern static method f(): int { return 1; } }", "has no body")]
     [TestCase("class C { extern static method f(a: decimal): int; }", "support int, float, bool, string and enum values")]

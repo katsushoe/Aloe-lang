@@ -66,14 +66,14 @@ function main(args: string[]): int { var box=new Box(); return box.Value; }
 """);
 
     [Test]
-    public void AsyncBodyCallsSynchronousStaticWithoutEnqueueingIt()
+    public void PublicStaticMethodCallsAnotherStaticMethodAtTheCallSite()
     {
         var result=Run("""
 class Utility { public static method answer(): int { print("sync"); return 42; }
- public static async method emit(): void { print(Utility.answer()); } }
+ public static method emit(): void { print(Utility.answer()); } }
 function main(args: string[]): int { Utility.emit(); print("queued"); tick(); return 42; }
 """);
-        Assert.That(result.Exit,Is.EqualTo(42)); Assert.That(result.Output,Is.EqualTo(new[]{"queued","sync","42"}));
+        Assert.That(result.Exit,Is.EqualTo(42)); Assert.That(result.Output,Is.EqualTo(new[]{"sync","42","queued"}));
     }
 
     [Test]
@@ -154,7 +154,7 @@ function main(args: string[]): int { return 0; }
 
     [Test]
     public void DuplicateStaticAsyncAndSyncNamesAreRejected()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class Utility { public static method answer(): int { return 42; } public static async method answer(): void { } } function main(args: string[]): int { return 0; }"));
+        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class Utility { public static method answer(): int { return 42; } public static method answer(): void { } } function main(args: string[]): int { return 0; }"));
 
     [Test]
     public void DirectWasmRemainsUnsupported()

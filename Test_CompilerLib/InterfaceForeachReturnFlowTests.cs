@@ -91,7 +91,7 @@ public sealed class InterfaceForeachReturnFlowTests
         string binding = "item", string? header = null, string beforeTry = "", bool harmlessCatch = false,
         bool parameterArray = false) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("after-empty"); } }
+class C implements I { public method emit(): void { print("after-empty"); } }
 class Plain { }
 function unknown(input: {{type}}): {{type}} { return input; }
 function make(): {{type}}[] { return [{{literal}}]; }
@@ -115,7 +115,7 @@ function main(args: string[]): int {
     private static void AssertRejected(string source)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static void AssertReturns(string source, bool empty)

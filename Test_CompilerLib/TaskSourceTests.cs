@@ -14,16 +14,16 @@ public sealed class TaskSourceTests
     }
 
     [Test]
-    public void StoppedTaskReceivesNotificationsAndSelfAliasCallsSynchronously()
+    public void StoppedTaskReceivesNotificationsAtTheCallSiteAndSelfAliasCallsSynchronously()
     {
         var output = Run("task Worker { method send(value: int): void { print(value); } method run(): void { var alias=this; alias.send(7); print(8); this.stop(); } } function main(args: string[]): int { var worker=new Worker(); worker.send(3); print(1); tick(); worker.start(); tick(); tick(); return 0; }");
-        Assert.That(output, Is.EqualTo(new[] { "1", "3", "7", "8" }));
+        Assert.That(output, Is.EqualTo(new[] { "3", "1", "7", "8" }));
     }
 
     [Test]
     public void ConstructorReceivesAndTaskRetainsOrdinaryObject()
     {
-        var output = Run("class Target { public async method emit(): void { print(9); } } task Worker { field target: Target; construct(target: Target) { this.target=target; } method run(): void { var target=this.target; target.emit(); this.stop(); } } function main(args: string[]): int { var target=new Target(); var worker=new Worker(target); worker.start(); tick(); return 0; }");
+        var output = Run("class Target { public method emit(): void { print(9); } } task Worker { field target: Target; construct(target: Target) { this.target=target; } method run(): void { var target=this.target; target.emit(); this.stop(); } } function main(args: string[]): int { var target=new Target(); var worker=new Worker(target); worker.start(); tick(); return 0; }");
         Assert.That(output, Is.EqualTo(new[] { "9" }));
     }
 
@@ -44,7 +44,6 @@ public sealed class TaskSourceTests
 
     [TestCase("this.run();")]
     [TestCase("this.start(1);")]
-    [TestCase("try { var other=new Worker(); other.send(1); } catch(Exception) { }")]
     public void UnsupportedAndUnsafeTaskOperationsAreRejected(string body)
     {
         var source="task Worker { method send(value: int): void { } method run(): void { "+body+" } } function main(args: string[]): int { var worker=new Worker(); return 0; }";
@@ -66,8 +65,8 @@ public sealed class TaskSourceTests
         => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("task First { method run(): void { } } task Second { method run(): void { } } function main(args: string[]): int { let handle: First=new Second(); return 0; }"));
 
     [Test]
-    public void ObjectAsyncCallInsideTaskProtectedRegionIsRejected()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class Target { public async method emit(): void { } } task Worker { construct(target: Target) { try { target.emit(); } catch(Exception) { } } method run(): void { } } function main(args: string[]): int { return 0; }"));
+    public void ObjectCallInsideTaskProtectedRegionRunsAtTheCallSite()
+        => Assert.That(Run("class Target { public method emit(): void { print(5); } } task Worker { construct(target: Target) { try { target.emit(); } catch(Exception) { } } method run(): void { } } function main(args: string[]): int { var worker=new Worker(new Target()); return 0; }"), Is.EqualTo(new[] { "5" }));
 
     [Test]
     public void DeletedAliasCannotStartReplacementTask()

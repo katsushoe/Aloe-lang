@@ -13,7 +13,7 @@ public sealed partial class AloeVm
     {
         if (functionIndex < 0 || functionIndex >= _module.Functions.Count)
             throw new ArgumentOutOfRangeException(nameof(functionIndex));
-        if (!_callStack.IsEmpty || _runningContext != null || _tickCoordinatorActive || _tickInFlight != 0)
+        if (!_callStack.IsEmpty || _runningContext != null || _tickCoordinatorActive)
             throw new InvalidOperationException("The VM is already running.");
         if (_allContexts.Any(context => !context.IsCompleted))
             throw new InvalidOperationException("A call cannot start while an earlier pipe context is still active.");

@@ -63,25 +63,6 @@ function main(args: string[]): int {
         Assert.That(vm.ProcessExitCode, Is.EqualTo(4));
     }
 
-    [Test]
-    public void PendingCallBufferEntries_AreDiscarded()
-    {
-        var (vm, output) = Run("""
-class Worker {
-    public async method work(): void { print("worked"); }
-}
-function main(args: string[]): int {
-    var worker = new Worker();
-    worker.work();
-    exit(6);
-    tick();
-    return 0;
-}
-""");
-        Assert.That(output, Is.Empty);
-        Assert.That(vm.ProcessExitCode, Is.EqualTo(6));
-    }
-
     private const string Echo = """
 filter Echo {
     in: pipe<int>;
@@ -137,12 +118,12 @@ function main(args: string[]): int {
     {
         var (vm, output) = Run("""
 function stop(): void { exit(1); }
-class Worker {
-    public async method work(): void { stop(); }
+task Worker {
+    method run(): void { stop(); }
 }
 function main(args: string[]): int {
     var worker = new Worker();
-    worker.work();
+    worker.start();
     try { tick(); }
     catch (e: Exception) { print("tick failed"); }
     return 0;
@@ -200,7 +181,7 @@ function main(args: string[]): int { return 0; }
         Assert.That(task!.Message, Does.Contain("only from main or free functions"));
         var type = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("""
 class Worker {
-    public async method work(): void { exit(1); }
+    public method work(): void { exit(1); }
 }
 function main(args: string[]): int { return 0; }
 """));

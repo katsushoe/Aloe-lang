@@ -61,7 +61,7 @@ class Box {
     construct(values: Color[]) { this.values = values; }
     public property First: Color { get { return this.values[0]; } }
     public property Values: Color[] { get { return this.values; } }
-    public async method update(values: Color[], query: Box): void {
+    public method update(values: Color[], query: Box): void {
         values[0] = Color.Blue;
         if (query.First == Color.Red) { print(1); }
         if (values[0] == Color.Blue) { print(2); }
@@ -78,7 +78,7 @@ function main(args: string[]): int {
 """;
         var result = Run(source);
         Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("1\n2\n"));
+        Assert.That(result.Output, Is.EqualTo("2\n"));
     }
 
     [Test]

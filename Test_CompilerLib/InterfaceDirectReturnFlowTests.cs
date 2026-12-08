@@ -64,7 +64,7 @@ public sealed class InterfaceDirectReturnFlowTests
 
     private static string Source(string type, string literal, string frame) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("unsafe"); } }
+class C implements I { public method emit(): void { print("unsafe"); } }
 class Plain { }
 function unknown(input: {{type}}): {{type}} { return input; }
 function choose(input: {{type}}): {{type}} {
@@ -82,7 +82,7 @@ function main(args: string[]): int {
     private static void AssertRejected(string source)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static void AssertReturns(string source)

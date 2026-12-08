@@ -18,7 +18,7 @@ public sealed partial class AloeVm
             TaskPool.RegisterType(type.Name, type.Fields.ToArray());
             foreach (var method in type.Methods)
                 TaskScheduler.Bind(type.Name, method.Name,
-                    (identity, arguments) => InvokeTaskEntryWithErrorHandling(identity, type.Name, method.Name, method.FunctionIndex, arguments),
+                    (identity, arguments) => InvokeTaskEntry(identity, method.FunctionIndex, arguments),
                     method.Parameters.ToArray());
         }
     }
@@ -62,8 +62,8 @@ public sealed partial class AloeVm
                 ?? throw new VmException("Unknown Task method: " + name.AsString);
             var arguments = PopTaskArguments(count, method.Parameters);
             var identity = PopLiveTask();
-            if (CurrentThreadState.TaskIdentity == identity) InvokeTaskEntry(identity, method.FunctionIndex, arguments);
-            else TaskScheduler.Enqueue(identity, method.Name, arguments);
+            // Decision 0088: a Task method call (a notification from outside) runs at the call site.
+            InvokeTaskEntry(identity, method.FunctionIndex, arguments);
             return;
         }
         // A low-level allocation is deliberately separate from language construction.

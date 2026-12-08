@@ -272,9 +272,9 @@
       <h3>1.2 Execution unit</h3>
       <ul>
         <li>The execution unit is a function / method invocation. Synchronous calls execute immediately on the current VMThread.</li>
-        <li>A <code>public async method</code> invocation from another Object is enqueued in the target Object's CallBuffer and executed by the Scheduler on the VMThread Pool.</li>
-        <li>A self call executes synchronously when runtime identity satisfies <code>targetObject == currentObject</code>.</li>
-        <li><code>main()</code> is a special Root / Tick Driver rather than an ordinary method and is not executed through CallBuffer.</li>
+        <li>Every method call, including a call to a public method of another Object, runs at the call site on the current VMThread (decision 0088).</li>
+        <li><code>main()</code> is a special Root / Tick Driver rather than an ordinary method.</li>
+        <li><code>tick()</code> calls <code>run()</code> of each running Task once, in source order (decision 0088).</li>
         <li>Each function is registered in the AloeBC function table with code offset, local count, argument count, exception-handler references, and related metadata.</li>
       </ul><h3>1.3 Exception handling model</h3>
       <ul>
@@ -1345,6 +1345,7 @@ Section:
         Another Object obtains state through public properties and requests state changes through public async methods.
       </p>
 <div class="note" id="lock-model-status">Decision 0083 (accepted 2026-12-05) replaces the Volatile State / CallBuffer / Tick Commit model of this chapter with lock-based synchronization. Sections 8.17–8.21 define the target model. Sections 8.1–8.16 describe the model the prototype implements today; they stay in effect until migration step 5 removes it. Migration steps: 3 lock / guarded / own / owners alongside the CallBuffer; 4 deferred reference counting, generation-numbered references, stack slot maps and safepoint checks; 5 removal of Volatile State / CallBuffer / Tick Commit / Quiescence; 6 direct WASM. Each step gets its own decision record. Host synchronous queries (8.15) stay.</div>
+<div class="note" id="lock-step5b-vm">Migration step 5b (decision 0088, implemented 2026-12-08): <code>async</code>, the Instance and Static CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool (<code>AloeVm.MaxVmThreads</code>) and the Task notification queue are removed. Every call runs at the call site; a Task notification runs at once even while the Task is stopped. <code>tick()</code> calls <code>run()</code> of each running Task once, in source order (Task type, then slot). Sections 8.4, 8.5 and 8.7–8.10, 8.13 and 8.16 remain only as a record of the removed model. Volatile / Committed State and the Tick Commit (8.1–8.3, 8.12) remain until step 5c.</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1383,7 +1384,7 @@ Section:
       </ul>
 
 
-      <h3>8.4 Instance CallBuffer</h3>
+      <h3>8.4 Instance CallBuffer (removed by decision 0088)</h3>
       <p>Decision 0065: the VM has a single CallBuffer. "Instance CallBuffer" (this section) and "Static CallBuffer" (8.7) describe its two ordering guarantees, per target Object and per type, not separate buffers.</p>
       <ul>
         <li>Each Object has a CallBuffer.</li>
@@ -1396,7 +1397,7 @@ Section:
       <p id="lock-step5a-vm"><strong>Migration step 5a (decision 0088, implemented 2026-12-08).</strong> Synchronous public methods are entered at once, like the <code>CALL</code> instruction. A call that needs the runtime class (<code>virtual</code> methods and interface operations) uses <code>Syscall InstanceDispatchCall</code> (87): the compiler pushes the receiver, the arguments, the constant index of a descriptor string <code>Class=index;Class=@index</code> (<code>@</code> marks an <code>async</code> implementation) and the argument count. The VM looks up the runtime class of the receiver, then enters a synchronous implementation at once or enqueues an <code>async</code> one in the CallBuffer as before. The CallBuffer is removed in step 5b.</p>
 
 
-      <h3>8.5 CallBuffer ordering and determinism</h3>
+      <h3>8.5 CallBuffer ordering and determinism (removed by decision 0088)</h3>
       <ul>
         <li>CallBuffer locking establishes a call order for one execution and avoids data races.</li>
         <li>If multiple VMThreads compete for the lock simultaneously, OS scheduling may change lock-acquisition order.</li>
@@ -1413,7 +1414,7 @@ Section:
       </ul>
 
 
-      <h3>8.7 Static CallBuffer</h3>
+      <h3>8.7 Static CallBuffer (removed by decision 0088)</h3>
       <ul>
         <li>A public static async method uses a Static CallBuffer owned by its class / type.</li>
         <li>Static async calls are also processed before the current Tick ends, including calls enqueued while draining.</li>
@@ -1421,7 +1422,7 @@ Section:
       </ul>
 
 
-      <h3>8.8 async CallGraph</h3>
+      <h3>8.8 async CallGraph (removed by decision 0088)</h3>
       <ul>
         <li>Public async instance methods and public static async methods participate in CallGraph analysis.</li>
         <li>An async-to-async call adds an edge, and every cycle including a self cycle is a Compile Error.</li>
@@ -1430,14 +1431,14 @@ Section:
       </ul>
 
 
-      <h3>8.9 Calls generated during a Tick</h3>
+      <h3>8.9 Calls generated during a Tick (removed by decision 0088)</h3>
       <ul>
         <li>Calls present at Tick start and new async Calls enqueued while processing the Tick are all executed in the same Tick.</li>
         <li>Ordinary CallBuffer entries are not carried into the next Tick.</li>
       </ul>
 
 
-      <h3>8.10 Tick Quiescence</h3>
+      <h3>8.10 Tick Quiescence (removed by decision 0088)</h3>
 <pre><code>Running async method count == 0
 AND
 all Instance CallBuffers == empty
@@ -1469,11 +1470,7 @@ Scheduler pending work == 0
       <h3>8.12 VM Tick pipeline</h3>
 <pre><code>tick()
   ↓
-Instance / Static CallBuffer execution
-  ↓
-newly generated Calls
-  ↓
-Tick Quiescence
+run() of each running Task, in source order (decision 0088)
   ↓
 Volatile → Committed
   ↓
@@ -1503,7 +1500,7 @@ tick() return
         <li>The VM may initiate automatic GC equivalent to <code>GC.require()</code> at safe execution points in response to memory pressure or similar policy. The explicit API does not disable normal automatic reclamation.</li>
       </ul>
 
-      <h3>8.13 VMThread Pool and scheduling</h3>
+      <h3>8.13 VMThread Pool and scheduling (removed by decision 0088)</h3>
       <ul>
         <li>The C# reference VM uses isolated operand and call stacks per worker. <code>AloeVm.MaxVmThreads</code> bounds concurrent workers and defaults to the processor count.</li>
         <li>At most one instance CallBuffer worker runs for a target Object, and at most one Static CallBuffer worker runs for a type. Different Objects and different types may run in parallel.</li>
@@ -1529,7 +1526,8 @@ tick() return
       </ul>
 
 
-      <h3>8.16 async failure and Tick atomicity</h3>
+      <h3>8.16 async failure and Tick atomicity (replaced by decision 0088)</h3>
+      <p><strong>Step 5b (2026-12-08).</strong> The three <code>on error</code> forms and <code>CallBuffer.onError</code> are removed. An exception propagates to the caller of the method, as in C#. An exception that escapes a Task's <code>run()</code> fails the <code>tick()</code>: the VM discards that Tick's Volatile State and Task field changes (until step 5c), records the failure in <code>LastTaskFailure</code>, throws it from <code>tick()</code> and accepts the next <code>tick()</code>. Host side effects are not rolled back. Syscall 67 CallBufferSetErrorHandler is removed and its number stays reserved; 68 ExceptionTypeTest, 69 ExceptionCast and 70 ErrorHandlerRethrow stay (filter <code>on error</code> and catch use them). The text below records the earlier model.</p>
       <p>
         Decision 0065 (implemented 2026-11-29). An exception that escapes a public async instance method, a public static async method
         or a Task notification is escalated in three steps: (1) the first matching <code>on error</code> handler of the target's class
@@ -1562,7 +1560,7 @@ tick() return
 <h3 id="lock-tasks-safepoints">8.18 Tasks and safepoints</h3>
 <ul>
 <li>A Task can keep running across Ticks, like a C# thread or Task.</li>
-<li><code>tick()</code> is a safepoint. It frees objects that are no longer needed (4.11) and does no Volatile commit. Since migration step 4 (decision 0087) the end of <code>tick()</code>, after the CallBuffers are drained and while no other VMThread runs, frees unreachable objects; until step 5 it still performs the Volatile commit of 8.12.</li>
+<li><code>tick()</code> is a safepoint. It frees objects that are no longer needed (4.11) and does no Volatile commit. Since migration step 4 (decision 0087) the end of <code>tick()</code>, after the Task <code>run()</code> entries finish, frees unreachable objects; until step 5 it still performs the Volatile commit of 8.12.</li>
 <li><code>GC.require()</code> is also a safepoint. It frees objects and, within its budget, moves objects and releases Banks as in 8.12.1; <code>GC.finish()</code> completes that work.</li>
 <li>The compiler inserts safepoint checks at loop heads and function calls. These checks are added in migration step 5, when VMThreads start running across Ticks.</li>
 <li>A parallel <code>map</code> does not lock elements automatically.</li>
@@ -1570,7 +1568,7 @@ tick() return
 <h3 id="lock-removed">8.19 Removed in migration step 5</h3>
 <ul>
 <li>Volatile State and Committed State (8.1–8.3), the Instance and Static CallBuffer (8.4, 8.5, 8.7), the async CallGraph (8.8), calls generated during a Tick and Tick Quiescence (8.9, 8.10), and the Tick pipeline steps for Volatile commit (8.12).</li>
-<li>Tests that assume asynchronous calls are rewritten in that step. How Task notifications and <code>on error</code> (8.16) work without the CallBuffer is decided in that step.</li>
+<li>Step 5b (2026-12-08) removed the CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool and the Task notification queue (8.4–8.10, 8.13), and the <code>on error</code> forms (8.16). Syscalls 10 InstanceAsyncEnqueue, 19 StaticAsyncEnqueue, 20 InstanceVirtualAsyncEnqueue and 67 CallBufferSetErrorHandler are removed; their numbers stay reserved. Step 5c removes Volatile State and Committed State.</li>
 </ul>
 <h3 id="lock-direct-wasm">8.20 Direct WASM under the lock model</h3>
 <ul>
@@ -1580,7 +1578,7 @@ tick() return
 <h3 id="lock-vm-open">8.21 Open issues</h3>
 <ol>
 <li>How <code>GC.require()</code> / <code>GC.finish()</code> (8.12.1) relate to safepoints: decided by decision 0087 (8.18). <code>tick()</code> frees without moving; <code>GC.require()</code> frees and moves within its budget; <code>GC.finish()</code> completes the work.</li>
-<li>Task notifications and <code>on error</code> without the CallBuffer: decided in migration step 5.</li>
+<li>Task notifications and <code>on error</code> without the CallBuffer: decided by decision 0088. A notification runs at the call site; every <code>on error</code> form except the filter one is removed.</li>
 </ol>
     </section>
 
@@ -1594,10 +1592,10 @@ tick() return
       <ol>
         <li>Whether public property getters are restricted to side-effect-free read-only Queries.</li>
         <li>How shared state behind mutable globals / static fields and settable public static properties is synchronized across VMThreads.</li>
-        <li>Ownership rules for an async method that mutates a different Object through a reference, beyond the per-target CallBuffer lock.</li>
-        <li>Final constructor execution rules and prohibition of <code>this</code> escaping asynchronously before construction completes.</li>
-        <li>Resolved by decisions 0065 and 0067: Tick failure does not roll back Host side effects, and per-call completion results are not exposed; failures are handled by <code>on error</code>, <code>CallBuffer.onError</code> or whole-Tick failure (8.16).</li>
-        <li>Whether Static CallBuffer ownership should follow a broader static-state model when mutable static fields are added to the language.</li>
+        <li>Resolved by decision 0083: an Object shared through a reference is protected with <code>lock</code>.</li>
+        <li>Resolved by decision 0088: a constructor calls other Objects at the call site, so <code>this</code> does not escape asynchronously.</li>
+        <li>Resolved by decisions 0065, 0067 and 0088: Tick failure does not roll back Host side effects; an exception propagates to the caller, and one that escapes a Task's <code>run()</code> fails the <code>tick()</code> (8.16).</li>
+        <li>Resolved by decision 0088: there is no Static CallBuffer.</li>
         <li>Logical ordering for complete Replay Determinism.</li>
         <li>One-Tick latency from same-Tick Property visibility and whether Phase semantics are needed.</li>
         <li>Graph-edge rules for Object Reference properties and Object References stored in Collections.</li>

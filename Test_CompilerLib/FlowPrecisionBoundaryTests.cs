@@ -6,7 +6,7 @@ namespace Aloe.CompilerLib.Tests;
 /// <summary>
 /// Decision 0079 (L29 completion boundary): one representative per category of the bounded nonthrowing try proof.
 /// A proven statement keeps interface narrowing after the try because the catch is unreachable; a conservative one
-/// keeps the catch reachable, so its write discards the narrowing and the later async member call is rejected.
+/// keeps the catch reachable, so its write discards the narrowing and the later member call is rejected.
 /// </summary>
 public sealed class FlowPrecisionBoundaryTests
 {
@@ -40,7 +40,7 @@ public sealed class FlowPrecisionBoundaryTests
 
     private static string Source(string statements) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 enum Kind { Off, On }
 struct Leaf { field value: int; }
@@ -61,7 +61,7 @@ function main(args: string[]): int { let tiny: byte=7; var result=choose(Leaf { 
     private static void Conservative(string source)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static void Safe(string source)

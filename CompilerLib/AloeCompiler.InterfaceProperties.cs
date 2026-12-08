@@ -120,7 +120,6 @@ public sealed partial class AloeCompiler
                 var accessor = write ? property?.Setter : property?.Getter;
                 if (accessor == null)
                     throw Error(token, $"Class '{candidate.Name}' does not implement property contract '{interfaceName}.{contract.Name}'.");
-                RecordTaskSynchronousCall(accessor.Index, token);
                 entries.Add($"{candidate.Name}={accessor.Index.ToString(CultureInfo.InvariantCulture)}");
             }
             EmitIntConstant(AddConstant(AloeValue.FromString(string.Join(";", entries))));

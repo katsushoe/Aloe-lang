@@ -143,7 +143,7 @@ public sealed partial class AloeCompiler
         }
 
         private void ValidateGuardedMember(AloeToken guardedToken, string memberKind, bool isStatic, bool isReadonly,
-            bool isPublic, bool isAsync, ClassSignature classInfo)
+            bool isPublic, ClassSignature classInfo)
         {
             if (_forWasm)
                 throw Error(guardedToken, "guarded is not supported in direct WASM yet (decision 0083, migration step 6).");
@@ -158,8 +158,8 @@ public sealed partial class AloeCompiler
                 case "method":
                     if (isStatic)
                         throw Error(guardedToken, "guarded is valid only on instance methods.");
-                    if (isPublic || isAsync)
-                        throw Error(guardedToken, $"guarded public async methods are not available until migration step 5 (decision 0084); declare a private or protected guarded method in class '{classInfo.Name}'.");
+                    if (isPublic)
+                        throw Error(guardedToken, $"guarded methods are private or protected (decision 0084); declare a private or protected guarded method in class '{classInfo.Name}'.");
                     return;
                 default:
                     throw Error(guardedToken, "guarded is valid only on fields and methods.");

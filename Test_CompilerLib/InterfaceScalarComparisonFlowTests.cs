@@ -41,7 +41,7 @@ public sealed class InterfaceScalarComparisonFlowTests
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             Program("decimal", "-1.5:d", "2.5:d", "let result: bool = (left + right) < right;",
                 "catch { value = new Plain(); }")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static void AssertComparisonReturnsBoolean(AloeValue left, AloeValue right, EnumOpcode op)
@@ -101,7 +101,7 @@ catch { value = new Plain(); }
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             StringProgram(low, high, "let comparison: bool = left == source();", "catch { value = new Plain(); }")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCaseSource(nameof(StringPairs))]
@@ -109,7 +109,7 @@ catch { value = new Plain(); }
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             StringProgram(low, high, "if (left == right) { value = new Plain(); }", "catch { }")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("<")]
@@ -181,7 +181,7 @@ catch { value = new Plain(); }
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             MixedProgram(left, right, "let comparison: bool = left < source();", "catch { value = new Plain(); }")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCaseSource(nameof(MixedPairs))]
@@ -189,7 +189,7 @@ catch { value = new Plain(); }
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             MixedProgram(left, right, "if (left < right) { value = new Plain(); }", "catch { }")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("float", "decimal")]
@@ -242,7 +242,7 @@ catch { value = new Plain(); }
         var a = MixedLiterals(left); var b = MixedLiterals(right);
         return $$"""
 interface I { method emit(message: string): void; }
-class C implements I { public async method emit(message: string): void { print(message); } }
+class C implements I { public method emit(message: string): void { print(message); } }
 class Plain { }
 function source(): {{right}} { return {{b.Low}}; }
 function choose(left: {{left}}, right: {{right}}): int {
@@ -305,7 +305,7 @@ catch { value = new Plain(); }
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             Program(type, low, high, "let result: bool = left < source();", "catch { value = new Plain(); }")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("byte", "1", "255")]
@@ -316,12 +316,12 @@ catch { value = new Plain(); }
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             Program(type, low, high, "if (left < right) { value = new Plain(); }", "catch { }")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static string Program(string type, string low, string high, string body, string handlers) => $$"""
 interface I { method emit(message: string): void; }
-class C implements I { public async method emit(message: string): void { print(message); } }
+class C implements I { public method emit(message: string): void { print(message); } }
 class Plain { }
 function source(): {{type}} { return {{low}}; }
 function choose(left: {{type}}, right: {{type}}): int {

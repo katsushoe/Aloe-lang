@@ -9,14 +9,14 @@ public sealed class TraitTests
 {
     private const string Traits = """
 trait Named { require method name(): string; method label(): string { return this.name(); } }
-trait Greeter with Named { public async method greet(): void { print(this.label()); } }
+trait Greeter with Named { public method greet(): void { print(this.label()); } }
 trait Counter { method one(): int { return 1; } }
 """;
 
     private const string Player = """
 class Player with Greeter, Counter {
     private method name(): string { return "player"; }
-    public async method run(): void { print(this.one()); }
+    public method run(): void { print(this.one()); }
 }
 """;
 
@@ -60,11 +60,9 @@ function main(args: string[]): int {
     return values.Length;
 }
 """);
-        // Calls to different Objects in one Tick have no mutual order; compare them as a multiset.
         var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.That(result.ExitCode, Is.EqualTo(3));
-        Assert.That(lines.Take(2), Is.EqualTo(new[] { "true", "false" }));
-        Assert.That(lines.Skip(2), Is.EquivalentTo(new[] { "player", "other", "player", "other" }));
+        Assert.That(lines, Is.EqualTo(new[] { "player", "other", "player", "true", "false", "other" }));
     }
 
     [Test]
@@ -78,7 +76,7 @@ trait Named {
 }
 
 trait Greeter with Named {
-    public async method greet(): void { print(this.label()); }
+    public method greet(): void { print(this.label()); }
 }
 
 class Player with Greeter {
@@ -101,7 +99,7 @@ function main(args: string[]): int {
     {
         var result = Run("""
 trait Inner { method where(): string { return __TRAIT__ + ":" + __CLASS__; } }
-trait Outer with Inner { public async method show(): void { print(__TRAIT__); print(this.where()); } }
+trait Outer with Inner { public method show(): void { print(__TRAIT__); print(this.where()); } }
 class Host with Outer { }
 function main(args: string[]): int { var h = new Host(); h.show(); tick(); return 0; }
 """.Replace("return __TRAIT__ + \":\" + __CLASS__;", "print(__TRAIT__); return __CLASS__;"));
@@ -113,7 +111,7 @@ function main(args: string[]): int { var h = new Host(); h.show(); tick(); retur
     {
         var result = Run("""
 interface Resettable { method reset(): void; property Score: int { get; } }
-trait ResetDefaults { public async method reset(): void { print("reset"); } }
+trait ResetDefaults { public method reset(): void { print("reset"); } }
 class Game implements Resettable with ResetDefaults { public property Score: int { get { return 7; } } }
 function main(args: string[]): int { let r: Resettable = new Game(); r.reset(); tick(); return r.Score; }
 """);
@@ -124,7 +122,7 @@ function main(args: string[]): int { let r: Resettable = new Game(); r.reset(); 
     public void RequirementsMaySatisfyFromBaseClassOrAnotherTrait()
     {
         var result = Run("""
-trait Needs { require method value(): int; public async method show(): void { print(this.value()); } }
+trait Needs { require method value(): int; public method show(): void { print(this.value()); } }
 trait Gives { method value(): int { return 5; } }
 class Base { private method value(): int { return 9; } }
 class FromBase extends Base with Needs { }
@@ -141,7 +139,7 @@ function main(args: string[]): int { var a = new FromBase(); var b = new FromTra
 trait Root { method id(): int { return 3; } }
 trait Left with Root { }
 trait Right with Root { }
-class Both with Left, Right { public async method show(): void { print(this.id()); } }
+class Both with Left, Right { public method show(): void { print(this.id()); } }
 function main(args: string[]): int { var b = new Both(); b.show(); tick(); return 0; }
 """);
         Assert.That(result.Output, Is.EqualTo("3\n"));
@@ -153,19 +151,11 @@ function main(args: string[]): int { var b = new Both(); b.show(); tick(); retur
         var result = Run("""
 trait A { method id(): int { return 1; } }
 trait B { method id(): int { return 2; } }
-class C with A, B { private method id(): int { return 42; } public async method show(): void { print(this.id()); } }
+class C with A, B { private method id(): int { return 42; } public method show(): void { print(this.id()); } }
 function main(args: string[]): int { var c = new C(); c.show(); tick(); return 0; }
 """);
         Assert.That(result.Output, Is.EqualTo("42\n"));
     }
-
-    [Test]
-    public void AsyncCycleThroughExpandedTraitMethodsIsRejected()
-        => AssertRejected("""
-trait Ping { public async method ping(): void { this.pong(); } public async method pong(): void { this.ping(); } }
-class Loop with Ping { }
-function main(args: string[]): int { return 0; }
-""", "Async CallGraph cycle");
 
     [TestCase("trait A { method id(): int { return 1; } } trait B { method id(): int { return 2; } } class C with A, B { }", "conflict in class 'C'")]
     [TestCase("trait A { method id(): int { return 1; } } class Base { private method id(): int { return 0; } } class C extends Base with A { }", "conflicts with a method inherited")]
@@ -174,10 +164,9 @@ function main(args: string[]): int { return 0; }
     [TestCase("trait A { field x: int; }", "Traits may declare only methods")]
     [TestCase("trait A { construct() { } }", "Traits may declare only methods")]
     [TestCase("trait A { public property P: int { get { return 1; } } }", "Traits may declare only methods")]
-    [TestCase("trait A { public static async method s(): void { } }", "cannot be static")]
-    [TestCase("trait A { public virtual async method v(): void { } }", "cannot be virtual")]
-    [TestCase("trait A { private async method p(): void { } }", "Only public async trait methods")]
-    [TestCase("trait A { public async method p(): int { return 1; } }", "must return void")]
+    [TestCase("trait A { public static method s(): void { } }", "cannot be static")]
+    [TestCase("trait A { public virtual method v(): void { } }", "cannot be virtual")]
+    [TestCase("trait A { public async method p(): void { } }", "async was removed")]
     [TestCase("trait A { method p(): void; }", "need a body")]
     [TestCase("trait A { method p(): void { } method p(): void { } }", "already declared")]
     [TestCase("trait A with A { }", "previously declared traits")]
@@ -201,7 +190,7 @@ function main(args: string[]): int { return 0; }
     public void PrivateTraitMethodsAreNotCallableThroughTraitTypes()
         => AssertRejected(Traits + Player + """
 function main(args: string[]): int { let g: Greeter = new Player(); g.label(); return 0; }
-""", "is not a public async instance method");
+""", "is not a public instance method");
 
     private static void AssertRejected(string source, string message)
     {

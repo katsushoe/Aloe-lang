@@ -150,12 +150,6 @@ public sealed partial class AloeVm
         }
     }
 
-    // A static async call already owns its type through the CallBuffer scheduler.
-    private void MarkStaticTypeOwned(string type)
-        => (_ownedStaticTypes ??= new HashSet<(AloeVm, string)>()).Add((this, type));
-
-    private void UnmarkStaticTypeOwned(string type) => _ownedStaticTypes?.Remove((this, type));
-
     private int CommitStaticStates()
     {
         var count = 0;

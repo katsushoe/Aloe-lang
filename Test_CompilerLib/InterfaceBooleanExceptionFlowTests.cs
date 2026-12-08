@@ -9,7 +9,7 @@ public sealed class InterfaceBooleanExceptionFlowTests
 {
     private const string Declarations = """
 interface I { method emit(message: string): void; }
-class C implements I { public async method emit(message: string): void { print(message); } }
+class C implements I { public method emit(message: string): void { print(message); } }
 class Plain { }
 """;
 

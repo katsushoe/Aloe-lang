@@ -36,8 +36,7 @@ namespace Aloe.CommonLib.Constants
         /// <summary>Write an object field. Pops value, fieldIndex, and object handle.</summary>
         ObjectFieldSet = 9,
 
-        /// <summary>Enqueue a public async instance method call for the target Object CallBuffer.</summary>
-        InstanceAsyncEnqueue = 10,
+        // 10 (InstanceAsyncEnqueue) was removed with async and the CallBuffer (decision 0088); the number stays reserved.
 
         /// <summary>Synchronously execute a public instance property getter against Committed State.</summary>
         InstancePropertyGet = 11,
@@ -63,11 +62,7 @@ namespace Aloe.CommonLib.Constants
         /// <summary>Bind a filter function between an input and output pipe.</summary>
         PipeBindFilter = 18,
 
-        /// <summary>Enqueue a public static async method call for its declaring type.</summary>
-        StaticAsyncEnqueue = 19,
-
-        /// <summary>Enqueue a public async instance call resolved from the target object's runtime type. Pops a dispatch descriptor constant index and argument count.</summary>
-        InstanceVirtualAsyncEnqueue = 20,
+        // 19 (StaticAsyncEnqueue) and 20 (InstanceVirtualAsyncEnqueue) were removed with async (decision 0088); the numbers stay reserved.
 
         /// <summary>Pop count and primitive array type name, then count elements in reverse; push an array handle.</summary>
         ArrayCreate = 21,
@@ -173,8 +168,7 @@ namespace Aloe.CommonLib.Constants
         /// as that exception type (its leading fields).
         /// </summary>
         CaughtExceptionValue = 66,
-        /// <summary>Decision 0065: pop a free-function index (-1 = null) and set CallBuffer.onError outside Tick processing.</summary>
-        CallBufferSetErrorHandler = 67,
+        // 67 (CallBufferSetErrorHandler) was removed with CallBuffer.onError (decision 0088); the number stays reserved.
         /// <summary>Decision 0065: pop a type-name set constant index and an exception value; push whether its TypeName is in the set.</summary>
         ExceptionTypeTest = 68,
         /// <summary>

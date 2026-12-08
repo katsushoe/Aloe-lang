@@ -67,7 +67,7 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void StructEnums_ClassStorageAndQueuedArgumentsKeepIndependentSnapshots()
+    public void StructEnums_ClassStorageAndArgumentsKeepIndependentSnapshots()
     {
         const string source = """
 enum Color { Red, Blue }
@@ -77,7 +77,7 @@ class Box {
     field options: Options;
     construct(options: Options) { this.options = options; }
     public property Snapshot: Options { get { return this.options; } }
-    public async method save(options: Options): void { this.options = options; }
+    public method save(options: Options): void { this.options = options; }
 }
 function main(args: string[]): int {
     var original = Options { color: Color.Red, flags: Flags.Read };
@@ -90,7 +90,7 @@ function main(args: string[]): int {
     var after = box.Snapshot;
     after.color = Color.Red;
     var stored = box.Snapshot;
-    if (before.color == Color.Red and before.flags == Flags.Read and stored.color == Color.Blue and
+    if (before.color == Color.Blue and before.flags == Flags.Read and stored.color == Color.Blue and
         stored.flags == Flags.Read and original.flags == (Flags.Read | Flags.Write) and after.color == Color.Red) { return 42; }
     return 0;
 }

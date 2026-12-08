@@ -28,10 +28,10 @@ public sealed class TaskDeletionTests
     }
 
     [Test]
-    public void StoppedNotificationDeletionRemovesLaterNotificationsAndCapturedRun()
+    public void NotificationDeletionRunsItsFinallyAtTheCallSite()
     {
         var members = "method kill(): void { try { delete this; } finally { print(7); } } method send(): void { print(99); }";
-        var main = "function main(args: string[]): int { var worker=new Worker(); worker.kill(); worker.send(); tick(); print(8); return 0; }";
+        var main = "function main(args: string[]): int { var worker=new Worker(); worker.kill(); tick(); print(8); return 0; }";
         var (vm, output) = Run("print(98);", members, main: main);
         Assert.That(output, Is.EqualTo(new[] { "7", "8" })); Assert.That(vm.TaskPool.LiveCount, Is.Zero);
     }

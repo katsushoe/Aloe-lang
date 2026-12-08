@@ -39,7 +39,7 @@ function main(args: string[]): int { return 0; }
     public void AsyncMethodCannotWriteReadonlyField(string type,string first,string second)
         => AssertReadonlyRejected($$"""
 class Box { readonly field value: {{type}}; construct() { this.value={{first}}; }
- public async method change(): void { this.value={{second}}; } }
+ public method change(): void { this.value={{second}}; } }
 function main(args: string[]): int { return 0; }
 """);
 

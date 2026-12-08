@@ -96,7 +96,7 @@ function main(args: string[]): int {
 import aloe.log.*;
 function report(level: LogLevel, message: string, ex: ExceptionInfo): void { print("handler"); }
 class Worker {
-    public async method work(): void { log(LogLevel.Warn, "from tick"); }
+    public method work(): void { log(LogLevel.Warn, "from tick"); }
 }
 function main(args: string[]): int {
     set_error_handler(report);

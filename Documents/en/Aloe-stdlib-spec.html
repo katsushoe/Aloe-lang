@@ -636,8 +636,7 @@ function main(args: string[]): int {
     <h2 id="ch6">6. Error handlers and handling of LogLevel</h2>
     <p>Decision 0066, implemented 2026-12-01. <code>set_error_handler</code> registers a <strong>reporting-only final handler</strong>: it is told about a failure that ends the program, and it cannot stop termination or resume processing.</p>
     <ul>
-      <li>Handle on the spot: <code>try</code>/<code>catch</code> and class <code>on error</code> (decision 0065).</li>
-      <li>Decide whether a Tick continues: <code>CallBuffer.onError</code> (decision 0065).</li>
+      <li>Handle on the spot: <code>try</code>/<code>catch</code>. Class <code>on error</code> and <code>CallBuffer.onError</code> were removed by decision 0088.</li>
       <li>Receive the final report: <code>set_error_handler</code> (this chapter).</li>
     </ul>
 
@@ -661,7 +660,7 @@ function main(args: string[]): int {
       <li><code>handler</code> is the name of a free function with the signature <code>(level: LogLevel, message: string, ex: ExceptionInfo): void</code>. Function values in general are not introduced; any other argument is a compile error.</li>
       <li><code>levels</code> is a <code>LogLevel</code> value (bitwise OR of levels); when omitted it is <code>LogLevel.All</code>. Any other type is a compile error.</li>
       <li>The last registration wins. <code>clear_error_handler()</code> removes it and restores the VM's default behavior.</li>
-      <li>Only code outside Objects (<code>main</code> and free functions) may set or clear the handler. A call in a class method, constructor or Task is a compile error; a call while <code>tick()</code> is processing the CallBuffer is a VM error.</li>
+      <li>Only code outside Objects (<code>main</code> and free functions) may set or clear the handler. A call in a class method, constructor or Task is a compile error; a call while <code>tick()</code> runs Task entries is a VM error.</li>
     </ul>
 
     <h3>6.2 When the handler is called</h3>
@@ -670,7 +669,7 @@ function main(args: string[]): int {
       <li>A fatal VM error while the program runs (for example an internal VM error): <code>level = LogLevel.Fatal</code>.</li>
       <li>After the handler returns, the default behavior continues unchanged: the error is written to standard error and the VM ends with exit code 1.</li>
       <li><code>message</code> is the text the default behavior reports (for a thrown exception <code>TypeName: Message</code>); <code>ex</code> carries the exception's <code>Message</code> and <code>TypeName</code>.</li>
-      <li>The handler is not called for: exceptions caught by <code>try</code>/<code>catch</code> (including a failed Tick caught in <code>main</code>), exceptions handled by <code>on error</code> or <code>CallBuffer.onError</code>, calls to <code>aloe.log</code> functions, and a normal end of the program.</li>
+      <li>The handler is not called for: exceptions caught by <code>try</code>/<code>catch</code> (including a failed Tick caught in <code>main</code>), calls to <code>aloe.log</code> functions, and a normal end of the program.</li>
       <li>When <code>levels</code> does not include the level, the handler is not called and only the default behavior runs.</li>
       <li>Host API errors are ordinary synchronous exceptions (decision 0067); they reach the handler only when they leave <code>main</code>.</li>
     </ul>
@@ -689,6 +688,7 @@ function main(args: string[]): int {
       This chapter defines the boundary between the standard library and Aloe Runtime's Object / Tick / CallBuffer execution model.
       The semantics of Object ownership, CallBuffer, Volatile / Committed State, and Reference Groups are defined by the language and VM specifications.
     </p>
+    <div class="note" id="stdlib-step5b">Decision 0088 step 5b (2026-12-08) removed <code>async</code>, the CallBuffer and Tick Quiescence. Methods, including Host APIs, run at the call site; <code>tick()</code> calls <code>run()</code> of each running Task once. Statements in this chapter about async methods, CallBuffer entries and Static CallBuffers (7.1, 7.4) describe the earlier model.</div>
 
 
     <h3>7.1 Object state access</h3>

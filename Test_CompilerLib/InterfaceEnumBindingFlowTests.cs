@@ -26,7 +26,7 @@ public sealed class InterfaceEnumBindingFlowTests
     public void UnknownAndReachableFailuresRetainCatch(string body)
     {
         var error=Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(Source(body)));
-        Assert.That(error!.Message,Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message,Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("try { let alias: Other=input; return input; } catch { }")]
@@ -40,7 +40,7 @@ public sealed class InterfaceEnumBindingFlowTests
 
     private static string Source(string body) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 enum E { One, Two }
 enum Other { One }

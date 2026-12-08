@@ -120,9 +120,9 @@ public sealed class ScalarPropertySetterTests
     public void SetterRetainsExceptionalInterfaceFlow()
     {
         var source=Source("int","0","let marker: object=new C(); if(marker is I) { try { box.Value=1; } catch { marker=new Plain(); } marker.emit(); } return 0;")+
-            "\ninterface I { method emit(): void; } class C implements I { public async method emit(): void { } } class Plain { }";
+            "\ninterface I { method emit(): void; } class C implements I { public method emit(): void { } } class Plain { }";
         var error=Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(source));
-        Assert.That(error!.Message,Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message,Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static string Source(string type,string initial,string main,string setter="this.stored=value;") => $$"""

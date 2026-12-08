@@ -87,7 +87,7 @@ function main(args:string[]):int {
     [Test]
     public void ReferenceValidity_InvalidDereferenceFailsForBoxesClassesArraysAndCalls()
     {
-        const string declarations="class Box {public property Value:int {get{return 42;}}public async method call():void {}}";
+        const string declarations="class Box {public property Value:int {get{return 42;}}public method call():void {}}";
         foreach(var body in new[]{"var value=new Integer(42);delete value;return value.ToInt();","var value=new Box();delete value;return value.Value;","var value=[42];delete value;return value[0];","var value=[42];delete value;return value.Length;","var value=new Box();delete value;value.call();return 0;","var value=[42];delete value;foreach(item in value) {}return 0;"})
             Assert.Throws<InvalidReferenceException>(()=>Run(declarations+"function main(args:string[]):int {"+body+"}"),body);
         Assert.Throws<InvalidReferenceException>(()=>Run("function main(args:string[]):int {let value:object=42;delete value;let result:int=unbox value;return 0;}"));

@@ -78,7 +78,7 @@ class Store {
     field values: object[];
     construct(values: object[]) { this.values = values; }
     public property Same: bool { get { return this.values[0] == this.values[1]; } }
-    public async method update(other: Box, query: Store): void {
+    public method update(other: Box, query: Store): void {
         this.values[0] = other;
         if (query.Same) { print(1); } else { print(0); }
         if (this.values[0] == this.values[1]) { print(1); } else { print(0); }
@@ -92,7 +92,7 @@ function main(args: string[]): int {
 }
 """;
         var result = Run(source); Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("1\n0\n"));
+        Assert.That(result.Output, Is.EqualTo("0\n0\n"));
     }
 
     [Test]

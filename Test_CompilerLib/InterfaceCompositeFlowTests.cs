@@ -55,7 +55,7 @@ public sealed class InterfaceCompositeFlowTests
 
     private static string Source(string body) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 enum Kind { Off, On }
 struct Leaf { field value: int; }
@@ -80,7 +80,7 @@ function main(args: string[]): int { let tiny: byte=7; var result=choose(Leaf { 
     private static void Conservative(string source)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static void Safe(string source)

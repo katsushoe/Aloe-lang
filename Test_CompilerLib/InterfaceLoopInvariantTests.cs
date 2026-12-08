@@ -10,14 +10,14 @@ public sealed class InterfaceLoopInvariantTests
 interface I { method emit(message: string): void; }
 interface J extends I { method extra(): void; }
 class C implements J {
-    public async method emit(message: string): void { print(message); }
-    public async method extra(): void {}
+    public method emit(message: string): void { print(message); }
+    public method extra(): void {}
 }
 class Plain {}
-class Other implements I { public async method emit(message: string): void { print(message); } }
+class Other implements I { public method emit(message: string): void { print(message); } }
 class D implements I {
     construct(flag: bool) {}
-    public async method emit(message: string): void { print(message); }
+    public method emit(message: string): void { print(message); }
 }
 """;
 
@@ -603,7 +603,7 @@ function main(args: string[]): int { route(new C()); tick(); return 0; }
         var exception = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(Declarations + $$"""
 class Throwing implements I {
     construct() { let zero: int = 1 / 0; }
-    public async method emit(message: string): void { print(message); }
+    public method emit(message: string): void { print(message); }
 }
 function fail(): I { let zero: int = 1 / 0; return new C(); }
 function route(value: object): void {
@@ -1254,7 +1254,7 @@ function route(value: object, chooseChild: bool): void {
 function main(args: string[]): int { return 0; }
 """));
         Assert.That(exception!.Message, Does.Contain("'value' is object")
-            .Or.Contain("'I.extra' is not a public async instance method"));
+            .Or.Contain("'I.extra' is not a public instance method"));
     }
 
     [TestCase("value = new Plain();")]
@@ -1306,7 +1306,7 @@ function route(value: object): void {
 }
 function main(args: string[]): int { return 0; }
 """));
-        Assert.That(exception!.Message, Does.Contain("'I.extra' is not a public async instance method"));
+        Assert.That(exception!.Message, Does.Contain("'I.extra' is not a public instance method"));
     }
 
     [TestCase("(value)")]
@@ -1618,7 +1618,7 @@ function route(value: object): void {
 }
 function main(args: string[]): int { return 0; }
 """));
-        Assert.That(exception!.Message, Does.Contain("'I.extra' is not a public async instance method"));
+        Assert.That(exception!.Message, Does.Contain("'I.extra' is not a public instance method"));
     }
 
     [TestCase("while (iteration < 2)")]
@@ -1977,8 +1977,8 @@ function main(args: string[]): int { route(new C()); tick(); return 0; }
         var result = Run("""
 interface K extends I { method extraK(): void; }
 class E implements K {
-    public async method emit(message: string): void { print(message); }
-    public async method extraK(): void {}
+    public method emit(message: string): void { print(message); }
+    public method extraK(): void {}
 }
 function route(value: object): void {
     if (value is I) {
@@ -2106,8 +2106,8 @@ function main(args: string[]): int { route(new C()); tick(); return 0; }
         var result = Run("""
 interface K extends I { method extraK(): void; }
 class E implements K {
-    public async method emit(message: string): void { print(message); }
-    public async method extraK(): void {}
+    public method emit(message: string): void { print(message); }
+    public method extraK(): void {}
 }
 function route(value: object): void {
     if (value is I) {
@@ -2131,8 +2131,8 @@ function main(args: string[]): int { route(new C()); tick(); return 0; }
         var exception = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(Declarations + """
 interface K { method onlyK(): void; }
 interface L { method onlyL(): void; }
-class EK implements K { public async method onlyK(): void {} }
-class EL implements L { public async method onlyL(): void {} }
+class EK implements K { public method onlyK(): void {} }
+class EL implements L { public method onlyL(): void {} }
 function route(value: object): void {
     foreach (item in [0]) {
         while ((value is K) or (value is L)) {
@@ -2152,8 +2152,8 @@ function main(args: string[]): int { return 0; }
         var exception = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(Declarations + """
 interface K { method onlyK(): void; }
 interface L { method onlyL(): void; }
-class EK implements K { public async method onlyK(): void {} }
-class EL implements L { public async method onlyL(): void {} }
+class EK implements K { public method onlyK(): void {} }
+class EL implements L { public method onlyL(): void {} }
 function route(value: object): void {
     foreach (item in [0]) {
         while (not ((value is K) or (value is L))) { value = new EK(); }
@@ -2308,8 +2308,8 @@ function main(args: string[]): int { route(new C()); tick(); return 0; }
 """);
         Assert.That(result.Output, Is.EqualTo(new[]
         {
-            "caught-preserved", "caught-preserved",
-            "handler-preserved-invariant", "handler-preserved-invariant"
+            "caught-preserved", "handler-preserved-invariant",
+            "caught-preserved", "handler-preserved-invariant"
         }));
     }
 
@@ -2544,8 +2544,8 @@ interface I { method emit(message: string): void; }
 interface J extends I { method extra(): void; }
 interface K extends I {}
 interface L extends I {}
-class CK implements K { public async method emit(message: string): void { print(message); } }
-class CL implements L { public async method emit(message: string): void { print(message); } }
+class CK implements K { public method emit(message: string): void { print(message); } }
+class CL implements L { public method emit(message: string): void { print(message); } }
 function route(value: object): void {
     if (value is K) {
         foreach (item in [0, 1]) {
@@ -2577,12 +2577,12 @@ interface IB { method beta(): void; }
 interface K extends IA, IB {}
 interface L extends IA, IB {}
 class CK implements K {
-    public async method alpha(): void {}
-    public async method beta(): void {}
+    public method alpha(): void {}
+    public method beta(): void {}
 }
 class CL implements L {
-    public async method alpha(): void {}
-    public async method beta(): void {}
+    public method alpha(): void {}
+    public method beta(): void {}
 }
 function route(value: object): void {
     if (value is K) {

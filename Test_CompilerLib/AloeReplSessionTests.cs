@@ -36,7 +36,7 @@ public sealed class AloeReplSessionTests
 class Counter {
     field value: int;
     construct(value: int) { this.value = value; }
-    public async method increment(): void { this.value = this.value + 1; }
+    public method increment(): void { this.value = this.value + 1; }
     public property Value: int { get { return this.value; } }
 }
 """).Success, Is.True);

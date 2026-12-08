@@ -10,7 +10,7 @@ public sealed class TaskEntryTests
     [Test]
     public void ModuleTaskMetadataRoundTripsAndRegistersWithoutConstructingInstances()
     {
-        var module = Bound("construct(value: int) { print(value); } public async method run(): void { print(9); }", new[] { EnumValueKind.Int });
+        var module = Bound("construct(value: int) { print(value); } public method run(): void { print(9); }", new[] { EnumValueKind.Int });
         var copy = AloeBcCodec.Read(AloeBcCodec.Write(module));
         Assert.That(copy.TaskTypes.Single().Name, Is.EqualTo("Worker")); Assert.That(copy.TaskTypes[0].ConstructorParameters, Is.EqualTo(new[] { EnumValueKind.Int }));
         var vm = new AloeVm(copy); Assert.That(vm.TaskPool.HasType("Worker"), Is.True); Assert.That(vm.TaskPool.LiveCount, Is.Zero);
@@ -19,7 +19,7 @@ public sealed class TaskEntryTests
     [Test]
     public void ConstructorRunsSynchronouslyAndStartsStoppedBeforeFirstRun()
     {
-        var vm = new AloeVm(Bound("construct(value: int) { print(value); } public async method run(): void { print(9); }", new[] { EnumValueKind.Int }));
+        var vm = new AloeVm(Bound("construct(value: int) { print(value); } public method run(): void { print(9); }", new[] { EnumValueKind.Int }));
         var output = new List<string>(); vm.OutputWriter = output.Add;
         var task = Construct(vm, AloeValue.FromInt(42)); Assert.That(output, Is.EqualTo(new[] { "42" }));
         Assert.That(vm.TaskPool.StateOf(task.AsTaskId), Is.EqualTo(AloeTaskState.Stopped)); vm.Tick(); Assert.That(output.Count, Is.EqualTo(1));
@@ -29,7 +29,7 @@ public sealed class TaskEntryTests
     [Test]
     public void ConstructorFailureRunsFinallyAndReturnsSlotWithoutReturningHandle()
     {
-        var vm = new AloeVm(Bound("construct() { try { var bad=1/0; } finally { print(7); } } public async method run(): void { }"));
+        var vm = new AloeVm(Bound("construct() { try { var bad=1/0; } finally { print(7); } } public method run(): void { }"));
         var output = new List<string>(); vm.OutputWriter = output.Add;
         Assert.Throws<ZeroDivisionException>(() => Construct(vm)); Assert.That(output, Is.EqualTo(new[] { "7" }));
         Assert.That(vm.TaskPool.LiveCount, Is.Zero); Assert.That(vm.ValueStack.Count, Is.Zero); Assert.That(vm.LastTaskFailure, Is.Null);
@@ -40,7 +40,7 @@ public sealed class TaskEntryTests
     [Test]
     public void ConstructorFailureReleasesPooledObjectRootsAndPreservesSharedEffects()
     {
-        var vm = new AloeVm(Bound("construct(value: object) { print(7); var bad=1/0; } public async method run(): void { }", new[] { EnumValueKind.Object }, new[] { EnumValueKind.Object }));
+        var vm = new AloeVm(Bound("construct(value: object) { print(7); var bad=1/0; } public method run(): void { }", new[] { EnumValueKind.Object }, new[] { EnumValueKind.Object }));
         var obj = vm.Heap.Allocate(new byte[8], fieldCount: 1); vm.Heap.SetField(obj, 0, AloeValue.FromInt(1)); vm.Heap.SetExternalReferenceCount(obj, 1);
         vm.OutputWriter = _ =>
         {
@@ -55,46 +55,45 @@ public sealed class TaskEntryTests
     [Test]
     public void ConstructorFailurePropagatesToOriginalCallerCatchAfterCleanup()
     {
-        var source = "class Worker { construct() { var bad=1/0; } public async method run(): void { } } function main(args: string[]): int { try { print(1); } catch(ZeroDivisionException) { print(2); } return 0; }";
+        var source = "class Worker { construct() { var bad=1/0; } public method run(): void { } } function main(args: string[]): int { try { print(1); } catch(ZeroDivisionException) { print(2); } return 0; }";
         var vm = new AloeVm(BindSource(source)); var output = new List<string>();
         vm.OutputWriter = line => { if (line == "1") Construct(vm); else output.Add(line); };
         vm.RunFromEntryPoint(); Assert.That(vm.Pop().AsInt, Is.Zero); Assert.That(output, Is.EqualTo(new[] { "2" })); Assert.That(vm.TaskPool.LiveCount, Is.Zero);
     }
 
     [Test]
-    public void FailedConstructionDoesNotDiscardAlreadyQueuedObjectCalls()
+    public void FailedConstructionKeepsTheEffectsOfCallsThatAlreadyRan()
     {
-        var source = "class Target { public async method emit(): void { print(7); } } class Worker { construct(target: Target) { target.emit(); var bad=1/0; } public async method run(): void { } } function main(args: string[]): int { return 0; }";
+        var source = "class Target { public method emit(): void { print(7); } } class Worker { construct(target: Target) { target.emit(); var bad=1/0; } public method run(): void { } } function main(args: string[]): int { return 0; }";
         var vm = new AloeVm(BindSource(source, new[] { EnumValueKind.Object })); var output = new List<string>(); vm.OutputWriter = output.Add;
         var obj = vm.Heap.Allocate(new byte[8], typeName: "Target");
-        Assert.Throws<ZeroDivisionException>(() => Construct(vm, AloeValue.FromObject(obj))); Assert.That(output, Is.Empty);
-        vm.Tick(); Assert.That(output, Is.EqualTo(new[] { "7" }));
+        Assert.Throws<ZeroDivisionException>(() => Construct(vm, AloeValue.FromObject(obj))); Assert.That(output, Is.EqualTo(new[] { "7" }));
     }
 
     [Test]
-    public void ConstructorCanReceiveOrdinaryObjectAndQueueItsExistingAsyncMethod()
+    public void ConstructorCanReceiveOrdinaryObjectAndCallItsPublicMethod()
     {
-        var source = "class Target { public async method emit(): void { print(7); } } class Worker { construct(target: Target) { target.emit(); } public async method run(): void { } } function main(args: string[]): int { return 0; }";
+        var source = "class Target { public method emit(): void { print(7); } } class Worker { construct(target: Target) { target.emit(); } public method run(): void { } } function main(args: string[]): int { return 0; }";
         var vm = new AloeVm(BindSource(source, new[] { EnumValueKind.Object })); var output = new List<string>(); vm.OutputWriter = output.Add;
         var obj = vm.Heap.Allocate(new byte[8], typeName: "Target"); var task = Construct(vm, AloeValue.FromObject(obj));
-        Assert.That(task.IsTask, Is.True); Assert.That(output, Is.Empty); vm.Tick(); Assert.That(output, Is.EqualTo(new[] { "7" }));
+        Assert.That(task.IsTask, Is.True); Assert.That(output, Is.EqualTo(new[] { "7" }));
     }
 
     [Test]
     public void ConstructorArgumentKindsAndCountAreCheckedBeforeAllocation()
     {
-        var vm = new AloeVm(Bound("construct(value: int) { } public async method run(): void { }", new[] { EnumValueKind.Int }));
+        var vm = new AloeVm(Bound("construct(value: int) { } public method run(): void { }", new[] { EnumValueKind.Int }));
         Assert.Throws<VmException>(() => Construct(vm)); Assert.Throws<VmException>(() => Construct(vm, AloeValue.FromBool(true)));
         Assert.Throws<VmException>(() => Construct(vm, AloeValue.FromTask(1))); Assert.That(vm.TaskPool.LiveCount, Is.Zero);
         Assert.That(Construct(vm, AloeValue.FromInt(1)).AsTaskId, Is.EqualTo(1));
     }
 
     [Test]
-    public void ExternalTaskMethodIsDeferredEvenWhileStopped()
+    public void ExternalTaskMethodRunsAtTheCallSiteEvenWhileStopped()
     {
-        var vm = new AloeVm(Bound("public async method run(): void { } public async method send(value: int): void { print(value); }", methods: new[] { ("send", new[] { EnumValueKind.Int }) }));
+        var vm = new AloeVm(Bound("public method run(): void { } public method send(value: int): void { print(value); }", methods: new[] { ("send", new[] { EnumValueKind.Int }) }));
         var output = new List<string>(); vm.OutputWriter = output.Add; var task = Construct(vm); Invoke(vm, task, "send", AloeValue.FromInt(42));
-        Assert.That(output, Is.Empty); vm.Tick(); Assert.That(output, Is.EqualTo(new[] { "42" }));
+        Assert.That(output, Is.EqualTo(new[] { "42" })); vm.Tick(); Assert.That(output, Is.EqualTo(new[] { "42" }));
     }
 
     [Test]
@@ -113,18 +112,17 @@ public sealed class TaskEntryTests
     }
 
     [Test]
-    public void UncaughtNotificationFaultIsReportedOnlyAtTick()
+    public void UncaughtNotificationFaultReachesTheCallerAndDoesNotFailTheTick()
     {
-        var vm = new AloeVm(Bound("public async method run(): void { } public async method fail(): void { var bad=1/0; }", methods: new[] { ("fail", Array.Empty<EnumValueKind>()) }));
-        var task = Construct(vm); Assert.DoesNotThrow(() => Invoke(vm, task, "fail")); Assert.Throws<ZeroDivisionException>(() => vm.Tick());
-        Assert.That(vm.LastTaskFailure?.TaskId, Is.EqualTo(task.AsTaskId)); Assert.That(vm.LastTaskFailure?.MethodName, Is.EqualTo("fail"));
-        Assert.DoesNotThrow(() => vm.Tick()); vm.RunFromEntryPoint(); // decision 0065: the next tick() is accepted vm.Pop(); Assert.That(vm.LastTaskFailure, Is.Null);
+        var vm = new AloeVm(Bound("public method run(): void { } public method fail(): void { var bad=1/0; }", methods: new[] { ("fail", Array.Empty<EnumValueKind>()) }));
+        var task = Construct(vm); Assert.Throws<ZeroDivisionException>(() => Invoke(vm, task, "fail"));
+        Assert.DoesNotThrow(() => vm.Tick()); Assert.That(vm.LastTaskFailure, Is.Null);
     }
 
     [Test]
     public void TaskEntryCaughtExceptionAndFinallyPreserveExistingSemantics()
     {
-        var vm = new AloeVm(Bound("public async method run(): void { try { var bad=1/0; } catch(error: Exception) { print(error.TypeName); } finally { print(7); } }"));
+        var vm = new AloeVm(Bound("public method run(): void { try { var bad=1/0; } catch(error: Exception) { print(error.TypeName); } finally { print(7); } }"));
         var output = new List<string>(); vm.OutputWriter = output.Add; var task = Construct(vm); vm.Push(task); vm.InvokeSyscall(EnumSyscall.TaskStart); vm.Tick();
         Assert.That(output, Is.EqualTo(new[] { "ZeroDivisionException", "7" })); Assert.That(vm.LastTaskFailure, Is.Null);
     }
@@ -132,7 +130,7 @@ public sealed class TaskEntryTests
     [Test]
     public void SynchronousSelfCallFailureReturnsToTaskCallerCatchAndFinally()
     {
-        var vm = new AloeVm(Bound("public async method run(): void { try { print(1); } catch(ZeroDivisionException) { print(2); } finally { print(3); } } public async method fail(): void { var bad=1/0; }", methods: new[] { ("fail", Array.Empty<EnumValueKind>()) }));
+        var vm = new AloeVm(Bound("public method run(): void { try { print(1); } catch(ZeroDivisionException) { print(2); } finally { print(3); } } public method fail(): void { var bad=1/0; }", methods: new[] { ("fail", Array.Empty<EnumValueKind>()) }));
         var output = new List<string>(); vm.OutputWriter = line => { if (line == "1") Invoke(vm, vm.CurrentFrame!.Locals[0], "fail"); else output.Add(line); };
         var task = Construct(vm); vm.Push(task); vm.InvokeSyscall(EnumSyscall.TaskStart); vm.Tick();
         Assert.That(output, Is.EqualTo(new[] { "2", "3" })); Assert.That(vm.LastTaskFailure, Is.Null);
@@ -169,7 +167,7 @@ public sealed class TaskEntryTests
     [Test]
     public void VmLocalConstructorParentsRemainGcRoots()
     {
-        var source = "class Worker { construct() { print(7); } public async method run(): void { } } function main(args: string[]): int { let parent: object = new ObjectHolder(); print(1); return 0; } class ObjectHolder { }";
+        var source = "class Worker { construct() { print(7); } public method run(): void { } } function main(args: string[]): int { let parent: object = new ObjectHolder(); print(1); return 0; } class ObjectHolder { }";
         var vm = new AloeVm(BindSource(source)); long obj = 0;
         vm.OutputWriter = line =>
         {
@@ -186,7 +184,7 @@ public sealed class TaskEntryTests
     [Test]
     public void TaskEntryHonorsCooperativeHostHaltWithoutExecutingRemainingBody()
     {
-        var vm = new AloeVm(Bound("public async method run(): void { print(1); print(2); }")); var output = new List<string>();
+        var vm = new AloeVm(Bound("public method run(): void { print(1); print(2); }")); var output = new List<string>();
         vm.OutputWriter = line => { output.Add(line); vm.RequestHalt(); }; var task = Construct(vm); vm.Push(task); vm.InvokeSyscall(EnumSyscall.TaskStart);
         vm.Tick(); Assert.That(output, Is.EqualTo(new[] { "1" })); Assert.That(vm.LastTaskFailure, Is.Null);
     }
@@ -194,7 +192,7 @@ public sealed class TaskEntryTests
     [Test]
     public void LegacySelfDeleteIsRejectedBeforeInvalidation()
     {
-        var vm = new AloeVm(Bound("public async method run(): void { print(1); print(2); }")); var output = new List<string>();
+        var vm = new AloeVm(Bound("public method run(): void { print(1); print(2); }")); var output = new List<string>();
         vm.OutputWriter = line => { output.Add(line); vm.Push(vm.CurrentFrame!.Locals[0]); vm.InvokeSyscall(EnumSyscall.TaskDelete); };
         var task = Construct(vm); vm.Push(task); vm.InvokeSyscall(EnumSyscall.TaskStart);
         var error = Assert.Throws<VmException>(() => vm.Tick()); Assert.That(error!.Message, Does.Contain("Legacy TaskDelete"));
@@ -217,7 +215,7 @@ public sealed class TaskEntryTests
     private static Module Bound(string members, EnumValueKind[]? constructorParameters = null, EnumValueKind[]? fields = null,
         (string Name, EnumValueKind[] Kinds)[]? methods = null)
         // Task entries use synchronous bytecode; metadata supplies external notification routing.
-        => BindSource("class Worker { " + members.Replace("public async method", "private method", StringComparison.Ordinal) + " } function main(args: string[]): int { return 0; }", constructorParameters, fields, methods);
+        => BindSource("class Worker { " + members.Replace("public method", "private method", StringComparison.Ordinal) + " } function main(args: string[]): int { return 0; }", constructorParameters, fields, methods);
 
     private static Module BindSource(string source, EnumValueKind[]? constructorParameters = null, EnumValueKind[]? fields = null,
         (string Name, EnumValueKind[] Kinds)[]? methods = null)

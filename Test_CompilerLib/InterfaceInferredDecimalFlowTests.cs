@@ -42,12 +42,12 @@ public sealed class InterfaceInferredDecimalFlowTests
     public void UnknownOrThrowingInferredPath_RetainsCatch(string statements)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(Program(statements, "true")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static string Program(string statements, string flag) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function unknown(): decimal { return 1:d / 0:d; }
 function main(args: string[]): int {

@@ -304,7 +304,6 @@ function main(args: string[]): int { return Box.choose(); }
     public void UnsupportedOrMalformedFinallyIsRejected(string body)
         => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args: string[]): int { " + body + " return 0; }"));
 
-    [TestCase("class Box { public async method run(): void { try { print(1); } finally { print(2); } } }")]
     [TestCase("struct Point { field x: int; construct() { try { this.x=1; } finally { this.x=2; } } }")]
     [TestCase("struct Point { field x: int; method read(): int { try { return this.x; } finally { print(1); } } }")]
     public void UnsupportedExecutionContextsAreRejected(string declarations)
@@ -322,11 +321,11 @@ function main(args: string[]): int { return Box.choose(); }
     {
         var error=Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 function main(args: string[]): int { let value: object=new C(); if(value is I) {
 """ + body + " value.emit(); } return 0; }"));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static AloeValue RunValue(string source,string function)

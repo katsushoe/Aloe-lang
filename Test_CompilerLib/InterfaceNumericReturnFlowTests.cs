@@ -142,7 +142,7 @@ public sealed class InterfaceNumericReturnFlowTests
     {
         const string source = """
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function choose(): void {
  let value: object=new C();
@@ -156,7 +156,7 @@ function main(args: string[]): int { choose(); tick(); print("returned"); return
     private static void AssertRejected(string type, string frame)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(Program(type, frame, "")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
     private static string Program(string type, string frame, string expected, string flag = "true")
     {
@@ -165,7 +165,7 @@ function main(args: string[]): int { choose(); tick(); print("returned"); return
         var check = expected.Length == 0 ? "" : "if(result != "+expected+") { return 9; }";
         return $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 {{helper}}
 function choose(flag: bool): {{type}} {

@@ -69,10 +69,10 @@ function main(args: string[]): int { return 0; }
 interface I { method emit(message: string): void; }
 interface J extends I { method extra(): void; }
 class C implements J {
-    public async method emit(message: string): void { print(message); }
-    public async method extra(): void { print("extra"); }
+    public method emit(message: string): void { print(message); }
+    public method extra(): void { print("extra"); }
 }
-class Other implements I { public async method emit(message: string): void { print(message); } }
+class Other implements I { public method emit(message: string): void { print(message); } }
 class Plain { }
 """;
 
@@ -1536,7 +1536,7 @@ function main(args: string[]): int {
     [Test]
     public void LoopBreakEdgesJoinIncomparableInterfacesAtTheirCommonParent()
     {
-        var result = Run("interface K extends I { method extra(): void; } class D implements K { public async method emit(message: string): void { print(message); } public async method extra(): void { } } function route(value: object, flag: bool): void { while (true) { if (flag) { if (not (value is J)) { return; } break; } else { if (not (value is K)) { return; } break; } } value.emit(\"break-incomparable-common-parent\"); } function main(args: string[]): int { route(new C(), true); route(new D(), false); tick(); return 0; }");
+        var result = Run("interface K extends I { method extra(): void; } class D implements K { public method emit(message: string): void { print(message); } public method extra(): void { } } function route(value: object, flag: bool): void { while (true) { if (flag) { if (not (value is J)) { return; } break; } else { if (not (value is K)) { return; } break; } } value.emit(\"break-incomparable-common-parent\"); } function main(args: string[]): int { route(new C(), true); route(new D(), false); tick(); return 0; }");
         Assert.That(result.Output, Is.EqualTo(new[] { "break-incomparable-common-parent", "break-incomparable-common-parent" }));
     }
 
@@ -1724,8 +1724,8 @@ function main(args: string[]): int { route(new C()); route(new Other()); route(n
         const string source = """
 interface K { method first(): void; }
 interface L { method second(): void; }
-class EK implements K { public async method first(): void { } }
-class EL implements L { public async method second(): void { } }
+class EK implements K { public method first(): void { } }
+class EL implements L { public method second(): void { } }
 function route(value: object): void {
     while (not ((value is K) or (value is L))) { return; }
     value.first();
@@ -1755,8 +1755,8 @@ function main(args: string[]): int { route(new Plain()); tick(); return 0; }
         var result = Run("""
 interface K extends I { method another(): void; }
 class D implements K {
-    public async method emit(message: string): void { print(message); }
-    public async method another(): void { }
+    public method emit(message: string): void { print(message); }
+    public method another(): void { }
 }
 function route(value: object): void {
     while (not (value is J or value is K)) { value = new D(); continue; }
@@ -1775,8 +1775,8 @@ function main(args: string[]): int {
         var result = Run("""
 interface K extends I { method extra(): void; }
 class D implements K {
-    public async method emit(message: string): void { print(message); }
-    public async method extra(): void { print("extra"); }
+    public method emit(message: string): void { print(message); }
+    public method extra(): void { print("extra"); }
 }
 function route(value: object, flag: bool): void {
     while (not (value is J or value is K)) {
@@ -1836,8 +1836,8 @@ function main(args: string[]): int {
         var result = Run("""
 interface K extends I { method another(): void; }
 class D implements K {
-    public async method emit(message: string): void { print(message); }
-    public async method another(): void { }
+    public method emit(message: string): void { print(message); }
+    public method another(): void { }
 }
 function route(value: object, flag: bool): void {
     if (flag) { if (not (value is J)) { return; } }

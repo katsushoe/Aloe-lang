@@ -1527,27 +1527,33 @@ function main(args: string[]): int {
         [Test]
         public void Scheduler_BlockingPipeWriteInsideTick_IsVmError()
         {
-            // tick() runs instance calls synchronously; they cannot be suspended,
+            // tick() runs Task run() synchronously; it cannot be suspended,
             // so a write to a full pipe must fail instead of retrying forever.
             const string source = """
 class Writer {
     construct() { }
-    public async method push(target: pipe<int>, value: int): void {
+    public method push(target: pipe<int>, value: int): void {
         target.write(value);
     }
 }
+task Pusher {
+    method run(): void {
+        let p: pipe<int> = pipe<int>.create(1);
+        var w = new Writer();
+        w.push(p, 1);
+        w.push(p, 2);
+    }
+}
 function main(args: string[]): int {
-    let p: pipe<int> = pipe<int>.create(1);
-    var w = new Writer();
-    w.push(p, 1);
-    w.push(p, 2);
+    var t = new Pusher();
+    t.start();
     tick();
     return 0;
 }
 """;
             var vm = new AloeVm(new AloeCompiler().Compile(source));
             Assert.That(() => vm.RunFromEntryPoint(),
-                Throws.TypeOf<VmException>().With.Message.Contains("synchronous instance call"));
+                Throws.TypeOf<VmException>().With.Message.Contains("Pipe write would block"));
         }
 
         [Test]
@@ -1557,24 +1563,30 @@ function main(args: string[]): int {
 class Reader {
     field total: int;
     construct() { this.total = 0; }
-    public async method drain(source: pipe<int>): void {
+    public method drain(source: pipe<int>): void {
         foreach (value in source) {
             this.total = this.total + value;
         }
     }
 }
+task Drainer {
+    method run(): void {
+        let p: pipe<int> = pipe<int>.create();
+        var r = new Reader();
+        p.write(1);
+        r.drain(p);
+    }
+}
 function main(args: string[]): int {
-    let p: pipe<int> = pipe<int>.create();
-    var r = new Reader();
-    p.write(1);
-    r.drain(p);
+    var t = new Drainer();
+    t.start();
     tick();
     return 0;
 }
 """;
             var vm = new AloeVm(new AloeCompiler().Compile(source));
             Assert.That(() => vm.RunFromEntryPoint(),
-                Throws.TypeOf<VmException>().With.Message.Contains("synchronous instance call"));
+                Throws.TypeOf<VmException>().With.Message.Contains("Pipe read would block"));
         }
 
         [Test]
@@ -1583,7 +1595,7 @@ function main(args: string[]): int {
             const string source = """
 class Writer {
     construct() { }
-    public async method push(target: pipe<int>, value: int): void {
+    public method push(target: pipe<int>, value: int): void {
         target.write(value);
     }
 }

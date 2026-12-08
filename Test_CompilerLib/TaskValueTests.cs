@@ -170,10 +170,10 @@ public sealed class TaskValueTests
     }
 
     [Test]
-    public void WorkerThreadTaskAllocationsAreSerializedWithoutCorruptingPool()
+    public void ManyTaskAllocationsFromHostOutputKeepDistinctIdentities()
     {
-        var module = new AloeCompiler().Compile("class Worker { public async method alloc(value: int): void { print(value); } } function main(args: string[]): int { var index=0; while(index < 128) { var worker=new Worker(); worker.alloc(index); index=index+1; } tick(); return 0; }");
-        var vm = new AloeVm(module) { MaxVmThreads = 4 }; vm.TaskPool.RegisterType("Worker", EnumValueKind.Int);
+        var module = new AloeCompiler().Compile("class Worker { public method alloc(value: int): void { print(value); } } function main(args: string[]): int { var index=0; while(index < 128) { var worker=new Worker(); worker.alloc(index); index=index+1; } tick(); return 0; }");
+        var vm = new AloeVm(module); vm.TaskPool.RegisterType("Worker", EnumValueKind.Int);
         var identities = new System.Collections.Concurrent.ConcurrentBag<long>();
         vm.OutputWriter = line =>
         {

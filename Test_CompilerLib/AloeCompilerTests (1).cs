@@ -629,10 +629,10 @@ class Box {
     field mask: Flags;
     construct() { this.mask = Flags.Zero; }
     public property Mask: Flags { get { return this.mask; } }
-    public async method change(mask: Flags): void { this.mask = mask; }
+    public method change(mask: Flags): void { this.mask = mask; }
 }
 class Logger {
-    public static async method emit(mask: Flags): void { print((mask & Flags.Read) == Flags.Read); }
+    public static method emit(mask: Flags): void { print((mask & Flags.Read) == Flags.Read); }
 }
 function main(args: string[]): int {
     var box = new Box();
@@ -765,7 +765,7 @@ class Box {
     field mask: Flags;
     construct() { this.mask = Flags.Zero; }
     public property Mask: Flags { get { return this.mask; } }
-    public async method change(value: Flags, count: int): void { this.mask = value << count; }
+    public method change(value: Flags, count: int): void { this.mask = value << count; }
 }
 function count(): int { return 1; }
 function echo(value: Flags): Flags { return value; }
@@ -891,11 +891,11 @@ function main(args: string[]): int {
 
 
         [Test]
-        public void ClassTypeWith_DefersStaticAsyncCallsUntilTickAndRoundTrips()
+        public void ClassTypeWith_RunsStaticCallsAtTheCallSiteAndRoundTrips()
         {
             const string source = """
 class Logger {
-    public static async method emit(value: int): void {
+    public static method emit(value: int): void {
         print(value);
     }
 }
@@ -912,7 +912,7 @@ function main(args: string[]): int {
 
             var (output, exitCode) = CompileAndRun(source, roundTripAloeBc: true);
 
-            Assert.That(output, Is.EqualTo("queued\n11\n12\n"));
+            Assert.That(output, Is.EqualTo("11\n12\nqueued\n"));
             Assert.That(exitCode, Is.EqualTo(0));
         }
 
@@ -922,15 +922,15 @@ function main(args: string[]): int {
         {
             const string source = """
 class First {
-    public static async method emit(value: int): void {
+    public static method emit(value: int): void {
         print(100 + value);
     }
-    public static async method outerOnly(): void {
+    public static method outerOnly(): void {
         print("outer");
     }
 }
 class Second {
-    public static async method emit(value: int): void {
+    public static method emit(value: int): void {
         print(200 + value);
     }
 }
@@ -964,7 +964,7 @@ function main(args: string[]): int {
             const string source = """
 enum Color { Red, Green }
 class Printer {
-    public static async method emit(value: Color): void {
+    public static method emit(value: Color): void {
         print(value == Color.Green);
     }
 }
@@ -988,13 +988,13 @@ function main(args: string[]): int {
 
 
         [Test]
-        public void ClassTypeWith_RejectsInstanceMembersInvalidCallsAndAsyncCycles()
+        public void ClassTypeWith_RejectsInstanceMembersAndInvalidCalls()
         {
             string[] invalidPrograms =
             [
                 """
 class Item {
-    public async method emit(): void { }
+    public method emit(): void { }
 }
 function main(args: string[]): int {
     with (Item) { .emit(); }
@@ -1010,7 +1010,7 @@ function main(args: string[]): int {
 """,
                 """
 class Sink {
-    public static async method emit(value: int): void { }
+    public static method emit(value: int): void { }
 }
 function main(args: string[]): int {
     with (Sink) { .emit("bad"); }
@@ -1019,7 +1019,7 @@ function main(args: string[]): int {
 """,
                 """
 class Sink {
-    public static async method emit(value: int): void { }
+    public static method emit(value: int): void { }
 }
 function main(args: string[]): int {
     with (Sink) { .missing(); }
@@ -1028,7 +1028,7 @@ function main(args: string[]): int {
 """,
                 """
 class Sink {
-    public static async method emit(value: int): void { }
+    public static method emit(value: int): void { }
 }
 function main(args: string[]): int {
     with (Sink) { }
@@ -1038,21 +1038,13 @@ function main(args: string[]): int {
 """,
                 """
 class Sink {
-    public static async method emit(value: int): void { }
+    public static method emit(value: int): void { }
 }
 function main(args: string[]): int {
     var Sink = 1;
     with (Sink) { .emit(1); }
     return 0;
 }
-""",
-                """
-class Repeater {
-    public static async method again(): void {
-        with (Repeater) { .again(); }
-    }
-}
-function main(args: string[]): int { return 0; }
 """
             ];
 
@@ -1062,14 +1054,14 @@ function main(args: string[]): int { return 0; }
 
 
         [Test]
-        public void InstanceWith_EvaluatesTargetOnceAndQueuesCallsThroughAloeBc()
+        public void InstanceWith_EvaluatesTargetOnceAndCallsThroughAloeBc()
         {
             const string source = """
 class Box {
     field value: int;
     construct(value: int) { this.value = value; }
     public property Value: int { get { return this.value; } }
-    public async method emit(value: int): void { print(value); }
+    public method emit(value: int): void { print(value); }
 }
 function make(): Box { print("make"); return new Box(42); }
 function main(args: string[]): int {
@@ -1085,7 +1077,7 @@ function main(args: string[]): int {
 }
 """;
             var result = CompileAndRun(source, roundTripAloeBc: true);
-            Assert.That(result.Output, Is.EqualTo("make\n42\nqueued\n42\n"));
+            Assert.That(result.Output, Is.EqualTo("make\n42\n42\nqueued\n"));
             Assert.That(result.ExitCode, Is.EqualTo(0));
         }
 
@@ -1127,7 +1119,7 @@ class Box {
     field value: byte;
     construct(value: byte) { with (this) { .value = value; } }
     public property Value: byte { get { with (this) { return .value; } } }
-    public async method change(): void {
+    public method change(): void {
         with (this) { .value = 255; print(.value); }
     }
 }
@@ -1150,10 +1142,10 @@ function main(args: string[]): int {
             const string source = """
 class Base {
     public property Value: int { get { return 7; } }
-    public virtual async method emit(): void { print("base"); }
+    public virtual method emit(): void { print("base"); }
 }
 class Derived extends Base {
-    public override async method emit(): void { print("derived"); }
+    public override method emit(): void { print("derived"); }
 }
 function main(args: string[]): int {
     let box: Base = new Derived();
@@ -1175,10 +1167,10 @@ interface ILogger {
     method log(msg: string): void;
 }
 class LoggerBase implements ILogger {
-    public virtual async method log(msg: string): void { print("base"); print(msg); }
+    public virtual method log(msg: string): void { print("base"); print(msg); }
 }
 class Logger extends LoggerBase {
-    public override async method log(msg: string): void { print("derived"); print(msg); }
+    public override method log(msg: string): void { print("derived"); print(msg); }
 }
 function dispatch(logger: ILogger): void {
     logger.log("ready");
@@ -1202,9 +1194,9 @@ function main(args: string[]): int {
             string[] invalidPrograms =
             [
                 "interface I { method run(): void; } class C implements I { } function main(args: string[]): int { return 0; }",
-                "interface I { method run(value: int): void; } class C implements I { public async method run(value: string): void { } } function main(args: string[]): int { return 0; }",
-                "interface I { method run(): void; } class C implements I { private async method run(): void { } } function main(args: string[]): int { return 0; }",
-                "interface I { method run(): void; } class C implements I, I { public async method run(): void { } } function main(args: string[]): int { return 0; }",
+                "interface I { method run(value: int): void; } class C implements I { public method run(value: string): void { } } function main(args: string[]): int { return 0; }",
+                "interface I { method run(): void; } class C implements I { private method run(): void { } } function main(args: string[]): int { return 0; }",
+                "interface I { method run(): void; } class C implements I, I { public method run(): void { } } function main(args: string[]): int { return 0; }",
                 "interface I { method run(): void; } class C { } function main(args: string[]): int { let values: I[] = [new C()]; return 0; }"
             ];
             foreach (var source in invalidPrograms)
@@ -1217,7 +1209,7 @@ function main(args: string[]): int {
             const string source = """
 interface ILogger { method log(msg: string): void; }
 interface IUnused { method unused(): void; }
-class Logger implements ILogger { public async method log(msg: string): void { print(msg); } }
+class Logger implements ILogger { public method log(msg: string): void { print(msg); } }
 function main(args: string[]): int {
     let value: object = new Logger();
     print(value is ILogger);
@@ -1240,7 +1232,7 @@ function main(args: string[]): int {
         {
             const string source = """
 interface ILogger { method log(msg: string): void; }
-class Logger implements ILogger { public async method log(msg: string): void { print(msg); } }
+class Logger implements ILogger { public method log(msg: string): void { print(msg); } }
 function main(args: string[]): int {
     let value: object = new Logger();
     if (value is ILogger) { value.log("narrowed"); }
@@ -1257,7 +1249,7 @@ function main(args: string[]): int {
         [Test]
         public void InterfaceTypeTest_DoesNotNarrowOutsideDirectThenBlock()
         {
-            const string source = "interface I { method run(): void; } class C implements I { public async method run(): void { } } function main(args: string[]): int { let value: object = new C(); if (value is I) { } value.run(); return 0; }";
+            const string source = "interface I { method run(): void; } class C implements I { public method run(): void { } } function main(args: string[]): int { let value: object = new C(); if (value is I) { } value.run(); return 0; }";
             Assert.That(() => new AloeCompiler().Compile(source), Throws.TypeOf<AloeCompileException>());
         }
 
@@ -1273,7 +1265,7 @@ function main(args: string[]): int {
         }
 
         [Test]
-        public void InstanceWith_RejectsInvalidTargetsMembersArgumentsAndCycles()
+        public void InstanceWith_RejectsInvalidTargetsMembersAndArguments()
         {
             string[] invalidPrograms =
             [
@@ -1281,11 +1273,9 @@ function main(args: string[]): int {
                 "function main(args: string[]): int { with (this) { } return 0; }",
                 "class Box { public property Value: int { get { return 1; } } } function main(args: string[]): int { with (new Box()) { .Value = 2; } return 0; }",
                 "class Box { field value: int; construct() { this.value = 1; } } function main(args: string[]): int { with (new Box()) { print(.value); } return 0; }",
-                "class Box { public async method emit(value: int): void { } } function main(args: string[]): int { with (new Box()) { .emit(\"bad\"); } return 0; }",
+                "class Box { public method emit(value: int): void { } } function main(args: string[]): int { with (new Box()) { .emit(\"bad\"); } return 0; }",
                 "class Box { } function main(args: string[]): int { with (new Box()) { print(.missing); } return 0; }",
-                "class Box { public async method again(): void { with (this) { .again(); } } } function main(args: string[]): int { return 0; }",
                 "class Box { field value: byte; construct() { with (this) { .value = 256; } } } function main(args: string[]): int { return 0; }",
-                "class Base { public virtual async method ping(other: Base): void { with (other) { .pong(other); } } public virtual async method pong(other: Base): void { } } class Derived extends Base { public override async method pong(other: Base): void { with (other) { .ping(other); } } } function main(args: string[]): int { return 0; }",
                 "class Box { private method hidden(): void { } } function main(args: string[]): int { with (new Box()) { .hidden(); } return 0; }",
                 "class Box { field value: int; construct() { this.value = 1; } } function main(args: string[]): int { with (new Box()) { .value = 2; } return 0; }"
             ];
@@ -1329,10 +1319,10 @@ class Box {
     field value: int;
     construct() { this.value = 1; }
     public property Value: int { get { return this.value; } }
-    public async method change(value: int): void { this.value = value; }
+    public method change(value: int): void { this.value = value; }
 }
 class Logger {
-    public static async method emit(color: Color): void { print(color == Color.Green); }
+    public static method emit(color: Color): void { print(color == Color.Green); }
 }
 function main(args: string[]): int {
     var box = new Box();
@@ -1411,11 +1401,11 @@ function main(args: string[]): int {
                 ("enum A { Shared } enum B { Shared }", "A, B", "print(.Shared == A.Shared);"),
                 ("enum A { Shared }", "A, A", ".Shared;"),
                 ("class A { public property Value: int { get { return 1; } } } class B { public property Value: int { get { return 2; } } }", "new A(), new B()", "print(.Value);"),
-                ("class A { public async method emit(): void { } } class B { public async method emit(): void { } }", "new A(), new B()", ".emit();"),
-                ("class A { public static async method emit(): void { } } class B { public static async method emit(): void { } }", "A, B", ".emit();"),
-                ("class A { public async method emit(): void { } } class B { public static async method emit(): void { } }", "new A(), B", ".emit();"),
+                ("class A { public method emit(): void { } } class B { public method emit(): void { } }", "new A(), new B()", ".emit();"),
+                ("class A { public static method emit(): void { } } class B { public static method emit(): void { } }", "A, B", ".emit();"),
+                ("class A { public method emit(): void { } } class B { public static method emit(): void { } }", "new A(), B", ".emit();"),
                 ("enum A { Shared } class B { public property Shared: int { get { return 1; } } }", "A, new B()", "print(.Shared);"),
-                ("class A { field value: int; construct() { this.value = 1; } public async method change(other: A): void { with (this, other) { .value = 2; } } }", "new A()", "")
+                ("class A { field value: int; construct() { this.value = 1; } public method change(other: A): void { with (this, other) { .value = 2; } } }", "new A()", "")
             ];
             foreach (var item in cases)
             {
@@ -1426,14 +1416,13 @@ function main(args: string[]): int {
         }
 
         [Test]
-        public void MultipleWith_RejectsInvalidLaterTargetsAndPreservesAsyncCycleChecks()
+        public void MultipleWith_RejectsInvalidLaterTargets()
         {
             string[] invalidPrograms =
             [
                 "class A { } function main(args: string[]): int { with (new A(), 1) { } return 0; }",
                 "class A { } function main(args: string[]): int { with (new A(),) { } return 0; }",
-                "class A { } function main(args: string[]): int { var A = 1; with (new A(), A) { } return 0; }",
-                "enum Color { Red } class A { public async method again(): void { with (this, Color) { .again(); } } } function main(args: string[]): int { return 0; }"
+                "class A { } function main(args: string[]): int { var A = 1; with (new A(), A) { } return 0; }"
             ];
             foreach (var source in invalidPrograms)
                 Assert.That(() => new AloeCompiler().Compile(source), Throws.TypeOf<AloeCompileException>(), source);
@@ -2201,7 +2190,7 @@ function main(args: string[]): int {
         {
             const string source = """
 class Base {
-    public async method announce(): void {
+    public method announce(): void {
         print("base");
     }
 }
@@ -2227,13 +2216,13 @@ function main(args: string[]): int {
         {
             const string source = """
 class Base {
-    public virtual async method announce(): void {
+    public virtual method announce(): void {
         print("base");
     }
 }
 
 class Derived extends Base {
-    public override async method announce(): void {
+    public override method announce(): void {
         print("derived");
     }
 }
@@ -2259,12 +2248,12 @@ function main(args: string[]): int {
         {
             const string source = """
 class Base {
-    public virtual async method announce(value: int): void {
+    public virtual method announce(value: int): void {
     }
 }
 
 class Derived extends Base {
-    public override async method announce(value: string): void {
+    public override method announce(value: string): void {
     }
 }
 
@@ -2281,39 +2270,12 @@ function main(args: string[]): int {
         {
             const string source = """
 class Base {
-    public async method announce(): void {
+    public method announce(): void {
     }
 }
 
 class Derived extends Base {
-    public override async method announce(): void {
-    }
-}
-
-function main(args: string[]): int {
-    return 0;
-}
-""";
-
-            Assert.That(() => new AloeCompiler().Compile(source), Throws.TypeOf<AloeCompileException>());
-        }
-
-        [Test]
-        public void AsyncCallGraph_IncludesVirtualOverrideTargets()
-        {
-            const string source = """
-class Base {
-    public virtual async method ping(other: Base): void {
-        other.pong(other);
-    }
-
-    public virtual async method pong(other: Base): void {
-    }
-}
-
-class Derived extends Base {
-    public override async method pong(other: Base): void {
-        other.ping(other);
+    public override method announce(): void {
     }
 }
 
@@ -2536,7 +2498,7 @@ function main(args: string[]): int {
 
 
         [Test]
-        public void PublicAsyncMethod_IsDeferredUntilTick()
+        public void PublicMethod_RunsAtTheCallSite()
         {
             const string source = """
 class Counter {
@@ -2546,7 +2508,7 @@ class Counter {
         this.value = 0;
     }
 
-    public async method add(amount: int): void {
+    public method add(amount: int): void {
         this.value = this.value + amount;
     }
 
@@ -2566,7 +2528,7 @@ function main(args: string[]): int {
 """;
 
             var result = CompileAndRun(source);
-            Assert.That(result.Output, Is.EqualTo("0\n5\n"));
+            Assert.That(result.Output, Is.EqualTo("5\n5\n"));
             Assert.That(result.ExitCode, Is.EqualTo(0));
         }
 
@@ -2582,7 +2544,7 @@ class Counter {
         this.value = 0;
     }
 
-    public async method add(amount: int): void {
+    public method add(amount: int): void {
         this.value = this.value + amount;
     }
 
@@ -2608,11 +2570,11 @@ function main(args: string[]): int {
 
 
         [Test]
-        public void PublicStaticAsyncMethod_IsDeferredUntilTick()
+        public void PublicStaticMethod_RunsAtTheCallSite()
         {
             const string source = """
 class Commands {
-    public static async method emit(value: int): void {
+    public static method emit(value: int): void {
         print(value);
     }
 }
@@ -2626,7 +2588,7 @@ function main(args: string[]): int {
 """;
 
             var result = CompileAndRun(source);
-            Assert.That(result.Output, Is.EqualTo("1\n7\n"));
+            Assert.That(result.Output, Is.EqualTo("7\n1\n"));
             Assert.That(result.ExitCode, Is.EqualTo(0));
         }
 
@@ -2636,12 +2598,12 @@ function main(args: string[]): int {
         {
             const string source = """
 class Commands {
-    public static async method first(): void {
+    public static method first(): void {
         print(1);
         Commands.second();
     }
 
-    public static async method second(): void {
+    public static method second(): void {
         print(2);
     }
 }
@@ -2659,26 +2621,6 @@ function main(args: string[]): int {
         }
 
 
-        [Test]
-        public void PublicStaticAsyncMethod_MustReturnVoid()
-        {
-            const string source = """
-class Commands {
-    public static async method invalid(): int {
-        return 1;
-    }
-}
-
-function main(args: string[]): int {
-    return 0;
-}
-""";
-
-            Assert.That(
-                () => new AloeCompiler().Compile(source),
-                Throws.TypeOf<AloeCompileException>());
-        }
-
 
         [Test]
         public void AsyncCallEnqueuedDuringTick_IsProcessedInSameTick()
@@ -2691,7 +2633,7 @@ class Counter {
         this.value = 0;
     }
 
-    public async method add(amount: int): void {
+    public method add(amount: int): void {
         this.value = this.value + amount;
     }
 
@@ -2704,7 +2646,7 @@ class Relay {
     construct() {
     }
 
-    public async method forward(counter: Counter): void {
+    public method forward(counter: Counter): void {
         counter.add(4);
     }
 }
@@ -2726,7 +2668,7 @@ function main(args: string[]): int {
 
 
         [Test]
-        public void PublicPropertyReadDuringTick_UsesCommittedStateUntilCommit()
+        public void PublicPropertyRead_SeesTheWriteOfTheCallBeforeIt()
         {
             const string source = """
 class Counter {
@@ -2736,7 +2678,7 @@ class Counter {
         this.value = 0;
     }
 
-    public async method add(amount: int): void {
+    public method add(amount: int): void {
         this.value = this.value + amount;
     }
 
@@ -2749,7 +2691,7 @@ class Observer {
     construct() {
     }
 
-    public async method inspect(counter: Counter): void {
+    public method inspect(counter: Counter): void {
         print(counter.Value);
     }
 }
@@ -2766,63 +2708,40 @@ function main(args: string[]): int {
 """;
 
             var result = CompileAndRun(source);
-            Assert.That(result.Output, Is.EqualTo("0\n5\n"));
+            Assert.That(result.Output, Is.EqualTo("5\n5\n"));
             Assert.That(result.ExitCode, Is.EqualTo(0));
         }
 
 
-        [Test]
-        public void PublicAsyncMethod_MustReturnVoid()
-        {
-            const string source = """
-class Bad {
-    construct() {
-    }
-
-    public async method value(): int {
-        return 1;
-    }
-}
-
-function main(args: string[]): int {
-    return 0;
-}
-""";
-
-            Assert.That(
-                () => new AloeCompiler().Compile(source),
-                Throws.TypeOf<AloeCompileException>());
-        }
-
 
         [Test]
-        public void AsyncCallGraphCycle_IsRejected()
+        public void MutualRecursionBetweenPublicMethods_IsAllowed()
         {
             const string source = """
 class Worker {
     construct() {
     }
 
-    public async method first(target: Worker): void {
-        target.second(target);
+    public method first(target: Worker, n: int): int {
+        if (n == 0) { return 0; }
+        return target.second(target, n - 1) + 1;
     }
 
-    public async method second(target: Worker): void {
-        target.first(target);
+    public method second(target: Worker, n: int): int {
+        return target.first(target, n);
     }
 }
 
 function main(args: string[]): int {
     var worker = new Worker();
-    worker.first(worker);
-    tick();
-    return 0;
+    return worker.first(worker, 5);
 }
 """;
 
-            Assert.That(
-                () => new AloeCompiler().Compile(source),
-                Throws.TypeOf<AloeCompileException>());
+            // Decision 0088: the async call-graph cycle check is gone; recursion is allowed as in C#.
+            var vm = new AloeVm(new AloeCompiler().Compile(source));
+            vm.RunFromEntryPoint();
+            Assert.That(vm.Pop().AsInt, Is.EqualTo(5));
         }
 
 

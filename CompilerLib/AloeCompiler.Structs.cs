@@ -30,7 +30,6 @@ public sealed partial class AloeCompiler
                 new FieldSignature("TypeName", 1, ExprType.String)
             }));
             RegisterBuiltinExceptionTypes();
-            RegisterCallInfoStruct();
             RegisterErrorStruct();
             _structEndPositions.Clear();
             var starts = new List<(int Start, int Body, string Name)>();

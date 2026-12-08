@@ -103,23 +103,21 @@ function main(args: string[]): int { var c = new Counter(); print(pick(c)); retu
     }
 
     [Test]
-    public void Lock_InPublicAsyncMethod_IsReleasedOnException()
+    public void Lock_InPublicMethod_IsReleasedWhenTheExceptionReachesTheCaller()
     {
         var (output, vm) = Run(Counter + """
 class Worker {
-    public async method work(c: Counter): void { lock (c) { c.n = c.n + 1; var zero = 0; var bad = 1 / zero; } }
-    on error (e: Exception) { print("handled"); }
+    public method work(c: Counter): void { lock (c) { c.n = c.n + 1; var zero = 0; var bad = 1 / zero; } }
 }
 function main(args: string[]): int {
     var c = new Counter();
     var w = new Worker();
-    w.work(c);
-    tick();
+    try { w.work(c); } catch (e: Exception) { print("handled"); }
     lock (c) { print("free"); }
     return 0;
 }
 """);
-        Assert.That(output, Does.Contain("free\n"));
+        Assert.That(output, Is.EqualTo("handled\nfree\n"));
         Assert.That(vm.HeldLockCount, Is.Zero);
     }
 
@@ -128,7 +126,7 @@ function main(args: string[]): int {
     {
         var (output, vm) = Run(Counter + """
 class Worker {
-    public async method work(c: Counter): void {
+    public method work(c: Counter): void {
         var i = 0;
         while (i < 2000) { lock (c) { c.n = c.n + 1; } i = i + 1; }
     }
@@ -182,7 +180,7 @@ class Account {
     construct() { this.balance = 100; }
     guarded method take(amount: int): void { this.balance = this.balance - amount; }
     private method safeTake(amount: int): void { lock (this) { this.take(amount); } }
-    public async method withdraw(amount: int): void { this.safeTake(amount); }
+    public method withdraw(amount: int): void { this.safeTake(amount); }
     public property Balance: int { get { return this.balance; } }
 }
 
@@ -221,7 +219,7 @@ function main(args: string[]): int {
 
     [TestCase("guarded readonly field x: int;", "guarded readonly field is meaningless")]
     [TestCase("guarded static field x: int;", "guarded is valid only on instance fields")]
-    [TestCase("guarded public async method m(): void { }", "not available until migration step 5")]
+    [TestCase("guarded public method m(): void { }", "guarded methods are private or protected")]
     [TestCase("guarded property P: int { get { return 1; } }", "guarded is valid only on fields and methods")]
     public void Guarded_DeclarationErrors(string member, string message)
         => Assert.That(CompileError("class C {\n    " + member + "\n}\nfunction main(args: string[]): int { return 0; }"), Does.Contain(message));
@@ -234,7 +232,7 @@ class Bag {
     guarded field items: int[];
     construct() { this.items = [1, 2]; }
     private method poke(): void { this.items[0] = 9; }
-    public async method go(): void { this.poke(); }
+    public method go(): void { this.poke(); }
 }
 function main(args: string[]): int { var b = new Bag(); b.go(); tick(); print("ok"); return 0; }
 """);
@@ -310,10 +308,10 @@ import game.core.Player;
 import game.core.Bystander;
 interface Hitter { }
 class Enemy {
-    public async method attack(target: Player): void { own (target) { .hp = .hp - 10; } }
+    public method attack(target: Player): void { own (target) { .hp = .hp - 10; } }
 }
 class Golem implements Hitter {
-    public async method smash(target: Player): void { own (target) { .hp = .hp - 20; } }
+    public method smash(target: Player): void { own (target) { .hp = .hp - 20; } }
 }
 
 """);
@@ -344,7 +342,7 @@ function main(args: string[]): int { var p = new Player(); own (p) { } return 0;
         project.Write("src/robbers/thief.aloe", """
 namespace robbers;
 import game.core.Bystander;
-class Thief { public async method rob(b: Bystander): void { own (b) { .hp = 0; } } }
+class Thief { public method rob(b: Bystander): void { own (b) { .hp = 0; } } }
 
 """);
         var notListed = project.Write("src/notlisted.aloe", """
@@ -362,7 +360,7 @@ function main(args: string[]): int { return 0; }
     {
         var (output, _) = Run(Counter + """
 class Writer {
-    public async method write(c: Counter): void {
+    public method write(c: Counter): void {
         own (c) { c.n = 9; print(c.n); }
         print(c.N);
     }
@@ -376,7 +374,7 @@ function main(args: string[]): int {
     return 0;
 }
 """);
-        Assert.That(output, Is.EqualTo("9\n0\n9\n"));
+        Assert.That(output, Is.EqualTo("9\n9\n9\n"));
     }
 
     // ---- AloeBC and direct WASM ----

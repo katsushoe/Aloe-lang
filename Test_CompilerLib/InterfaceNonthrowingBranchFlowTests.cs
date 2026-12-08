@@ -46,7 +46,7 @@ public sealed class InterfaceNonthrowingBranchFlowTests
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             Program(body, "value = new Plain();", "value.emit();")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
         Assert.That(Run(Program(body + " print(\"safe\");", "print(\"caught\");", "")), Is.EqualTo(expected));
     }
 
@@ -56,7 +56,7 @@ public sealed class InterfaceNonthrowingBranchFlowTests
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             Program(body, "", "value.emit();")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [Test]
@@ -68,7 +68,7 @@ public sealed class InterfaceNonthrowingBranchFlowTests
 
     private static string Program(string body, string handler, string after) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function fail(): int { return 1 / 0; }
 function dangerous(): bool { let result: int = fail(); return true; }

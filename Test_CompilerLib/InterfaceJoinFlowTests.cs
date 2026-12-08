@@ -23,29 +23,29 @@ interface Diamond extends A, B { }
 interface DiamondLeft extends Diamond { }
 interface DiamondRight extends Diamond { }
 class L implements Left {
-    public async method emit(message: string): void { print(message); }
-    public async method left(): void { print("left"); }
+    public method emit(message: string): void { print(message); }
+    public method left(): void { print("left"); }
 }
 class R implements Right {
-    public async method emit(message: string): void { print(message); }
-    public async method right(): void { print("right"); }
+    public method emit(message: string): void { print(message); }
+    public method right(): void { print("right"); }
 }
 class Specific implements DeepLeft {
-    public async method emit(message: string): void { print(message); }
-    public async method shared(): void { print("shared"); }
+    public method emit(message: string): void { print(message); }
+    public method shared(): void { print("shared"); }
 }
 class Multi implements X {
-    public async method alpha(message: string): void { print(message); }
-    public async method beta(): void { print("beta"); }
+    public method alpha(message: string): void { print(message); }
+    public method beta(): void { print("beta"); }
 }
 class Both implements X, Y {
-    public async method alpha(message: string): void { print(message); }
-    public async method beta(): void { print("beta"); }
+    public method alpha(message: string): void { print(message); }
+    public method beta(): void { print("beta"); }
 }
 class Plain { }
 class DiamondValue implements DiamondLeft {
-    public async method alpha(message: string): void { print(message); }
-    public async method beta(): void { print("beta"); }
+    public method alpha(message: string): void { print(message); }
+    public method beta(): void { print("beta"); }
 }
 """;
 

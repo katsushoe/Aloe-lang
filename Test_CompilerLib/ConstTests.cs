@@ -136,12 +136,12 @@ function main(args: string[]): int {
     {
         var error=Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             FlowSource("int", "7", "const alias: int=unknown(item); return alias;")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static string FlowSource(string type, string literal, string body) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 function unknown(input: {{type}}): {{type}} { return input; }
 function choose(): {{type}} {

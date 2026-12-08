@@ -9,12 +9,16 @@ public sealed partial class AloeCompiler
 {
     private sealed partial class Parser
     {
-        // Decision 0088 step 5a: public methods without async run at the call site (like C#) and may return values.
-        // Until step 5b removes async, a void interface or trait operation may have async and synchronous
-        // implementations; InstanceDispatchCall then enqueues or calls according to the runtime class.
+        // Decision 0088: public methods run at the call site (like C#) and may return values. A virtual, interface or
+        // trait-view call resolves the implementation of the receiver's runtime class with InstanceDispatchCall.
+
+        internal const string AsyncRemovedMessage =
+            "async was removed (decision 0088): public methods run at the call site; remove 'async'.";
+        internal const string OnErrorRemovedMessage =
+            "'on error' handlers of classes and Tasks were removed (decision 0088): exceptions propagate to the caller; catch them with try/catch.";
 
         private static bool IsPublicInstanceMethod(FunctionSignature function)
-            => !function.IsStaticMethod && (function.IsPublicAsync || function.IsPublicSync);
+            => !function.IsStaticMethod && function.IsPublicSync;
 
         private (ClassSignature Class, FunctionSignature Method)[] PublicDispatchCandidates(string declaredTypeName, string memberName)
             => _classes.Values
@@ -24,20 +28,18 @@ public sealed partial class AloeCompiler
                 .Select(candidate => (candidate.Class, candidate.Method!))
                 .ToArray();
 
-        /// <summary>True when a call of this public method needs the synchronous path (a call, or a runtime dispatch).</summary>
-        private bool UsesSynchronousCallPath(string declaredTypeName, FunctionSignature function, string memberName)
-            => function.IsPublicSync ||
-               function is { IsPublicAsync: true, IsVirtual: true } &&
-               PublicDispatchCandidates(declaredTypeName, memberName).Any(candidate => candidate.Method.IsPublicSync);
-
         private string NotPublicInstanceMethodMessage(string declaredTypeName, AloeToken member)
-            => $"'{declaredTypeName}.{member.Lexeme}' is not a public async instance method or a public synchronous instance method.";
+            => $"'{declaredTypeName}.{member.Lexeme}' is not a public instance method.";
+
+        private void EmitResolvedPropertyGetter(FunctionSignature getter, AloeToken token)
+        {
+            EmitIntConstant(getter.Index);
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.InstancePropertyGet);
+        }
 
         /// <summary>The receiver is already on the stack. Parses the argument list and emits the call.</summary>
         private ExprType ParsePublicMethodCall(string declaredTypeName, FunctionSignature function, AloeToken member, bool requireValue)
         {
-            if (requireValue && function.IsPublicAsync && !function.IsPublicSync && !UsesSynchronousCallPath(declaredTypeName, function, member.Lexeme))
-                throw Error(member, "Public async instance methods are commands and cannot be used as values.");
             if (requireValue && function.ReturnType == ExprType.Void)
                 throw Error(member, $"Void method '{function.Name}' cannot be used as a value.");
             if (!function.IsVirtual)
@@ -45,24 +47,8 @@ public sealed partial class AloeCompiler
 
             var argumentCount = ParsePublicMethodArguments(function, member);
             var candidates = PublicDispatchCandidates(declaredTypeName, member.Lexeme);
-            var asyncTargets = candidates.Where(candidate => candidate.Method.IsPublicAsync).Select(candidate => candidate.Method.Index).ToHashSet();
-            if (asyncTargets.Count > 0)
-            {
-                if (InTask && _taskProtectedDepth > 0)
-                    throw Error(member, "Task try/catch/finally permits synchronous calls only.");
-                RecordTaskNotification(TaskNotificationEffect.MayNotify, "notification " + function.Name);
-                if (_currentFunction?.IsPublicAsync == true || _currentFunction?.IsPublicStaticAsync == true)
-                {
-                    if (!_asyncCallEdges.TryGetValue(_currentFunction.Index, out var targets))
-                        _asyncCallEdges.Add(_currentFunction.Index, targets = new HashSet<int>());
-                    targets.UnionWith(asyncTargets);
-                }
-            }
-            foreach (var target in candidates.Where(candidate => candidate.Method.IsPublicSync).Select(candidate => candidate.Method.Index).Distinct())
-                RecordTaskSynchronousCall(target, member);
-
             var descriptor = string.Join(";", candidates.Select(candidate =>
-                $"{candidate.Class.Name}={(candidate.Method.IsPublicAsync ? "@" : "")}{candidate.Method.Index.ToString(CultureInfo.InvariantCulture)}"));
+                $"{candidate.Class.Name}={candidate.Method.Index.ToString(CultureInfo.InvariantCulture)}"));
             EmitIntConstant(AddConstant(AloeValue.FromString(descriptor)));
             EmitIntConstant(argumentCount);
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.InstanceDispatchCall);

@@ -4,6 +4,7 @@ Status: Accepted
 Date: 2026-11-21 JST
 Adopted: 2026-11-21 JST, user response「提案0052を採用（推奨）」
 Implementation status: Compiler implementation present; product acceptance requires `.local/task-effects-20261121/acceptance.json`.
+Superseded (2026-12-08): decision 0088 step 5b removes the Task notification queue; notifications run at the call site, so the protected-region analysis of this record (and `AloeCompiler.TaskEffects.cs`) is removed. See decision 0088.
 Prerequisite: adopted0051 initial Task subset; accepted local source4844 per TFM.
 
 ## 問題と現在の仕様

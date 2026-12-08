@@ -33,7 +33,7 @@ public sealed class InterfaceDecimalAssignmentFlowTests
     public void ThrowingUnknownOrObjectAssignment_PreservesCatch(string statements)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(Program(statements, "true")));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [Test]
@@ -67,7 +67,7 @@ function main(args: string[]): int {
 
     private static string Program(string statements, string flag) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function main(args: string[]): int {
  let value: object = new C(); let boxed: object = new Plain(); var input = 2:d; var flag = {{flag}};

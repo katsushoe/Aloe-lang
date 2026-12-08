@@ -56,8 +56,6 @@ public sealed partial class AloeCompiler
             var clause = FindFinallyClause(_position);
             if (clause == null) return ParseTryCatchCore();
             var token = Current;
-            if (_currentFunction is { IsPublicAsync: true } or { IsPublicStaticAsync: true })
-                throw Error(token, "finally requires synchronous code.");
             if (_constructingStruct != null || _currentFunction?.DeclaringStruct != null)
                 throw Error(token, "finally is unsupported in struct code in this free-function/class subset.");
 

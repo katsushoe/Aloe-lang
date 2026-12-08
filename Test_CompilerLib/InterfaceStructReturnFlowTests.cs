@@ -56,7 +56,7 @@ public sealed class InterfaceStructReturnFlowTests
 
     private static string Source(string body,string inputType="Leaf",string initializer="Leaf { value: 42 }",string resultType="Leaf") => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 struct Leaf { field value: int; }
 struct Other { field value: int; }
@@ -79,7 +79,7 @@ function main(args: string[]): int {
     private static void AssertConservative(string source)
     {
         var error=Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(source));
-        Assert.That(error!.Message,Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message,Does.Contain("Member call requires a statically known class instance"));
     }
 
     private static void AssertSafe(string source)

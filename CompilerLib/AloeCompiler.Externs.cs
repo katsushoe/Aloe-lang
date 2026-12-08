@@ -14,20 +14,18 @@ public sealed partial class AloeCompiler
         // Decision 0086: direct WASM accepts such a class as a group of host imports.
         private bool IsExternOnlyClass(ClassSignature c)
             => c.BaseClassName == null && !c.IsTask && c.Constructor == null && c.Fields.Count == 0 && c.Properties.Count == 0 &&
-               c.Methods.Count == 0 && c.StaticAsyncMethods.Count == 0 && c.StaticFields.Count == 0 && c.StaticProperties.Count == 0 &&
-               c.Interfaces.Count == 0 && c.Traits.Count == 0 && c.ErrorHandlers.Count == 0 && c.Owners.Count == 0 &&
+               c.Methods.Count == 0 && c.StaticFields.Count == 0 && c.StaticProperties.Count == 0 &&
+               c.Interfaces.Count == 0 && c.Traits.Count == 0 && c.Owners.Count == 0 &&
                c.SynchronousStaticMethods.Count > 0 && c.SynchronousStaticMethods.All(m => m.Function.IsExtern) &&
                _functions.Where(f => f.DeclaringClass == c.Name).All(f => f.IsExtern);
 
         // Decision 0085: `extern static method name(params): Type;` declares a public synchronous static method whose body
         // is implemented by the embedding host and bound by its namespace-qualified name.
-        private void ValidateExternModifiers(AloeToken externToken, AloeToken member, bool sawStatic, bool sawAsync,
+        private void ValidateExternModifiers(AloeToken externToken, AloeToken member, bool sawStatic,
             bool sawPrivateOrProtected, bool sawVirtualOrOverride, bool sawGuarded)
         {
             if (!string.Equals(member.Lexeme, "method", StringComparison.Ordinal) || !sawStatic)
                 throw Error(externToken, "extern can be used only on static methods: extern static method name(...): Type;");
-            if (sawAsync)
-                throw Error(externToken, "extern static methods are synchronous; async cannot be combined with extern.");
             if (sawPrivateOrProtected || sawVirtualOrOverride || sawGuarded)
                 throw Error(externToken, "extern static methods are public; private, protected, virtual, override and guarded cannot be combined with extern.");
         }

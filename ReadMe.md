@@ -18,7 +18,7 @@ Current focus:
 - A **language specification** that is readable and explicitly written down
 - An AloeVM bytecode format (`AloeBC`) that is **easy to map to WebAssembly**
 - A **pipe/filter model** that feels good for text processing, REST calls, and streaming
-- A **race-free multithreaded execution model** based on Object ownership, CallBuffer, Volatile→Committed State, and Tick
+- An execution model based on Object ownership, `lock` (decision 0083) and Tick; methods run at the call site, as in C# (decision 0088)
 
 
 > ⚠️ Aloe is experimental and not intended for production use.
@@ -82,7 +82,7 @@ let name: string = "Aloe";
 
 - `;` is required at the end of every statement
 - Indentation has no meaning (unlike Python-style syntax)
-- `try / catch / finally`, `throw;` rethrow, exception declarations and `throw` of exception values (decision 0059) are implemented. Async failures are handled by class, static and Task `on error` handlers, then `CallBuffer.onError`, then whole-Tick failure (decision 0065).
+- `try / catch / finally`, `throw;` rethrow, exception declarations and `throw` of exception values (decision 0059) are implemented. An exception propagates to the caller of a method, and one that escapes a Task's `run()` fails the `tick()` (decisions 0065 and 0088).
 
 
 ---
@@ -203,6 +203,8 @@ function main(args: string[]): int {
 
 
 ## Object / Tick / CallBuffer VM (Design Draft)
+
+> Decision 0088 step 5b (2026-12-08) removed `async`, the CallBuffer, Tick Quiescence and the class, static and Task `on error` handlers. Every method runs at the call site, and `tick()` calls `run()` of each running Task once. This section records the earlier draft; Volatile / Committed State is removed in step 5c. See language spec chapter 19 and VM spec chapter 8.
 
 
 Aloe's parallel execution model uses the **class Object as the ownership unit for Mutable State**.
@@ -510,7 +512,6 @@ Implemented compiler subset: fixed-length int[]/bool[]/byte[]/char[]/float[]/dec
 
 
 - Finalize the instruction set (opcodes) and AloeBC binary format
-- Implement the CallBuffer scheduler, VMThread pool, and Tick Quiescence
 - Implement Volatile / Committed State and Tick Commit
 - Implement Reference Counting / Reference Groups / Destruction Candidates
 - Implement a reference C# VM including a simple GC
@@ -519,7 +520,7 @@ Implemented compiler subset: fixed-length int[]/bool[]/byte[]/char[]/float[]/dec
 ### WASM
 
 
-The direct backend currently supports typed `int`, `float`, `bool`, `byte`, and UTF-16 code-unit `char` scalar values with structured control flow. Type-preserving identity casts for these scalar types are no-ops; `ifnot` cast fallbacks remain unsupported. `float` maps to IEEE 754 binary32 and supports arithmetic (`+`, `-`, `*`, `/`) and comparisons with `float`/`int`/`byte` operands; mixed arithmetic follows VM binary32 promotion, while mixed comparisons preserve int32 ordering. Non-finite values, division by zero, and multiplication/division underflow trap. Float modulo follows VM binary32 semantics, including signed zero and an infinite divisor returning the finite dividend; NaN operands and zero divisors trap. Decimal operations and numeric conversions remain unsupported. The backend also supports the implemented int32 arithmetic/bitwise subset; `byte` arithmetic promotes to checked int32, mixed `byte`/`int` comparisons use int semantics, and exported int parameters are checked against signed-int32 bounds and bool parameters against 0/1 and byte parameters against 0..255, while exported char parameters must be UTF-16 code units in 0..65535 (including surrogates); out-of-range i32 values trap. The no-argument `tick()`, `GC.require()`, and `GC.finish()` controls lower as no-ops while this subset has no heap objects or async call buffers. `GC.debug` bool state uses a private per-instance global initialized to false and persists across calls and writes completed before a trap; instances remain independent. Scalar `print` uses explicit synchronous `aloe.print_int(i64)`, `print_float(f32)`, `print_bool(i32)`, `print_byte(i32)` and `print_char(i32)` callbacks supplied by the host (decision 0029). Only used kinds are imported; each callback represents one output line, with formatting and destination controlled by the host. No-print modules remain import-free. GC phase/timing log output, host debug settings, other host runtime imports, arrays, and object values remain unsupported.
+The direct backend currently supports typed `int`, `float`, `bool`, `byte`, and UTF-16 code-unit `char` scalar values with structured control flow. Type-preserving identity casts for these scalar types are no-ops; `ifnot` cast fallbacks remain unsupported. `float` maps to IEEE 754 binary32 and supports arithmetic (`+`, `-`, `*`, `/`) and comparisons with `float`/`int`/`byte` operands; mixed arithmetic follows VM binary32 promotion, while mixed comparisons preserve int32 ordering. Non-finite values, division by zero, and multiplication/division underflow trap. Float modulo follows VM binary32 semantics, including signed zero and an infinite divisor returning the finite dividend; NaN operands and zero divisors trap. Decimal operations and numeric conversions remain unsupported. The backend also supports the implemented int32 arithmetic/bitwise subset; `byte` arithmetic promotes to checked int32, mixed `byte`/`int` comparisons use int semantics, and exported int parameters are checked against signed-int32 bounds and bool parameters against 0/1 and byte parameters against 0..255, while exported char parameters must be UTF-16 code units in 0..65535 (including surrogates); out-of-range i32 values trap. The no-argument `tick()`, `GC.require()`, and `GC.finish()` controls lower as no-ops while this subset has no heap objectss. `GC.debug` bool state uses a private per-instance global initialized to false and persists across calls and writes completed before a trap; instances remain independent. Scalar `print` uses explicit synchronous `aloe.print_int(i64)`, `print_float(f32)`, `print_bool(i32)`, `print_byte(i32)` and `print_char(i32)` callbacks supplied by the host (decision 0029). Only used kinds are imported; each callback represents one output line, with formatting and destination controlled by the host. No-print modules remain import-free. GC phase/timing log output, host debug settings, other host runtime imports, arrays, and object values remain unsupported.
 
 - Broaden direct WASM execution without going through an interpreter
 

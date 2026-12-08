@@ -129,7 +129,7 @@ class Store {
     construct(){this.value=new Integer(1);}
     public property Value:Integer {get{return this.value;}}
     public property Doubled:int {get{return this.value+this.value;}}
-    public async method update(query:Store):void {
+    public method update(query:Store):void {
         this.value=new Integer(21);print(query.Doubled);print(this.value+this.value);
     }
 }
@@ -139,7 +139,7 @@ function main(args:string[]):int {
     if(total==42 and store.Value==21){return store.Doubled;}return 0;
 }
 """;
-        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("2\n42\n"));
+        var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(42));Assert.That(result.Output,Is.EqualTo("42\n42\n"));
     }
 
     [Test]

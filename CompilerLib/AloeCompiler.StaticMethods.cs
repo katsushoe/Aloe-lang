@@ -30,7 +30,7 @@ public sealed partial class AloeCompiler
             var method = classInfo.SynchronousStaticMethods.FirstOrDefault(x => x.Name == member.Lexeme);
             if (method == null)
             {
-                ParseStaticAsyncMethodCallStatement(classInfo, member);
+                ParseStaticMethodCallStatement(classInfo, member);
                 return;
             }
             var result = ParseResolvedFunctionCall(member, method.Function, requireValue: false, isInstanceSelfCall: false);

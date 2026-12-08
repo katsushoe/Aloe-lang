@@ -11,10 +11,9 @@ public sealed partial class AloeCompiler
         IReadOnlyList<ParameterSignature> Parameters,
         ExprType ReturnType,
         string? ReturnClassName,
-        bool IsPublicAsync,
+        bool IsPublicSync,
         int BodyStart,
-        int BodyEnd,
-        bool IsPublicSync = false);
+        int BodyEnd);
 
     private sealed record TraitRequirement(string TraitName, AloeToken NameToken, FunctionSignature Contract);
 
@@ -31,7 +30,7 @@ public sealed partial class AloeCompiler
     {
         private readonly Dictionary<string, TraitSignature> _traits = new(StringComparer.Ordinal);
 
-        // trait Name [with A, B] { require method m(...): T; [public async|private|protected] method m(...): T { ... } }
+        // trait Name [with A, B] { require method m(...): T; [public|private|protected] method m(...): T { ... } }
         // A trait is also registered as an interface so trait types reuse interface assignability, casts and dispatch.
         private void CollectTraitSignature(ref int position)
         {
@@ -117,7 +116,6 @@ public sealed partial class AloeCompiler
         private void CollectTraitMethod(TraitSignature trait, InterfaceSignature view, ref int position)
         {
             var sawPublic = false;
-            var sawAsync = false;
             var start = TokenAt(position);
             while (TokenAt(position).Lexeme is "public" or "private" or "protected" or "async" or "static" or
                    "virtual" or "override" or "readonly")
@@ -125,22 +123,19 @@ public sealed partial class AloeCompiler
                 var modifier = TokenAt(position++);
                 if (modifier.Lexeme is "static" or "virtual" or "override" or "readonly")
                     throw Error(modifier, $"Trait methods cannot be {modifier.Lexeme}.");
+                if (modifier.Lexeme == "async")
+                    throw Error(modifier, AsyncRemovedMessage);
                 sawPublic |= modifier.Lexeme == "public";
-                sawAsync |= modifier.Lexeme == "async";
             }
             var methodToken = TokenAt(position++);
             if (methodToken.Lexeme != "method")
                 throw Error(methodToken.Kind == TokenKind.EndOfFile ? start : methodToken,
                     "Traits may declare only methods and 'require method' contracts; fields, constructors, properties and static members belong to classes.");
-            if (sawAsync && !sawPublic)
-                throw Error(methodToken, "Only public async trait methods may be async; private/protected trait methods are synchronous.");
 
             var name = ScanTraitMemberName(trait, ref position);
             var parameters = ScanTraitParameters(ref position);
             ExpectAt(ref position, TokenKind.Colon);
             var returnType = ScanType(ref position, allowVoid: true, out var returnClassName);
-            if (sawAsync && returnType != ExprType.Void)
-                throw Error(name, "public async methods must return void.");
             if (TokenAt(position).Kind != TokenKind.LBrace)
                 throw Error(TokenAt(position), "Trait methods need a body; use 'require method' for a contract the class must provide.");
             position++;
@@ -156,13 +151,13 @@ public sealed partial class AloeCompiler
                 position++;
             }
             var method = new TraitMethodSignature(trait.Name, name, parameters, returnType, returnClassName,
-                sawPublic && sawAsync, bodyStart, position - 1, IsPublicSync: sawPublic && !sawAsync);
+                sawPublic, bodyStart, position - 1);
             trait.Methods.Add(method);
             if (sawPublic)
             {
                 var contract = new FunctionSignature($"{trait.Name}.{name.Lexeme}", -1, parameters, returnType,
                     -1, -1, false, DeclaringClass: trait.Name, ReturnClassName: returnClassName,
-                    IsPublicAsync: sawAsync, IsVirtual: true, IsPublicSync: !sawAsync);
+                    IsVirtual: true, IsPublicSync: true);
                 view.Methods.RemoveAll(existing => existing.Name == name.Lexeme);
                 view.Methods.Add(new MethodSignature(name.Lexeme, contract));
             }
@@ -240,7 +235,7 @@ public sealed partial class AloeCompiler
             if (classInfo.Traits.Count == 0)
                 return;
             var closure = TraitClosure(classInfo.Traits);
-            var ownNames = classInfo.Methods.Concat(classInfo.StaticAsyncMethods).Concat(classInfo.SynchronousStaticMethods)
+            var ownNames = classInfo.Methods.Concat(classInfo.SynchronousStaticMethods)
                 .Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
             var chosen = new Dictionary<string, TraitMethodSignature>(StringComparer.Ordinal);
             foreach (var method in closure.SelectMany(trait => trait.Methods))
@@ -261,7 +256,7 @@ public sealed partial class AloeCompiler
             {
                 var function = new FunctionSignature($"{classInfo.Name}.{name}", _functions.Count, method.Parameters,
                     method.ReturnType, method.BodyStart, method.BodyEnd, false, DeclaringClass: classInfo.Name,
-                    ReturnClassName: method.ReturnClassName, IsPublicAsync: method.IsPublicAsync, DeclaringTrait: method.TraitName,
+                    ReturnClassName: method.ReturnClassName, DeclaringTrait: method.TraitName,
                     IsPublicSync: method.IsPublicSync);
                 _functions.Add(function);
                 classInfo.Methods.Add(new MethodSignature(name, function));

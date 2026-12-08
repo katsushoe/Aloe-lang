@@ -69,7 +69,7 @@ class Box {
     construct(values: string[]) { this.values = values; }
     public property First: string { get { return this.values[0]; } }
     public property Values: string[] { get { return this.values; } }
-    public async method update(values: string[], query: Box): void {
+    public method update(values: string[], query: Box): void {
         values[0] = "new"; print(query.First); print(values[0]);
     }
 }
@@ -83,7 +83,7 @@ function main(args: string[]): int {
 """;
         var result = Run(source);
         Assert.That(result.ExitCode, Is.EqualTo(42));
-        Assert.That(result.Output, Is.EqualTo("old\nnew\n"));
+        Assert.That(result.Output, Is.EqualTo("new\nnew\n"));
     }
 
     [Test]

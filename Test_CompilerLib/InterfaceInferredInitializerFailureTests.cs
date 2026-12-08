@@ -31,13 +31,13 @@ public sealed class InterfaceInferredInitializerFailureTests
         else
         {
             var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(source));
-            Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+            Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
         }
     }
 
     private static string Program(string type, string initial, string body, string handler, string after) => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { print("safe"); } }
+class C implements I { public method emit(): void { print("safe"); } }
 class Plain { }
 function source(): string { let fail: int = 1 / 0; return "never"; }
 function choose(flag: bool, input: {{type}}): int {

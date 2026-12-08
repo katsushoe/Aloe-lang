@@ -41,7 +41,7 @@ public sealed class InterfaceReferenceEqualityFlowTests
     {
         AssertSafe($$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 function choose(left: object): bool {
  delete left; let marker: object=new C();
@@ -65,7 +65,7 @@ function main(args: string[]): int {
     public void ExecutableOperandsUnboxingAndUnknownShadowsRetainCatch(string body)
     {
         var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(Source("object", "new C()", body)));
-        Assert.That(error!.Message, Does.Contain("Async member call requires a statically known class instance"));
+        Assert.That(error!.Message, Does.Contain("Member call requires a statically known class instance"));
     }
 
     [TestCase("left < right")]
@@ -77,7 +77,7 @@ function main(args: string[]): int {
 
     private static string Source(string type, string value, string body, string op = "==") => $$"""
 interface I { method emit(): void; }
-class C implements I { public async method emit(): void { } }
+class C implements I { public method emit(): void { } }
 class Plain { }
 function unknown(value: object): object { return value; }
 function unknownBool(): bool { return true; }
