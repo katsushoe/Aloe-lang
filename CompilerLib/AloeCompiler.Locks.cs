@@ -23,12 +23,11 @@ public sealed partial class AloeCompiler
             => PackagesValue != null && PackagesValue.TryGetValue(name, out var package) ? package : 0;
 
         /// <summary><c>lock (target) { ... }</c>: C# lock semantics (decision 0083). The VM releases the lock when an
-        /// exception leaves the block; the compiler emits LockExit on normal and early exits.</summary>
+        /// exception leaves the block; the compiler emits LockExit on normal and early exits. Direct WASM runs one thread,
+        /// so there LockEnter only checks the target (decision 0089).</summary>
         private bool ParseLockStatement()
         {
             var token = Advance(); // lock
-            if (_forWasm)
-                throw Error(token, "lock is not supported in direct WASM yet (decision 0083, migration step 6).");
             if (_currentFunction?.DeclaringStruct != null || _constructingStruct != null)
                 throw Error(token, "lock is not supported in struct code.");
             Expect(TokenKind.LParen);
@@ -109,8 +108,6 @@ public sealed partial class AloeCompiler
             var ownersToken = TokenAt(position);
             if (ownersToken.Lexeme != "owners" || ownersToken.Kind != TokenKind.Keyword)
                 return;
-            if (_forWasm)
-                throw Error(ownersToken, "owners is not supported in direct WASM yet (decision 0083, migration step 6).");
             position++;
             while (true)
             {
@@ -145,8 +142,6 @@ public sealed partial class AloeCompiler
         private void ValidateGuardedMember(AloeToken guardedToken, string memberKind, bool isStatic, bool isReadonly,
             bool isPublic, ClassSignature classInfo)
         {
-            if (_forWasm)
-                throw Error(guardedToken, "guarded is not supported in direct WASM yet (decision 0083, migration step 6).");
             switch (memberKind)
             {
                 case "field":
@@ -172,8 +167,6 @@ public sealed partial class AloeCompiler
         private bool ParseOwnStatement()
         {
             var token = Advance(); // own
-            if (_forWasm)
-                throw Error(token, "own is not supported in direct WASM yet (decision 0083, migration step 6).");
             if (_currentFunction?.DeclaringStruct != null || _constructingStruct != null)
                 throw Error(token, "own is not supported in struct code.");
             Expect(TokenKind.LParen);

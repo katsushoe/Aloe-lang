@@ -108,7 +108,7 @@ function main(args: string[]): int {
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function main(args: string[]): int { " + statement + " return 0; }"), statement);
         foreach (var statement in new[] { "var box = new Box(); var result = box == 1;", "var values = [1]; var result = values == true;", "var values = [1]; var result = values != \"one\";" })
             Assert.Throws<InvalidCastException>(() => Run(declarations + " function main(args: string[]): int { " + statement + " return 0; }"), statement);
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("class Box {} function main(args: string[]): int { var box = new Box(); if (box == box) { return 42; } return 0; }"));
+        Assert.DoesNotThrow(() => new Aloe.Aloe2Wasm.AloeWasmCompiler().Compile(new AloeCompiler().CompileForWasm("class Box {} function main(args: string[]): int { var box = new Box(); if (box == box) { return 42; } return 0; }"))); // decision 0089 (13a)
     }
 
     [Test]

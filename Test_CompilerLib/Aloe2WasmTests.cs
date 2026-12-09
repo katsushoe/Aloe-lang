@@ -846,9 +846,9 @@ function main(args: string[]): int {
         foreach (var body in new[] { "var value = args; return 0;", "args = args; return 0;" })
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { " + body + " }"));
         const string classSource = "class Box {} function main(args: string[]): int { return 0; }";
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(classSource));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(classSource)); // decision 0089 (13a)
         const string interfaceSource = "interface I { method run(): void; } function main(args: string[]): int { return 0; }";
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(interfaceSource));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(interfaceSource));
         const string unusedFunction = "function helper(value: decimal): void {} function main(args: string[]): int { return 0; }";
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(unusedFunction));
     }

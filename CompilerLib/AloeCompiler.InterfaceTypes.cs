@@ -67,8 +67,6 @@ public sealed partial class AloeCompiler
             var operatorToken = Advance();
             if (operandType == ExprType.Struct && IsExceptionValueType(operandClassName))
                 return ParseExceptionTypeTest(operatorToken);
-            if (_forWasm)
-                throw Error(operatorToken, "Reference type tests are unsupported by direct WASM.");
             if (operandType != ExprType.Object || IsPipeTypeName(operandClassName))
                 throw Error(operatorToken, "The 'is' operator requires a class/object/array reference operand.");
 
@@ -76,6 +74,7 @@ public sealed partial class AloeCompiler
             if (targetType != ExprType.Object)
                 throw Error(operatorToken, "The 'is' operator supports reference-type targets only.");
 
+            if (_forWasm) RequireWasmObjectCast(operatorToken, operandType, operandClassName, targetName);
             var descriptor = ReferenceCastDescriptor(operatorToken, targetName);
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(descriptor)));
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectTryCast);

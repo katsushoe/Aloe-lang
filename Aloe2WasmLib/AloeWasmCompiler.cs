@@ -41,8 +41,8 @@ public sealed partial class AloeWasmCompiler
                 // with an imported JS tag (decision 0086) this defined tag is tag 1
             });
         if (module.Code.Any(instruction => instruction.Opcode == EnumOpcode.Syscall &&
-            instruction.Operand0 is (int)EnumSyscall.GCSetDebug or (int)EnumSyscall.GCGetDebug))
-            WriteSection(output, 6, WriteGcDebugGlobalSection);
+            instruction.Operand0 is (int)EnumSyscall.GCSetDebug or (int)EnumSyscall.GCGetDebug) || layout.Exceptions?.Objects?.GlobalCount > 1)
+            WriteSection(output, 6, section => WriteGlobalSection(section, layout.Exceptions?.Objects));
         WriteSection(output, 7, section => WriteExportSection(section, module, printImports, layout));
         if (layout.UsesReferences) WriteSection(output, 12, section => WriteU32(section, 1)); // data count, required by array.new_data
         WriteSection(output, 10, section => WriteCodeSection(section, module, printImports, layout));
@@ -189,16 +189,6 @@ public sealed partial class AloeWasmCompiler
         }
     }
 
-    private static void WriteGcDebugGlobalSection(Stream s)
-    {
-        WriteU32(s, 1);
-        s.WriteByte(0x7F); // i32
-        s.WriteByte(0x01); // mutable; private global 0 stores this instance's GC.debug flag
-        s.WriteByte(0x41); // i32.const
-        s.WriteByte(0x00); // default VM settings start with debug disabled
-        s.WriteByte(0x0B); // initializer end
-    }
-
     private static void WriteCodeSection(Stream s, Module module, List<HostImport> printImports, Layout layout)
     {
         var wrappers = ExportWrappers(module, layout);
@@ -215,6 +205,7 @@ public sealed partial class AloeWasmCompiler
                 function.ReturnType == EnumValueKind.Float || module.Code.Skip(function.EntryIp).Take(
                     (functionIndex + 1 < module.Functions.Count ? module.Functions[functionIndex + 1].EntryIp : module.Code.Count) - function.EntryIp)
                     .Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 is (int)EnumSyscall.NumericToFloat or (int)EnumSyscall.ArrayGet ||
+                        MayProduceFloat(i) || // object fields, statics and calls (decision 0089)
                         i.Opcode == EnumOpcode.StructGet && i.Operand1 == (int)EnumValueKind.Float ||
                         i.Opcode == EnumOpcode.PushConst && (uint)i.Operand0 < (uint)module.Constants.Count && module.Constants[i.Operand0].Kind == EnumValueKind.Float ||
                         i.Opcode == EnumOpcode.Call && (uint)i.Operand0 < (uint)module.Functions.Count && module.Functions[i.Operand0].ReturnType == EnumValueKind.Float);
@@ -349,6 +340,11 @@ public sealed partial class AloeWasmCompiler
                         ip += consumed;
                         break;
                     }
+                    if (TryEmitObjectCast(s, module, ip, end, stack, firstRecord))
+                    {
+                        ip += 1; // the descriptor and its cast were lowered together
+                        break;
+                    }
                     if (TryEmitArrayCreate(s, module, ip, end, stack, firstHelper))
                     {
                         ip += 2; // type name, count and ArrayCreate were lowered together
@@ -441,7 +437,7 @@ public sealed partial class AloeWasmCompiler
                         if (stack.Count == 0) throw new InvalidOperationException("Print requires a scalar or string argument.");
                         var kind = stack.Pop();
                         EnsureValueType(kind, "print argument");
-                        if (IsArray(kind) || kind == EnumValueKind.Struct) throw new NotSupportedException("Direct WASM cannot print arrays or exception values.");
+                        if (IsArray(kind) || kind is EnumValueKind.Struct or EnumValueKind.Object) throw new NotSupportedException("Direct WASM cannot print arrays, objects or exception values.");
                         if (kind == EnumValueKind.String) EmitGc(s, 0x1B); // extern.convert_any
                         s.WriteByte(0x10); WriteU32(s, (uint)ImportIndex(printImports, PrintImport(kind), collectPrintImports));
                         break;
@@ -488,6 +484,7 @@ public sealed partial class AloeWasmCompiler
                         EmitProcessExit(s, stack, printImports, collectPrintImports);
                         break;
                     }
+                    if (TryEmitObjectSyscall(s, module, ip, stack, printImports.Count)) break;
                     throw new NotSupportedException("aloe2wasm v0.1 does not yet lower this Syscall; other runtime imports are pending.");
                 default:
                     throw new NotSupportedException($"aloe2wasm v0.1 does not support opcode {ins.Opcode}.");
@@ -987,7 +984,7 @@ public sealed partial class AloeWasmCompiler
         EnumValueKind.Byte => 0x7F, // i32, zero-extended byte
         EnumValueKind.Char => 0x7F, // i32, zero-extended UTF-16 code unit
         EnumValueKind.String => NullableReference(StringType),
-        EnumValueKind.Struct => NullableReference(RecordType),
+        EnumValueKind.Struct or EnumValueKind.Object => NullableReference(RecordType),
         _ when IsArray(kind) => NullableReference(ArrayType(kind)),
         _ => throw new NotSupportedException($"Unsupported WASM value kind {kind}.")
     };

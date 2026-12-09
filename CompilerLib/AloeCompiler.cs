@@ -243,8 +243,9 @@ namespace Aloe.CompilerLib
                 CollectFunctionSignatures();
                 CollectTaskFunctions();
                 // Decision 0086: a class that only declares extern static methods is a group of host imports.
-                if (_forWasm && (_classes.Values.Any(c => !IsExternOnlyClass(c)) || HasSourceStructTypes() || _interfaces.Count != 0))
-                    throw new AloeCompileException("Direct WASM source compilation does not support classes, structs or interfaces (except classes that only declare extern static methods).");
+                // Decision 0089 (13a): classes and interfaces compile to WasmGC records; other structs wait for 13c.
+                if (_forWasm && HasSourceStructTypes())
+                    throw new AloeCompileException("Direct WASM source compilation does not support struct types yet (decision 0089, part 13c).");
 
 
                 var main = _functions.SingleOrDefault(f => f.IsMain);
@@ -337,10 +338,10 @@ namespace Aloe.CompilerLib
                         .Select(slot => _localTypes.TryGetValue(slot, out var localType)
                             ? TypeMetadataKind(localType, _declaredLocals.GetValueOrDefault(slot)?.ClassName) : null).ToArray();
                     var returnKind = TypeMetadataKind(function.ReturnType, function.ReturnClassName);
-                    var canEmitTypes = (function.DeclaringClass == null || _forWasm && function.IsExtern) &&
+                    var canEmitTypes = (function.DeclaringClass == null || _forWasm) &&
                         (function.ReturnType == ExprType.Void || returnKind != null) && locals.All(kind => kind != null);
                     if (_forWasm && !canEmitTypes)
-                        throw new AloeCompileException($"Direct WASM source compilation requires Int/Float/Bool/Byte/Char/enum/string parameters, locals and returns, or arrays of them, in '{function.Name}'.");
+                        throw new AloeCompileException($"Direct WASM source compilation requires Int/Float/Bool/Byte/Char/enum/string/class/interface parameters, locals and returns, or arrays of the scalar and string types, in '{function.Name}'.");
                     if (canEmitTypes)
                     {
                         var kinds = locals.Select(kind => kind!.Value).ToArray();
@@ -1235,8 +1236,6 @@ namespace Aloe.CompilerLib
                             sawPublic = true; // decision 0085: an extern static method is public and synchronous
                         if (sawStatic && !sawPublic)
                             throw Error(token, "Only public static methods are supported by the current static method subset.");
-                        if (sawStatic && _forWasm && externToken == null)
-                            throw Error(token, "Static methods are unsupported by direct WASM.");
                         position++;
                         var methodName = TokenAt(position++);
                         if (methodName.Kind != TokenKind.Identifier)
@@ -4214,6 +4213,7 @@ namespace Aloe.CompilerLib
                 EmitIntConstant(GetFieldCount(classInfo.Name));
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectAllocate);
                 var objectSlot = _nextLocalSlot++;
+                if (_forWasm) DeclareWasmTemp(objectSlot, ExprType.Object, classInfo.Name);
                 Emit(EnumOpcode.StoreLocal, objectSlot);
 
                 Expect(TokenKind.LParen);
@@ -4261,6 +4261,7 @@ namespace Aloe.CompilerLib
                 for (var i = argumentIndex - 1; i >= 0; i--)
                 {
                     argumentSlots[i] = _nextLocalSlot++;
+                    if (_forWasm) DeclareWasmTemp(argumentSlots[i], constructor.Parameters[i].Type, constructor.Parameters[i].ClassName);
                     Emit(EnumOpcode.StoreLocal, argumentSlots[i]);
                 }
 
@@ -4500,6 +4501,7 @@ namespace Aloe.CompilerLib
                 ExprType.Char => EnumValueKind.Char,
                 ExprType.String when _forWasm => EnumValueKind.String,
                 ExprType.Struct when _forWasm => EnumValueKind.Struct, // exception values only (decision 0082)
+                ExprType.Object when _forWasm && IsWasmObjectType(className) => EnumValueKind.Object, // decision 0089 (13a)
                 ExprType.Object when _forWasm && className?.EndsWith("[]", StringComparison.Ordinal) == true &&
                     TryGetArrayElementType(className, out var element) => element switch
                 {
@@ -4909,6 +4911,10 @@ namespace Aloe.CompilerLib
 
             private void Emit(EnumOpcode opcode, int operand0)
                 => _code.Add(new Instruction(opcode, operand0));
+
+
+            private void Emit(EnumOpcode opcode, int operand0, int operand1)
+                => _code.Add(new Instruction(opcode, operand0, operand1));
 
 
             private int EmitPlaceholder(EnumOpcode opcode)

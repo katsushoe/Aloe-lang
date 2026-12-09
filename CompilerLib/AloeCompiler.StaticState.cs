@@ -78,7 +78,7 @@ public sealed partial class AloeCompiler
                     RequireAssignable(valueToken, field.Type, actual, field.ClassName, _lastExpressionClassName);
                     if (_position != field.InitializerEnd)
                         throw Error(Current, $"Expected ';' after the initializer of static field '{field.Name}'.");
-                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticFieldSet);
+                    EmitStaticFieldSet(start);
                 }
             }
             _position = resume;
@@ -113,7 +113,7 @@ public sealed partial class AloeCompiler
             var field = RequireDirectStaticField(Advance())!;
             EmitIntConstant(StaticTypeConstant(field.DeclaringClass));
             EmitIntConstant(field.Index);
-            Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticFieldGet);
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticFieldGet, WasmKindOperand(field.Type, field.ClassName));
             _lastExpressionClassName = field.ClassName;
             return field.Type;
         }
@@ -137,8 +137,12 @@ public sealed partial class AloeCompiler
             actual = AdaptByteLiteral(valueToken, field.Type, actual, start);
             RequireAssignable(valueToken, field.Type, actual, field.ClassName, _lastExpressionClassName);
             Expect(TokenKind.Semicolon);
-            Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticFieldSet);
+            EmitStaticFieldSet(start);
         }
+
+        // Direct WASM finds the type and field constants of the value that follows them (decision 0089); the VM ignores the operand.
+        private void EmitStaticFieldSet(int valueStart)
+            => Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticFieldSet, _forWasm ? _code.Count - (valueStart - 2) : 0);
 
         // Type.Member without a call: a public static property, or a rejected direct static field access.
         private bool IsStaticMemberAccess()

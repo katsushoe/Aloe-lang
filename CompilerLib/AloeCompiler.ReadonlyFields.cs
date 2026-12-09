@@ -12,8 +12,9 @@ public sealed partial class AloeCompiler
 
         private void EmitClassFieldRead(FieldSignature field, bool throughThis)
         {
+            // Direct WASM needs the field's kind to unbox it; the VM ignores the second operand.
             Emit(EnumOpcode.Syscall, (int)(field.Type == ExprType.Object && !IsPipeTypeName(field.ClassName)
-                ? EnumSyscall.ReferenceFieldGet : EnumSyscall.ObjectFieldGet));
+                ? EnumSyscall.ReferenceFieldGet : EnumSyscall.ObjectFieldGet), WasmKindOperand(field.Type, field.ClassName));
             _referenceTargetFieldRead = (field, throughThis);
         }
 

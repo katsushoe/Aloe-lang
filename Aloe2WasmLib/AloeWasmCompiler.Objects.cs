@@ -1,0 +1,346 @@
+﻿using Aloe.CommonLib;
+using Aloe.CommonLib.Constants;
+
+namespace Aloe.Aloe2Wasm;
+
+/// <summary>
+/// Decision 0089 (13a): class objects in direct WASM. An object is a record (the exception value array of decision 0082)
+/// whose first element is its class name and whose other elements are its fields; scalars are boxed. Virtual calls and
+/// type tests compare the class name with the names the bytecode descriptors list. Static fields are globals.
+/// Direct WASM runs one thread, so lock only checks its target.
+/// </summary>
+public sealed partial class AloeWasmCompiler
+{
+    private static readonly Failure InvalidReference = new("InvalidReferenceException", "Reference variable is invalid or does not identify a live heap object.");
+    private static readonly Failure InvalidLockTarget = new("InvalidReferenceException", "lock target is null or invalid.");
+    private static readonly Failure InvalidObjectCast = new("InvalidCastException", "Object is not a live reference compatible with the requested type.");
+
+    private const int AllocateObjectHelper = 0, GetFieldHelper = 1, SetFieldHelper = 2, RequireLiveHelper = 3, LockHelper = 4;
+
+    private static readonly int[] ObjectSyscalls =
+    {
+        (int)EnumSyscall.ObjectAllocate, (int)EnumSyscall.ObjectFieldGet, (int)EnumSyscall.ObjectFieldSet,
+        (int)EnumSyscall.ReferenceFieldGet, (int)EnumSyscall.ReferenceRequireLive, (int)EnumSyscall.InstanceDispatchCall, (int)EnumSyscall.InterfacePropertyDispatch,
+        (int)EnumSyscall.InstancePropertyGet, (int)EnumSyscall.StaticStateInit, (int)EnumSyscall.StaticFieldGet,
+        (int)EnumSyscall.StaticFieldSet, (int)EnumSyscall.StaticMemberInvoke, (int)EnumSyscall.ObjectCast,
+        (int)EnumSyscall.ObjectTryCast, (int)EnumSyscall.LockEnter, (int)EnumSyscall.LockExit
+    };
+
+    // ReferenceRequireLive also checks arrays, which need no object support; an object always appears in some function type.
+    private static bool UsesObjects(Module module)
+        => module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
+           module.Code.Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 != (int)EnumSyscall.ReferenceRequireLive && ObjectSyscalls.Contains(i.Operand0));
+
+    /// <summary>The object syscalls that can produce a float, so their functions need the float scratch locals.</summary>
+    private static bool MayProduceFloat(Instruction instruction)
+        => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 is (int)EnumSyscall.ObjectFieldGet or
+            (int)EnumSyscall.ReferenceFieldGet or (int)EnumSyscall.StaticFieldGet or (int)EnumSyscall.InstanceDispatchCall or
+            (int)EnumSyscall.InterfacePropertyDispatch or (int)EnumSyscall.InstancePropertyGet or (int)EnumSyscall.StaticMemberInvoke;
+
+    /// <summary>What a module with objects needs besides the exception layout.</summary>
+    private sealed class ObjectContext
+    {
+        /// <summary>The first object helper (see AllocateObjectHelper), relative to the first helper.</summary>
+        public int FirstHelper { get; init; }
+
+        /// <summary>The helper of each virtual-call descriptor (relative to the first helper), by its constant index.</summary>
+        public Dictionary<int, int> Dispatchers { get; } = new();
+
+        /// <summary>The first global of each type's static fields; global 0 is the GC.debug flag.</summary>
+        public Dictionary<string, int> StaticGlobals { get; } = new(StringComparer.Ordinal);
+
+        public int GlobalCount { get; set; } = 1;
+    }
+
+    private static int ConstantInt(Module module, Instruction instruction)
+    {
+        if (instruction.Opcode != EnumOpcode.PushConst || (uint)instruction.Operand0 >= (uint)module.Constants.Count ||
+            module.Constants[instruction.Operand0].Kind != EnumValueKind.Int)
+            throw new NotSupportedException("Direct WASM expects a constant operand before this object operation.");
+        return checked((int)module.Constants[instruction.Operand0].AsInt);
+    }
+
+    private static (string Class, int Function)[] DispatchEntries(string descriptor)
+        => descriptor.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => (entry[..entry.LastIndexOf('=')], int.Parse(entry[(entry.LastIndexOf('=') + 1)..])))
+            .ToArray();
+
+    /// <summary>Adds the object helpers, one dispatcher per virtual-call descriptor, and the static globals.</summary>
+    private static (int[] Parameters, int? Result, Action<Stream> Body)[] CreateObjectHelpers(Module module, ExceptionContext context, int firstHelper)
+    {
+        var objects = new ObjectContext { FirstHelper = firstHelper };
+        context.Objects = objects;
+        var record = NullableReference(RecordType);
+        var text = NullableReference(StringType);
+        var helpers = new List<(int[], int?, Action<Stream>)>
+        {
+            (new[] { text, I64 }, record, s => // a new object: its class name, then default fields
+            {
+                WriteU32(s, 1); WriteU32(s, 1); WriteValueType(s, record);
+                EmitLocal(s, 0x20, 1); s.WriteByte(0xA7); EmitI32(s, 1); s.WriteByte(0x6A); // i32.wrap_i64, i32.add
+                EmitGc(s, 0x07, RecordType); // array.new_default
+                EmitLocal(s, 0x22, 2);
+                EmitI32(s, 0); EmitLocal(s, 0x20, 0); EmitGc(s, 0x0E, RecordType); // array.set
+                EmitLocal(s, 0x20, 2);
+            }),
+            (new[] { record, I64 }, AnyRef, s => // a field
+            {
+                s.WriteByte(0);
+                EmitLocal(s, 0x20, 0); EmitLocal(s, 0x20, 1); s.WriteByte(0xA7); EmitI32(s, 1); s.WriteByte(0x6A);
+                EmitGc(s, 0x0B, RecordType); // array.get
+            }),
+            (new[] { record, I64, AnyRef }, null, s => // a field write
+            {
+                s.WriteByte(0);
+                EmitLocal(s, 0x20, 0); EmitLocal(s, 0x20, 1); s.WriteByte(0xA7); EmitI32(s, 1); s.WriteByte(0x6A);
+                EmitLocal(s, 0x20, 2); EmitGc(s, 0x0E, RecordType);
+            }),
+            (new[] { record }, record, s => // ReferenceRequireLive
+            {
+                s.WriteByte(0);
+                EmitLocal(s, 0x20, 0); s.WriteByte(0xD1); // ref.is_null
+                s.Write(new byte[] { 0x04, 0x40 }); EmitFailure(s, InvalidReference); s.WriteByte(0x0B);
+                EmitLocal(s, 0x20, 0);
+            }),
+            (new[] { AnyRef }, null, s => // LockEnter
+            {
+                s.WriteByte(0);
+                EmitLocal(s, 0x20, 0); s.WriteByte(0xD1);
+                s.Write(new byte[] { 0x04, 0x40 }); EmitFailure(s, InvalidLockTarget); s.WriteByte(0x0B);
+            })
+        };
+        for (var ip = 2; ip < module.Code.Count; ip++)
+        {
+            if (!IsSyscall(module.Code[ip], EnumSyscall.InstanceDispatchCall) && !IsSyscall(module.Code[ip], EnumSyscall.InterfacePropertyDispatch)) continue;
+            var descriptorIndex = ConstantInt(module, module.Code[ip - 2]);
+            if (objects.Dispatchers.ContainsKey(descriptorIndex)) continue;
+            var entries = DispatchEntries(module.Constants[descriptorIndex].AsString);
+            if (entries.Length == 0) throw new NotSupportedException("Direct WASM requires a non-empty dispatch descriptor.");
+            var target = module.Functions[entries[0].Function];
+            objects.Dispatchers.Add(descriptorIndex, firstHelper + helpers.Count);
+            helpers.Add((target.ParameterTypes.Select(ToWasmValueType).ToArray(), target.ReturnType is { } result ? ToWasmValueType(result) : null, s =>
+            {
+                s.WriteByte(0);
+                foreach (var (className, function) in entries)
+                {
+                    EmitClassNameTest(s, 0, new[] { className });
+                    s.Write(new byte[] { 0x04, 0x40 }); // if
+                    for (var parameter = 0; parameter < target.ParameterTypes.Count; parameter++) EmitLocal(s, 0x20, parameter);
+                    s.WriteByte(0x10); WriteU32(s, (uint)(context.FirstHelper - module.Functions.Count + function));
+                    s.WriteByte(0x0F); // return
+                    s.WriteByte(0x0B);
+                }
+                EmitFailure(s, null); // the compiler lists every class that can reach this call
+            }));
+        }
+        for (var ip = 2; ip < module.Code.Count; ip++)
+        {
+            if (!IsSyscall(module.Code[ip], EnumSyscall.StaticStateInit)) continue;
+            var type = ReferencedString(module, module.Code[ip - 2]);
+            if (objects.StaticGlobals.ContainsKey(type)) continue;
+            objects.StaticGlobals.Add(type, objects.GlobalCount);
+            objects.GlobalCount += ConstantInt(module, module.Code[ip - 1]);
+        }
+        return helpers.ToArray();
+    }
+
+    private static void WriteGlobalSection(Stream s, ObjectContext? objects)
+    {
+        WriteU32(s, (uint)(objects?.GlobalCount ?? 1));
+        s.Write(new byte[] { 0x7F, 0x01, 0x41, 0x00, 0x0B }); // global 0: GC.debug, initially false
+        for (var global = 1; global < (objects?.GlobalCount ?? 1); global++)
+            s.Write(new byte[] { AnyRef, 0x01, 0xD0, AnyRef, 0x0B }); // a static field: (mut anyref), ref.null any
+    }
+
+    /// <summary>Pushes 1 when the class name of the object in the local is one of the names.</summary>
+    private static void EmitClassNameTest(Stream s, int local, IEnumerable<string> names)
+    {
+        var context = RequireExceptions(s);
+        EmitI32(s, 0);
+        foreach (var name in names)
+        {
+            EmitLocal(s, 0x20, local);
+            EmitI32(s, 0); EmitGc(s, 0x0B, RecordType); EmitGc(s, 0x17, StringType); // array.get, ref.cast null string
+            EmitI32(s, context.Offset(name)); EmitI32(s, name.Length); EmitGc(s, 0x09, StringType, 0);
+            EmitHelperCall(s, context.FirstHelper, EqualHelper);
+            s.WriteByte(0x72); // i32.or
+        }
+    }
+
+    private static void EmitUnbox(Stream s, EnumValueKind kind)
+    {
+        switch (kind)
+        {
+            case EnumValueKind.Int: EmitGc(s, 0x16, IntBoxType); EmitGc(s, 0x02, IntBoxType, 0); break; // ref.cast, struct.get
+            case EnumValueKind.Float: EmitGc(s, 0x16, FloatBoxType); EmitGc(s, 0x02, FloatBoxType, 0); break;
+            case EnumValueKind.Bool or EnumValueKind.Byte or EnumValueKind.Char:
+                s.Write(new byte[] { 0xFB, 0x16, I31 }); EmitGc(s, 0x1E); break; // ref.cast i31, i31.get_u
+            case EnumValueKind.String: EmitGc(s, 0x16, StringType); break; // ref.cast: an unassigned string field traps (the VM fails too)
+            case EnumValueKind.Object or EnumValueKind.Struct: EmitGc(s, 0x17, RecordType); break;
+            case var array when IsArray(array): EmitGc(s, 0x17, ArrayType(array)); break;
+            default: throw new NotSupportedException($"Direct WASM does not support {kind} fields.");
+        }
+    }
+
+    private static ObjectContext RequireObjects(Stream s)
+        => RequireExceptions(s).Objects ?? throw new InvalidOperationException("Object code requires an object module.");
+
+    /// <summary>ObjectCast and ObjectTryCast with their descriptor constant at ip. Returns false for other code.</summary>
+    private static bool TryEmitObjectCast(Stream s, Module module, int ip, int end, Stack<EnumValueKind> stack, int scratchRecord)
+    {
+        if (ip + 1 >= end || module.Code[ip + 1] is not { Opcode: EnumOpcode.Syscall } next ||
+            next.Operand0 is not ((int)EnumSyscall.ObjectCast or (int)EnumSyscall.ObjectTryCast) ||
+            stack.Count == 0 || stack.Peek() != EnumValueKind.Object) return false;
+        var descriptor = module.Constants[module.Code[ip].Operand0].AsString;
+        var names = descriptor == "object" ? null
+            : descriptor.StartsWith("class:", StringComparison.Ordinal) ? descriptor[6..].Split('|')
+            : throw new NotSupportedException($"Direct WASM does not support the cast target '{descriptor}'.");
+        stack.Pop();
+        EmitLocal(s, 0x21, scratchRecord);
+        void Test()
+        {
+            EmitLocal(s, 0x20, scratchRecord); s.WriteByte(0xD1); // ref.is_null
+            s.Write(new byte[] { 0x04, I32 }); EmitI32(s, 0); s.WriteByte(0x05); // if (result i32) 0 else
+            if (names == null) EmitI32(s, 1); else EmitClassNameTest(s, scratchRecord, names);
+            s.WriteByte(0x0B);
+        }
+        if (next.Operand0 == (int)EnumSyscall.ObjectTryCast)
+        {
+            EmitLocal(s, 0x20, scratchRecord);
+            s.Write(new byte[] { 0xD0, (byte)RecordType }); // ref.null record
+            Test();
+            s.Write(new byte[] { 0x1C, 0x01 }); WriteValueType(s, NullableReference(RecordType)); // select
+            Test();
+            stack.Push(EnumValueKind.Object);
+            stack.Push(EnumValueKind.Bool);
+        }
+        else
+        {
+            Test();
+            s.WriteByte(0x45); // i32.eqz
+            EmitTrapIf(s, InvalidObjectCast);
+            EmitLocal(s, 0x20, scratchRecord);
+            stack.Push(EnumValueKind.Object);
+        }
+        return true;
+    }
+
+    private static void DropConstants(Stream s, Stack<EnumValueKind> stack, int count, string operation)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            RequirePop(stack, EnumValueKind.Int, operation);
+            s.WriteByte(0x1A); // drop
+        }
+    }
+
+    /// <summary>The object syscalls other than the casts. Returns false for other syscalls.</summary>
+    private static bool TryEmitObjectSyscall(Stream s, Module module, int ip, Stack<EnumValueKind> stack, int importCount)
+    {
+        var instruction = module.Code[ip];
+        var syscall = (EnumSyscall)instruction.Operand0;
+        if (!ObjectSyscalls.Contains(instruction.Operand0)) return false;
+        var objects = RequireObjects(s);
+        var first = RequireExceptions(s).FirstHelper + objects.FirstHelper;
+        switch (syscall)
+        {
+            case EnumSyscall.ObjectAllocate:
+                RequirePop(stack, EnumValueKind.Int, "ObjectAllocate");
+                RequirePop(stack, EnumValueKind.String, "ObjectAllocate");
+                EmitHelperCall(s, first, AllocateObjectHelper);
+                stack.Push(EnumValueKind.Object);
+                return true;
+            case EnumSyscall.ObjectFieldGet or EnumSyscall.ReferenceFieldGet:
+            {
+                var kind = (EnumValueKind)instruction.Operand1;
+                RequirePop(stack, EnumValueKind.Int, syscall.ToString());
+                RequirePop(stack, EnumValueKind.Object, syscall.ToString());
+                EmitHelperCall(s, first, GetFieldHelper);
+                EmitUnbox(s, kind);
+                stack.Push(kind);
+                return true;
+            }
+            case EnumSyscall.ObjectFieldSet:
+                if (stack.Count == 0) throw new InvalidOperationException("Stack underflow at ObjectFieldSet.");
+                EmitBox(s, stack.Pop());
+                RequirePop(stack, EnumValueKind.Int, "ObjectFieldSet");
+                RequirePop(stack, EnumValueKind.Object, "ObjectFieldSet");
+                EmitHelperCall(s, first, SetFieldHelper);
+                return true;
+            case EnumSyscall.ReferenceRequireLive:
+                RequirePop(stack, EnumValueKind.Object, "ReferenceRequireLive");
+                EmitHelperCall(s, first, RequireLiveHelper);
+                stack.Push(EnumValueKind.Object);
+                return true;
+            case EnumSyscall.LockEnter:
+                if (stack.Count == 0 || !IsReference(stack.Pop())) throw new NotSupportedException("lock requires a reference value.");
+                EmitHelperCall(s, first, LockHelper);
+                return true;
+            case EnumSyscall.LockExit:
+                if (stack.Count == 0 || !IsReference(stack.Pop())) throw new NotSupportedException("lock requires a reference value.");
+                s.WriteByte(0x1A);
+                return true;
+            case EnumSyscall.InstancePropertyGet:
+            {
+                var function = ConstantInt(module, module.Code[ip - 1]);
+                DropConstants(s, stack, 1, "InstancePropertyGet");
+                EmitCall(s, module, function, stack, importCount);
+                return true;
+            }
+            case EnumSyscall.InterfacePropertyDispatch when ConstantInt(module, module.Code[ip - 1]) != 0:
+                throw new NotSupportedException("Direct WASM does not support interface property setters.");
+            case EnumSyscall.InstanceDispatchCall or EnumSyscall.InterfacePropertyDispatch:
+            {
+                var descriptorIndex = ConstantInt(module, module.Code[ip - 2]);
+                var target = module.Functions[DispatchEntries(module.Constants[descriptorIndex].AsString)[0].Function];
+                DropConstants(s, stack, 2, syscall.ToString());
+                for (var i = target.ParameterTypes.Count - 1; i >= 0; i--)
+                    RequirePop(stack, target.ParameterTypes[i], syscall.ToString());
+                s.WriteByte(0x10); WriteU32(s, (uint)(RequireExceptions(s).FirstHelper + objects.Dispatchers[descriptorIndex]));
+                if (target.ReturnType is { } result) stack.Push(result);
+                return true;
+            }
+            case EnumSyscall.StaticMemberInvoke:
+            {
+                var function = ConstantInt(module, module.Code[ip - 4]);
+                DropConstants(s, stack, 4, "StaticMemberInvoke");
+                EmitCall(s, module, function, stack, importCount);
+                return true;
+            }
+            case EnumSyscall.StaticStateInit:
+                DropConstants(s, stack, 2, "StaticStateInit");
+                return true;
+            case EnumSyscall.StaticFieldGet:
+            {
+                var global = StaticGlobal(module, objects, ip - 2);
+                var kind = (EnumValueKind)instruction.Operand1;
+                DropConstants(s, stack, 2, "StaticFieldGet");
+                s.WriteByte(0x23); WriteU32(s, (uint)global); // global.get
+                EmitUnbox(s, kind);
+                stack.Push(kind);
+                return true;
+            }
+            case EnumSyscall.StaticFieldSet:
+            {
+                if (instruction.Operand1 <= 0) throw new NotSupportedException("Direct WASM requires the operand offset of StaticFieldSet.");
+                var global = StaticGlobal(module, objects, ip - instruction.Operand1);
+                if (stack.Count == 0) throw new InvalidOperationException("Stack underflow at StaticFieldSet.");
+                EmitBox(s, stack.Pop());
+                s.WriteByte(0x24); WriteU32(s, (uint)global); // global.set
+                DropConstants(s, stack, 2, "StaticFieldSet");
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>The global of the static field whose type and field constants start at ip.</summary>
+    private static int StaticGlobal(Module module, ObjectContext objects, int ip)
+    {
+        var type = ReferencedString(module, module.Code[ip]);
+        if (!objects.StaticGlobals.TryGetValue(type, out var first))
+            throw new NotSupportedException($"Direct WASM found no static state for '{type}'.");
+        return first + ConstantInt(module, module.Code[ip + 1]);
+    }
+}

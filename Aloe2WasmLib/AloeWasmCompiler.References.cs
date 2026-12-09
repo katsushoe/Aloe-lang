@@ -22,7 +22,7 @@ public sealed partial class AloeWasmCompiler
 
     private static bool IsArray(EnumValueKind kind) => kind is >= EnumValueKind.IntArray and <= EnumValueKind.StringArray;
 
-    private static bool IsReference(EnumValueKind kind) => kind is EnumValueKind.String or EnumValueKind.Struct || IsArray(kind);
+    private static bool IsReference(EnumValueKind kind) => kind is EnumValueKind.String or EnumValueKind.Struct or EnumValueKind.Object || IsArray(kind);
 
     private static bool HasReferenceSignature(FunctionInfo function)
         => function.ParameterTypes.Any(IsReference) || function.ReturnType is { } returnType && IsReference(returnType);
@@ -284,6 +284,7 @@ public sealed partial class AloeWasmCompiler
         {
             case EnumSyscall.ReferenceRequireLive:
                 // Arrays cannot be deleted or left uninitialized in direct WASM, so they are always live.
+                if (stack.Count != 0 && stack.Peek() == EnumValueKind.Object) return false; // objects (decision 0089)
                 if (stack.Count == 0 || !IsArray(stack.Peek()))
                     throw new NotSupportedException("Direct WASM supports reference checks only for arrays.");
                 return true;

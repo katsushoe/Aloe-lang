@@ -40,6 +40,8 @@ public sealed partial class AloeWasmCompiler
             var layout = UsesExceptions(module) ? new(ExceptionGcTypeCount, CreateExceptionHelpers(), new ExceptionContext(module))
                 : AloeWasmCompiler.UsesReferences(module) ? new Layout(GcTypeCount, AloeWasmCompiler.Helpers, null)
                 : new Layout(0, Array.Empty<(int[], int?, Action<Stream>)>(), null);
+            if (UsesObjects(module)) // decision 0089: objects use the exception layout
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateObjectHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (!NeedsStringBuilders(module, layout)) return layout;
             return layout with { Helpers = layout.Helpers.Concat(StringBuilderHelpers).ToArray(), StringBuilders = layout.Helpers.Length };
         }
@@ -77,6 +79,9 @@ public sealed partial class AloeWasmCompiler
         /// <summary>The imported WebAssembly.JSTag that catches exceptions thrown by extern implementations, or -1.</summary>
         public int JsTag { get; } = -1;
 
+        /// <summary>Objects, static fields and virtual calls (decision 0089), or null.</summary>
+        public ObjectContext? Objects { get; set; }
+
         /// <summary>Set once the print imports are known.</summary>
         public int FirstHelper { get; set; }
 
@@ -106,7 +111,8 @@ public sealed partial class AloeWasmCompiler
 
     private static bool UsesExceptions(Module module)
         => module.Code.Any(i => i.Opcode is EnumOpcode.TryBegin or EnumOpcode.StructCreate || IsSyscall(i, EnumSyscall.ExceptionThrow)) ||
-           module.Functions.Any(f => f.ReturnType == EnumValueKind.Struct || f.LocalTypes.Contains(EnumValueKind.Struct));
+           module.Functions.Any(f => f.ReturnType == EnumValueKind.Struct || f.LocalTypes.Contains(EnumValueKind.Struct)) ||
+           UsesObjects(module);
 
     private static bool IsSyscall(Instruction instruction, EnumSyscall syscall)
         => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 == (int)syscall;
@@ -298,7 +304,8 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Int: EmitGc(s, 0x00, IntBoxType); break; // struct.new
             case EnumValueKind.Float: EmitGc(s, 0x00, FloatBoxType); break;
             case EnumValueKind.Bool or EnumValueKind.Byte or EnumValueKind.Char: EmitGc(s, 0x1C); break; // ref.i31
-            case EnumValueKind.String: break;
+            case EnumValueKind.String or EnumValueKind.Object or EnumValueKind.Struct: break;
+            case var array when IsArray(array): break;
             default: throw new NotSupportedException($"Direct WASM does not support {kind} exception fields.");
         }
     }

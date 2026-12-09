@@ -387,11 +387,12 @@ function main(args: string[]): int {
         Assert.That(AloeBcCodec.Write(AloeBcCodec.Read(bytes)), Is.EqualTo(bytes));
     }
 
-    [TestCase("function main(args: string[]): int { var xs = [1]; lock (xs) { } return 0; }", "lock is not supported in direct WASM")]
-    [TestCase("class C { guarded field n: int; }\nfunction main(args: string[]): int { return 0; }", "guarded is not supported in direct WASM")]
-    [TestCase("class C owners D { }\nclass D { }\nfunction main(args: string[]): int { return 0; }", "owners is not supported in direct WASM")]
-    public void DirectWasm_RejectsTheLockModel(string source, string message)
-        => Assert.That(Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(source))!.Message, Does.Contain(message));
+    [TestCase("function main(args: string[]): int { var xs = [1]; lock (xs) { } return 0; }")]
+    [TestCase("class C { guarded field n: int; }\nfunction main(args: string[]): int { return 0; }")]
+    [TestCase("class C owners D { }\nclass D { }\nfunction main(args: string[]): int { return 0; }")]
+    public void DirectWasm_AcceptsTheLockModel(string source)
+        // Decision 0089 (13a, migration step 6): the compile-time checks apply as in the VM; lock only checks its target.
+        => Assert.DoesNotThrow(() => new Aloe.Aloe2Wasm.AloeWasmCompiler().Compile(new AloeCompiler().CompileForWasm(source)));
 
     [TestCase("lock")]
     [TestCase("own")]

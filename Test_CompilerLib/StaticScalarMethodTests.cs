@@ -157,8 +157,8 @@ function main(args: string[]): int { return 0; }
         => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class Utility { public static method answer(): int { return 42; } public static method answer(): void { } } function main(args: string[]): int { return 0; }"));
 
     [Test]
-    public void DirectWasmRemainsUnsupported()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm("class Utility { public static method answer(): int { return 42; } } function main(args: string[]): int { return Utility.answer(); }"));
+    public void DirectWasmCompilesSinceDecision0089()
+        => Assert.DoesNotThrow(()=>new Aloe.Aloe2Wasm.AloeWasmCompiler().Compile(new AloeCompiler().CompileForWasm("class Utility { public static method answer(): int { return 42; } } function main(args: string[]): int { return Utility.answer(); }")));
 
     private static void AssertResult(string source) => Assert.That(Run(source).Exit,Is.EqualTo(42));
     private static AloeValue RunValue(string source)

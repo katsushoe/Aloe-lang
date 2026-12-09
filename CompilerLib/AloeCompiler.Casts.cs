@@ -16,7 +16,8 @@ public sealed partial class AloeCompiler
                 var token = Advance();
                 var sourceName = _lastExpressionClassName;
                 var targetType = ParseTypeName(out var targetName);
-                if (_forWasm && !(type == ExprType.Struct && targetType == ExprType.Struct))
+                if (_forWasm && !(type == ExprType.Struct && targetType == ExprType.Struct) &&
+                    !(type == ExprType.Object && targetType == ExprType.Object && IsWasmObjectType(sourceName)))
                 {
                     if (targetType != type || targetType is not (ExprType.Int or ExprType.Float or
                         ExprType.Bool or ExprType.Byte or ExprType.Char))
@@ -49,6 +50,7 @@ public sealed partial class AloeCompiler
                 }
                 if (type != ExprType.Object) throw Error(token, "Reference casts require a class/object/array operand or a primitive boxed to object.");
                 if (targetType != ExprType.Object) throw Error(token, "This cast subset supports class/object/array targets only.");
+                if (_forWasm) RequireWasmObjectCast(token, type, sourceName, targetName);
                 var descriptor = ReferenceCastDescriptor(token, targetName);
                 Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(descriptor)));
                 if (Current.Lexeme == "ifnot")
