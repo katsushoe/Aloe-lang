@@ -72,10 +72,6 @@ public sealed class TaskSourceTests
     public void DeletedAliasCannotStartReplacementTask()
         => Assert.Throws<InvalidReferenceException>(()=>Run("task Worker { method run(): void { } } function main(args: string[]): int { var worker=new Worker(); var alias=worker; delete worker; var replacement=new Worker(); alias.start(); return 0; }"));
 
-    [Test]
-    public void DirectWasmContinuesToRejectTaskPrograms()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm("task Worker { method run(): void { } } function main(args: string[]): int { return 0; }"));
-
     private static List<string> Run(string source)
     {
         var module = AloeBcCodec.Read(AloeBcCodec.Write(new AloeCompiler().Compile(source))); var vm = new AloeVm(module);

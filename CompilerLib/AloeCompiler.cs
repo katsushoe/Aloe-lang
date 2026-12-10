@@ -238,7 +238,6 @@ namespace Aloe.CompilerLib
                 if (_tokens.Any(token => token.Kind == TokenKind.Keyword && token.Lexeme == "task"))
                 {
                     _taskDeclarations = TaskDeclarationReader.Read(_tokens);
-                    if (_forWasm) throw new AloeCompileException("Direct WASM source compilation does not support Tasks.");
                 }
                 CollectFunctionSignatures();
                 CollectTaskFunctions();
@@ -4501,6 +4500,7 @@ namespace Aloe.CompilerLib
                 ExprType.Char => EnumValueKind.Char,
                 ExprType.String when _forWasm => EnumValueKind.String,
                 ExprType.Struct when _forWasm => EnumValueKind.Struct, // exception values only (decision 0082)
+                ExprType.Task when _forWasm => EnumValueKind.Task, // decision 0090 (13b)
                 ExprType.Object when _forWasm && IsWasmObjectType(className) => EnumValueKind.Object, // decision 0089 (13a)
                 ExprType.Object when _forWasm && className?.EndsWith("[]", StringComparison.Ordinal) == true &&
                     TryGetArrayElementType(className, out var element) => element switch

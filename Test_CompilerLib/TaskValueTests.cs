@@ -187,11 +187,12 @@ public sealed class TaskValueTests
     }
 
     [Test]
-    public void DirectWasmRejectsTaskTypeMetadata()
+    public void DirectWasmLowersTaskLocalsAsRecords()
     {
+        // Decision 0090 (13b): a Task local is a nullable record reference in direct WASM.
         var module = new Module(Array.Empty<AloeValue>(), new[] { new Instruction(EnumOpcode.Return) },
             new[] { new FunctionInfo("main", 0, Array.Empty<EnumValueKind>(), new[] { EnumValueKind.Task }, null) }, 0);
-        Assert.Throws<NotSupportedException>(() => new Aloe.Aloe2Wasm.AloeWasmCompiler().Compile(module));
+        Assert.That(new Aloe.Aloe2Wasm.AloeWasmCompiler().Compile(module), Is.Not.Empty);
     }
 
     private static AloeValue Allocate(AloeVm vm) { vm.Push(AloeValue.FromString("Worker")); vm.InvokeSyscall(EnumSyscall.TaskAllocate); return vm.Pop(); }

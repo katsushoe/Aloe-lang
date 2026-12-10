@@ -22,7 +22,7 @@ public sealed partial class AloeWasmCompiler
 
     private static bool IsArray(EnumValueKind kind) => kind is >= EnumValueKind.IntArray and <= EnumValueKind.StringArray;
 
-    private static bool IsReference(EnumValueKind kind) => kind is EnumValueKind.String or EnumValueKind.Struct or EnumValueKind.Object || IsArray(kind);
+    private static bool IsReference(EnumValueKind kind) => kind is EnumValueKind.String or EnumValueKind.Struct or EnumValueKind.Object or EnumValueKind.Task || IsArray(kind);
 
     private static bool HasReferenceSignature(FunctionInfo function)
         => function.ParameterTypes.Any(IsReference) || function.ReturnType is { } returnType && IsReference(returnType);

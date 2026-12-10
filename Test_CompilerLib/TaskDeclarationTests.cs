@@ -126,12 +126,12 @@ class State { }
 
     [TestCase(false)]
     [TestCase(true)]
-    public void ValidTaskDeclarationsCompileForVmAndRejectDirectWasm(bool wasm)
+    public void ValidTaskDeclarationsCompileForVmAndDirectWasm(bool wasm)
     {
         var compiler=new AloeCompiler();
         const string source="task Worker { method run(): void { } } function main(args: string[]): int { return 0; }";
-        if(wasm) Assert.Throws<AloeCompileException>(()=>compiler.CompileForWasm(source));
-        else Assert.That(compiler.Compile(source).TaskTypes.Count,Is.EqualTo(1));
+        // Decision 0090 (13b): direct WASM accepts Tasks.
+        Assert.That((wasm ? compiler.CompileForWasm(source) : compiler.Compile(source)).TaskTypes.Count,Is.EqualTo(1));
     }
 
     [Test]

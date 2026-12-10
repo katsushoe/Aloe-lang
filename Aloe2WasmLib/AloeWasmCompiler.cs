@@ -15,7 +15,6 @@ public sealed partial class AloeWasmCompiler
     public byte[] Compile(Module module)
     {
         ArgumentNullException.ThrowIfNull(module);
-        if (module.TaskTypes.Count != 0) throw new NotSupportedException("Direct WASM does not support Task entry metadata.");
         ValidateModule(module);
 
         var layout = Layout.Create(module);
@@ -213,9 +212,11 @@ public sealed partial class AloeWasmCompiler
             var records = layout.Exceptions == null ? 0 // one for type tests and casts, and one per try
                 : 1 + Enumerable.Range(function.EntryIp, functionEnd - function.EntryIp).Count(ip => module.Code[ip].Opcode == EnumOpcode.TryBegin);
             var usesLog = Enumerable.Range(function.EntryIp, functionEnd - function.EntryIp).Any(ip => IsSyscall(module.Code[ip], EnumSyscall.LogWrite));
-            WriteLocals(body, function, usesScratch, usesFloat, records, usesLog);
+            var stamps = layout.Exceptions?.Tasks == null ? 0 : records - 1; // decision 0090: one per try
+            WriteLocals(body, function, usesScratch, usesFloat, records, usesLog, stamps);
             var firstRecord = function.LocalCount + (usesScratch ? 2 : 0) + (usesFloat ? 7 : 0);
-            EmitFunctionBody(body, module, functionIndex, printImports, firstRecord: firstRecord, textScratch: firstRecord + records);
+            EmitFunctionBody(body, module, functionIndex, printImports, firstRecord: firstRecord, textScratch: firstRecord + records,
+                firstStamp: firstRecord + records + (usesLog ? 1 : 0));
             if (layout.Exceptions != null) body.WriteByte(0x00); // unreachable: every path has returned or thrown
             body.WriteByte(0x0B); // function end
 
@@ -278,7 +279,7 @@ public sealed partial class AloeWasmCompiler
     private static bool IsBitwise(EnumOpcode opcode) => opcode is EnumOpcode.BitAnd or EnumOpcode.BitOr
         or EnumOpcode.BitXor or EnumOpcode.BitNot or EnumOpcode.BitShiftLeft or EnumOpcode.BitShiftRight;
 
-    private static void WriteLocals(Stream s, FunctionInfo f, bool usesScratch, bool usesFloat, int records, bool usesText = false)
+    private static void WriteLocals(Stream s, FunctionInfo f, bool usesScratch, bool usesFloat, int records, bool usesText = false, int stamps = 0)
     {
         var nonParameters = f.LocalTypes.Skip(f.ParameterCount).ToArray();
         var groups = new List<(uint Count, int Type)>();
@@ -297,6 +298,7 @@ public sealed partial class AloeWasmCompiler
         if (usesFloat) groups.Add((2, 0x7C));
         if (records > 0) groups.Add(((uint)records, NullableReference(RecordType)));
         if (usesText) groups.Add((1, NullableReference(StringType))); // the text passed to aloe.log
+        if (stamps > 0) groups.Add(((uint)stamps, I64)); // the clock value at each try (decision 0090)
         WriteU32(s, (uint)groups.Count);
         foreach (var g in groups)
         {
@@ -306,7 +308,7 @@ public sealed partial class AloeWasmCompiler
     }
 
     private static void EmitFunctionBody(Stream s, Module module, int functionIndex,
-        List<HostImport> printImports, bool collectPrintImports = false, int firstRecord = 0, int textScratch = 0)
+        List<HostImport> printImports, bool collectPrintImports = false, int firstRecord = 0, int textScratch = 0, int firstStamp = 0)
     {
         var function = module.Functions[functionIndex];
         var start = function.EntryIp;
@@ -322,7 +324,8 @@ public sealed partial class AloeWasmCompiler
         EmitScalarParameterGuards(s, function);
         var stack = new Stack<EnumValueKind>();
         var controls = new Stack<ControlFrame>();
-        var catches = FindCatchClauses(module, start, end, firstRecord + 1);
+        var catches = FindCatchClauses(module, start, end, firstRecord + 1, firstStamp);
+        var tries = 0;
         var firstHelper = printImports.Count + module.Functions.Count;
         for (var ip = start; ip < end; ip++)
         {
@@ -407,6 +410,8 @@ public sealed partial class AloeWasmCompiler
                     RequirePop(stack, EnumValueKind.Bool, "BrIf");
                     s.WriteByte(0x0D); WriteU32(s, BranchLabel(controls, ins.Operand0)); break;
                 case EnumOpcode.TryBegin:
+                    if (Exceptions(s)?.Tasks is { } tasks) EmitTryStamp(s, tasks, firstStamp + tries);
+                    tries++;
                     EmitTryBegin(s, controls, stack.Count); break;
                 case EnumOpcode.TryEnd:
                     EmitSyntheticEnd(s, controls, stack); break;
@@ -437,6 +442,11 @@ public sealed partial class AloeWasmCompiler
                         if (stack.Count == 0) throw new InvalidOperationException("Print requires a scalar or string argument.");
                         var kind = stack.Pop();
                         EnsureValueType(kind, "print argument");
+                        if (kind == EnumValueKind.Task)
+                        {
+                            EmitTaskText(s, firstRecord, firstHelper);
+                            kind = EnumValueKind.String;
+                        }
                         if (IsArray(kind) || kind is EnumValueKind.Struct or EnumValueKind.Object) throw new NotSupportedException("Direct WASM cannot print arrays, objects or exception values.");
                         if (kind == EnumValueKind.String) EmitGc(s, 0x1B); // extern.convert_any
                         s.WriteByte(0x10); WriteU32(s, (uint)ImportIndex(printImports, PrintImport(kind), collectPrintImports));
@@ -458,6 +468,11 @@ public sealed partial class AloeWasmCompiler
                     {
                         s.WriteByte(0x23); WriteU32(s, 0); // global.get
                         stack.Push(EnumValueKind.Bool);
+                        break;
+                    }
+                    if (ins.Operand0 == (int)EnumSyscall.Tick && Exceptions(s)?.Tasks is { } tickTasks)
+                    {
+                        EmitCallHelper(s, tickTasks.Tick); // decision 0090
                         break;
                     }
                     if (ins.Operand0 is (int)EnumSyscall.Tick or (int)EnumSyscall.GCRequire or (int)EnumSyscall.GCFinish)
@@ -484,6 +499,7 @@ public sealed partial class AloeWasmCompiler
                         EmitProcessExit(s, stack, printImports, collectPrintImports);
                         break;
                     }
+                    if (TryEmitTaskSyscall(s, module, ip, stack)) break;
                     if (TryEmitObjectSyscall(s, module, ip, stack, printImports.Count)) break;
                     throw new NotSupportedException("aloe2wasm v0.1 does not yet lower this Syscall; other runtime imports are pending.");
                 default:
@@ -984,7 +1000,7 @@ public sealed partial class AloeWasmCompiler
         EnumValueKind.Byte => 0x7F, // i32, zero-extended byte
         EnumValueKind.Char => 0x7F, // i32, zero-extended UTF-16 code unit
         EnumValueKind.String => NullableReference(StringType),
-        EnumValueKind.Struct or EnumValueKind.Object => NullableReference(RecordType),
+        EnumValueKind.Struct or EnumValueKind.Object or EnumValueKind.Task => NullableReference(RecordType),
         _ when IsArray(kind) => NullableReference(ArrayType(kind)),
         _ => throw new NotSupportedException($"Unsupported WASM value kind {kind}.")
     };

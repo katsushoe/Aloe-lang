@@ -28,12 +28,12 @@ public sealed partial class AloeWasmCompiler
 
     // ReferenceRequireLive also checks arrays, which need no object support; an object always appears in some function type.
     private static bool UsesObjects(Module module)
-        => module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
+        => UsesTasks(module) || module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
            module.Code.Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 != (int)EnumSyscall.ReferenceRequireLive && ObjectSyscalls.Contains(i.Operand0));
 
     /// <summary>The object syscalls that can produce a float, so their functions need the float scratch locals.</summary>
     private static bool MayProduceFloat(Instruction instruction)
-        => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 is (int)EnumSyscall.ObjectFieldGet or
+        => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 is (int)EnumSyscall.ObjectFieldGet or (int)EnumSyscall.TaskFieldGet or
             (int)EnumSyscall.ReferenceFieldGet or (int)EnumSyscall.StaticFieldGet or (int)EnumSyscall.InstanceDispatchCall or
             (int)EnumSyscall.InterfacePropertyDispatch or (int)EnumSyscall.InstancePropertyGet or (int)EnumSyscall.StaticMemberInvoke;
 
@@ -50,6 +50,15 @@ public sealed partial class AloeWasmCompiler
         public Dictionary<string, int> StaticGlobals { get; } = new(StringComparer.Ordinal);
 
         public int GlobalCount { get; set; } = 1;
+
+        /// <summary>Globals that are not static fields: their value type and initial i64 (decision 0090).</summary>
+        public Dictionary<int, (int Type, long Initial)> TypedGlobals { get; } = new();
+
+        public int AddGlobal(int type, long initial)
+        {
+            TypedGlobals.Add(GlobalCount, (type, initial));
+            return GlobalCount++;
+        }
     }
 
     private static int ConstantInt(Module module, Instruction instruction)
@@ -149,7 +158,17 @@ public sealed partial class AloeWasmCompiler
         WriteU32(s, (uint)(objects?.GlobalCount ?? 1));
         s.Write(new byte[] { 0x7F, 0x01, 0x41, 0x00, 0x0B }); // global 0: GC.debug, initially false
         for (var global = 1; global < (objects?.GlobalCount ?? 1); global++)
+        {
+            if (objects!.TypedGlobals.TryGetValue(global, out var typed))
+            {
+                WriteValueType(s, typed.Type); s.WriteByte(0x01);
+                if (typed.Type == I64) { s.WriteByte(0x42); WriteS64(s, typed.Initial); }
+                else { s.WriteByte(0xD0); s.WriteByte((byte)(typed.Type & 0xFF)); } // ref.null of the record type
+                s.WriteByte(0x0B);
+                continue;
+            }
             s.Write(new byte[] { AnyRef, 0x01, 0xD0, AnyRef, 0x0B }); // a static field: (mut anyref), ref.null any
+        }
     }
 
     /// <summary>Pushes 1 when the class name of the object in the local is one of the names.</summary>
@@ -176,7 +195,7 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Bool or EnumValueKind.Byte or EnumValueKind.Char:
                 s.Write(new byte[] { 0xFB, 0x16, I31 }); EmitGc(s, 0x1E); break; // ref.cast i31, i31.get_u
             case EnumValueKind.String: EmitGc(s, 0x16, StringType); break; // ref.cast: an unassigned string field traps (the VM fails too)
-            case EnumValueKind.Object or EnumValueKind.Struct: EmitGc(s, 0x17, RecordType); break;
+            case EnumValueKind.Object or EnumValueKind.Struct or EnumValueKind.Task: EmitGc(s, 0x17, RecordType); break;
             case var array when IsArray(array): EmitGc(s, 0x17, ArrayType(array)); break;
             default: throw new NotSupportedException($"Direct WASM does not support {kind} fields.");
         }

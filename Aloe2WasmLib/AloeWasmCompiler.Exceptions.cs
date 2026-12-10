@@ -42,6 +42,8 @@ public sealed partial class AloeWasmCompiler
                 : new Layout(0, Array.Empty<(int[], int?, Action<Stream>)>(), null);
             if (UsesObjects(module)) // decision 0089: objects use the exception layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateObjectHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesTasks(module)) // decision 0090: Tasks use the object layout
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateTaskHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (!NeedsStringBuilders(module, layout)) return layout;
             return layout with { Helpers = layout.Helpers.Concat(StringBuilderHelpers).ToArray(), StringBuilders = layout.Helpers.Length };
         }
@@ -82,6 +84,9 @@ public sealed partial class AloeWasmCompiler
         /// <summary>Objects, static fields and virtual calls (decision 0089), or null.</summary>
         public ObjectContext? Objects { get; set; }
 
+        /// <summary>The Task runtime (decision 0090), or null.</summary>
+        public TaskContext? Tasks { get; set; }
+
         /// <summary>Set once the print imports are known.</summary>
         public int FirstHelper { get; set; }
 
@@ -107,7 +112,8 @@ public sealed partial class AloeWasmCompiler
     /// <summary>An open WASM block. Synthetic frames do not exist in AloeBC, so branches skip them.</summary>
     private readonly record struct ControlFrame(int Height, bool Synthetic = false, int CaughtLocal = -1);
 
-    private sealed record CatchClause(int Local, string? Descriptor, bool IsFirst);
+    /// <summary>IsCleanup: a finally handler of a Task module; Stamp: the clock local of its try (decision 0090).</summary>
+    private sealed record CatchClause(int Local, string? Descriptor, bool IsFirst, bool IsCleanup = false, int Stamp = 0);
 
     private static bool UsesExceptions(Module module)
         => module.Code.Any(i => i.Opcode is EnumOpcode.TryBegin or EnumOpcode.StructCreate || IsSyscall(i, EnumSyscall.ExceptionThrow)) ||
@@ -183,7 +189,7 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x00); // unreachable
     }
 
-    private static Dictionary<int, CatchClause> FindCatchClauses(Module module, int start, int end, int firstLocal)
+    private static Dictionary<int, CatchClause> FindCatchClauses(Module module, int start, int end, int firstLocal, int firstStamp = 0)
     {
         var clauses = new Dictionary<int, CatchClause>();
         for (var ip = start; ip < end; ip++)
@@ -194,8 +200,10 @@ public sealed partial class AloeWasmCompiler
                 throw new NotSupportedException("Direct WASM requires a catch table for TryBegin.");
             for (var entry = table; entry < end && module.Code[entry].Opcode == EnumOpcode.TryCatch; entry++)
                 clauses.Add(module.Code[entry].Operand0, new CatchClause(firstLocal,
-                    module.Code[entry].Operand1 == 0 ? null : module.Constants[module.Code[entry].Operand1 - 1].AsString, entry == table));
+                    module.Code[entry].Operand1 is 0 or AloeCatchDescriptor.Cleanup ? null : module.Constants[module.Code[entry].Operand1 - 1].AsString,
+                    entry == table, module.Code[entry].Operand1 == AloeCatchDescriptor.Cleanup, firstStamp));
             firstLocal++;
+            firstStamp++;
         }
         return clauses;
     }
@@ -221,10 +229,13 @@ public sealed partial class AloeWasmCompiler
     {
         EmitSyntheticEnd(s, controls, stack); // the handler block, or the previous clause
         if (clause.IsFirst) EmitLocal(s, 0x21, clause.Local);
-        if (clause.Descriptor == null) s.WriteByte(0x02);
+        var tasks = Exceptions(s)?.Tasks;
+        if (clause.Descriptor == null && (tasks == null || clause.IsCleanup)) s.WriteByte(0x02);
         else
         {
-            EmitCatchTest(s, clause);
+            if (clause.Descriptor == null) EmitI32(s, 1);
+            else EmitCatchTest(s, clause);
+            if (tasks != null) EmitTaskCatchCondition(s, clause, tasks);
             s.WriteByte(0x04);
         }
         s.WriteByte(0x40);
@@ -238,7 +249,8 @@ public sealed partial class AloeWasmCompiler
         var caught = controls.Peek().CaughtLocal;
         EmitSyntheticEnd(s, controls, stack);
         for (; ip < module.Code.Count && module.Code[ip].Opcode == EnumOpcode.TryCatch; ip++)
-            if (module.Code[ip].Operand1 == 0) return;
+            if (module.Code[ip].Operand1 == AloeCatchDescriptor.Cleanup ||
+                module.Code[ip].Operand1 == 0 && Exceptions(s)?.Tasks == null) return; // a Task module's catch-all may decline
         EmitLocal(s, 0x20, caught);
         EmitThrow(s);
     }
@@ -304,7 +316,7 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Int: EmitGc(s, 0x00, IntBoxType); break; // struct.new
             case EnumValueKind.Float: EmitGc(s, 0x00, FloatBoxType); break;
             case EnumValueKind.Bool or EnumValueKind.Byte or EnumValueKind.Char: EmitGc(s, 0x1C); break; // ref.i31
-            case EnumValueKind.String or EnumValueKind.Object or EnumValueKind.Struct: break;
+            case EnumValueKind.String or EnumValueKind.Object or EnumValueKind.Struct or EnumValueKind.Task: break;
             case var array when IsArray(array): break;
             default: throw new NotSupportedException($"Direct WASM does not support {kind} exception fields.");
         }

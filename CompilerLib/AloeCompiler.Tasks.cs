@@ -143,7 +143,10 @@ public sealed partial class AloeCompiler
             Advance(); var member = Expect(TokenKind.Identifier);
             if (Check(TokenKind.LParen)) throw Error(member, "Task methods return void and cannot be used as values.");
             var field = ResolveField(_currentFunction!.DeclaringClass!, member);
-            EmitIntConstant(field.Index); Emit(EnumOpcode.Syscall, (int)EnumSyscall.TaskFieldGet);
+            EmitIntConstant(field.Index);
+            // Decision 0090 (13b): direct WASM reads the field kind from operand1.
+            if (_forWasm) Emit(EnumOpcode.Syscall, (int)EnumSyscall.TaskFieldGet, (int)TaskKind(field.Type));
+            else Emit(EnumOpcode.Syscall, (int)EnumSyscall.TaskFieldGet);
             _lastExpressionClassName = field.ClassName; return field.Type;
         }
 
