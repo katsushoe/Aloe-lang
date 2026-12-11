@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Standard Library Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="5">
-  <meta name="edit-date" content="2026-10-06T08:33:38+09:00">
+  <meta name="edit-version" content="8">
+  <meta name="edit-date" content="2026-10-19T05:23:00+09:00">
   <style>
     :root {
       color-scheme: light dark;
@@ -279,6 +279,8 @@ function main(args: string[]): int {
 
 
     <h2 id="ch3">3. Global constants (<code>aloe</code> namespace)</h2>
+      <p>Decision 0060 (implemented): compile-time constants are inlined (compiler version, <code>ALOE_DEBUG</code> from the compilation setting, int32 and binary32 ranges, <code>ALOE_EOL</code> = "
+", and the location constants). <code>ALOE_OS</code>, <code>ALOE_TARGET</code>, <code>ALOE_BINDIR</code>, <code>ALOE_PLUGINDIR</code>, <code>ALOE_DIR_SEPARATOR</code> and <code>ALOE_MAX_PATHLEN</code> are read from the executing VM at run time (browser: target "wasm", path constants empty, MAX_PATHLEN 0). <code>__FILE__</code> is the logical path relative to the source root with "/" separators (<code>&lt;stdin&gt;</code> or <code>&lt;repl&gt;</code> when there is no file); absolute paths are never embedded. <code>__FUNCTION__</code>, <code>__METHOD__</code> and <code>__CLASS__</code> are compile errors outside their declarations; <code>__TRAIT__</code> is unavailable until traits exist. Names starting with <code>ALOE_</code> and names of the form <code>__name__</code> are reserved.</p>
 
 
     <p>
@@ -531,6 +533,33 @@ function main(args: string[]): int {
         </ul>
       </li>
     </ul>
+    <p>Decision 0076 (implemented):</p>
+    <ul>
+      <li>Callable only from <code>main</code> and free functions it calls synchronously, outside Tick processing. In class methods it is a compile error; from Object or Task code, filters, Tick processing or the error handler it is a VM error.</li>
+      <li><code>exit</code> is not an exception: no <code>catch</code> catches it and no <code>finally</code> runs. The VM stops immediately.</li>
+      <li>Pending CallBuffer entries and waiting pipe/filter contexts are discarded; this is not a deadlock. Standard output and standard error are flushed. <code>set_error_handler</code> is not called.</li>
+      <li>The code is used as is (int32, no range check). <code>aloec run</code> and <code>aloevm</code> return the <code>exit</code> code, otherwise the return value of <code>main</code>; runtime errors return 1.</li>
+      <li>In the REPL, the input stops, <code>exit code N</code> is shown and the session is reset as with <code>:reset</code>; the REPL itself keeps running.</li>
+      <li>No import is needed. A user-declared function named <code>exit</code> takes precedence; <code>aloe.system.exit</code> is then a compile error (hidden by the declaration), as for other <code>aloe.system</code> names. Direct WASM rejects <code>exit</code> at compile time.</li>
+    </ul>
+
+
+    <h3>4.3 Numeric conversion</h3>
+<pre><code>namespace aloe.system {
+    function to_int(value): int;         // int, byte, char, float, decimal
+    function to_float(value): float;     // int, byte, float, decimal
+    function to_byte(value): byte;       // int, byte, char, float, decimal
+    function to_char(value): char;       // int, byte, char
+    function to_decimal(value): decimal; // int, byte, float, decimal
+}
+</code></pre>
+    <p>Decision 0080 (implemented):</p>
+    <ul>
+      <li>These are the only numeric conversions. <code>as</code> still performs no conversion, and no implicit conversion is added. Other operand types (bool, string, enum, struct, object and so on) are compile errors; parsing strings is a separate feature.</li>
+      <li>Conversions to int, byte and char truncate toward zero. <code>char</code> converts to and from its UTF-16 code unit. Conversions to float round to the nearest binary32 (ties to even). <code>to_decimal</code> of a float uses its shortest round-trip decimal text (0.1 becomes 0.1); int and byte convert exactly.</li>
+      <li>A result outside the target range (int32, 0..255, 0..65535, the decimal range), or a nonzero value that would round to zero, raises <code>OverflowException</code> at run time, also for constant arguments.</li>
+      <li>No import is needed; a user-declared function of the same name takes precedence. Direct WASM implements every conversion that does not involve decimal with the same results; failures trap. Calls involving decimal are rejected by direct WASM at compile time.</li>
+    </ul>
 
 
     <hr>
@@ -580,19 +609,24 @@ function main(args: string[]): int {
     function log_ex(level: LogLevel, message: string, ex: Exception): void;
 }
 </code></pre>
+<pre><code>import aloe.log.*;
+
+function main(args: string[]): int {
+    log(LogLevel.Warn, "disk low");
+    try { save(); } catch (e: Exception) { log_ex(LogLevel.Error, "save failed", e); }
+    return 0;
+}
+// [2026-12-01 10:00:00.000 +09:00] [WARNING] disk low
+// [2026-12-01 10:00:00.001 +09:00] [ERROR] save failed (IOException: denied)
+</code></pre>
+    <p>Decision 0074, implemented 2026-12-01.</p>
     <ul>
-      <li><code>log(level, message)</code>
-        <ul>
-          <li>Outputs a log entry with the specified <code>level</code> and <code>message</code>.</li>
-          <li>The destination (standard error, file, external system, etc.) depends on the VM / runtime implementation.</li>
-        </ul>
-      </li>
-      <li><code>log_ex(level, message, ex)</code>
-        <ul>
-          <li>Same as <code>log</code>, but it additionally records information about the exception object <code>ex</code>
-              (type name, message, stack trace, etc.).</li>
-        </ul>
-      </li>
+      <li>Both functions write one line through the VM logger. Destination (console and/or file), timestamp and filtering follow the <code>logging</code> section of <code>aloevm.json</code> (<code>enabled</code>, <code>consoleEnabled</code>, <code>fileEnabled</code>, <code>includeTimestamp</code>, <code>minimumLevel</code>). No new setting is added.</li>
+      <li>Level names: <code>Fatal</code> &rarr; FATAL, <code>Error</code> &rarr; ERROR, <code>Warn</code> &rarr; WARNING, <code>Info</code> &rarr; INFO, <code>Debug</code> &rarr; DEBUG, <code>Trace</code> &rarr; TRACE. The VM minimum level gains <code>Trace</code> (below Debug) and <code>Fatal</code> (above Error); the default <code>minimumLevel</code> stays Debug, so Trace is not written by default.</li>
+      <li><code>log_ex</code> appends <code>(TypeName: Message)</code> of the exception. <code>ex</code> is an exception value: a built-in or declared exception type, or <code>ExceptionInfo</code>.</li>
+      <li><code>level</code> must hold exactly one level. A value with several bits (including <code>All</code>) or <code>None</code> is a VM error at run time.</li>
+      <li>Argument types are checked at compile time; both functions are statements without a value. They need an import or the fully qualified name (decision 0058). A user function with the same name takes precedence over an imported one.</li>
+      <li>They may be called anywhere, including Object and Task code during <code>tick()</code>. They never call the handler registered with <code>set_error_handler</code>.</li>
     </ul>
 
 
@@ -600,81 +634,52 @@ function main(args: string[]): int {
 
 
     <h2 id="ch6">6. Error handlers and handling of LogLevel</h2>
-
-
-    <p>
-      In Aloe, when unhandled exceptions or fatal errors occur, a user-defined
-      <strong>global error handler</strong> can be invoked.
-      This mechanism is realized through the cooperation between <code>aloe.system</code> and <code>aloe.log</code>.
-    </p>
-
+    <p>Decision 0066, implemented 2026-12-01. <code>set_error_handler</code> registers a <strong>reporting-only final handler</strong>: it is told about a failure that ends the program, and it cannot stop termination or resume processing.</p>
+    <ul>
+      <li>Handle on the spot: <code>try</code>/<code>catch</code>. Class <code>on error</code> and <code>CallBuffer.onError</code> were removed by decision 0088.</li>
+      <li>Receive the final report: <code>set_error_handler</code> (this chapter).</li>
+    </ul>
 
     <h3>6.1 Error handler registration API</h3>
-<pre><code>namespace aloe.system {
-    function set_error_handler(
-        handler: function(aloe.log.LogLevel, string, Exception?): void,
-        levels:  aloe.log.LogLevel = aloe.log.LogLevel.All
-    ): void;
+<pre><code>import aloe.log.LogLevel;
 
+function onFatal(level: LogLevel, message: string, ex: ExceptionInfo): void {
+    print(ex.TypeName);
+    print(message);
+}
 
-    function clear_error_handler(): void;
+function main(args: string[]): int {
+    set_error_handler(onFatal, LogLevel.Error | LogLevel.Fatal);
+    // ...
+    clear_error_handler();
+    return 0;
 }
 </code></pre>
     <ul>
-      <li><code>set_error_handler(handler, levels)</code>
-        <ul>
-          <li>Registers the global error handler.</li>
-          <li>The <code>handler</code> argument is a function with the following signature:
-<pre><code>function handler(level: aloe.log.LogLevel,
-                  message: string,
-                  ex: Exception?): void
-</code></pre>
-          </li>
-          <li><code>levels</code> specifies which log levels should trigger this handler, using bitwise OR of <code>LogLevel</code> values.
-            <ul>
-              <li>If omitted, <code>LogLevel.All</code> (all levels) is used.</li>
-            </ul>
-          </li>
-          <li>If <code>set_error_handler</code> is called multiple times, the last registered handler becomes effective.</li>
-        </ul>
-      </li>
-      <li><code>clear_error_handler()</code>
-        <ul>
-          <li>Unregisters the user-defined error handler and restores the VM’s default behavior
-              (such as writing to standard error, terminating the process, etc.).</li>
-        </ul>
-      </li>
+      <li><code>set_error_handler(handler[, levels])</code> and <code>clear_error_handler()</code> are in <code>aloe.system</code> and need no import. <code>LogLevel</code> is in <code>aloe.log</code> and needs an import or the fully qualified name <code>aloe.log.LogLevel</code> (decision 0058).</li>
+      <li><code>handler</code> is the name of a free function with the signature <code>(level: LogLevel, message: string, ex: ExceptionInfo): void</code>. Function values in general are not introduced; any other argument is a compile error.</li>
+      <li><code>levels</code> is a <code>LogLevel</code> value (bitwise OR of levels); when omitted it is <code>LogLevel.All</code>. Any other type is a compile error.</li>
+      <li>The last registration wins. <code>clear_error_handler()</code> removes it and restores the VM's default behavior.</li>
+      <li>Only code outside Objects (<code>main</code> and free functions) may set or clear the handler. A call in a class method, constructor or Task is a compile error; a call while <code>tick()</code> runs Task entries is a VM error.</li>
     </ul>
 
-
-    <h3>6.2 Overview of invocation timing</h3>
-    <p>
-      The exact mapping (which exception corresponds to which <code>LogLevel</code>) is determined
-      by the VM / runtime specification, but roughly the following rules are assumed:
-    </p>
+    <h3>6.2 When the handler is called</h3>
     <ul>
-      <li>When a thread / process terminates due to an unhandled exception:
-        <ul>
-          <li><code>level = LogLevel.Fatal</code> or <code>LogLevel.Error</code></li>
-        </ul>
-      </li>
-      <li>For recoverable runtime errors (e.g. non-fatal I/O errors):
-        <ul>
-          <li><code>level = LogLevel.Error</code> or <code>LogLevel.Warn</code></li>
-        </ul>
-      </li>
-      <li>For diagnostic notifications, etc.:
-        <ul>
-          <li><code>level = LogLevel.Info</code>, <code>Debug</code>, <code>Trace</code>, and so on</li>
-        </ul>
-      </li>
+      <li>An exception that leaves <code>main</code>, including a failed Tick: <code>level = LogLevel.Fatal</code>.</li>
+      <li>A fatal VM error while the program runs (for example an internal VM error): <code>level = LogLevel.Fatal</code>.</li>
+      <li>After the handler returns, the default behavior continues unchanged: the error is written to standard error and the VM ends with exit code 1.</li>
+      <li><code>message</code> is the text the default behavior reports (for a thrown exception <code>TypeName: Message</code>); <code>ex</code> carries the exception's <code>Message</code> and <code>TypeName</code>.</li>
+      <li>The handler is not called for: exceptions caught by <code>try</code>/<code>catch</code> (including a failed Tick caught in <code>main</code>), calls to <code>aloe.log</code> functions, and a normal end of the program.</li>
+      <li>When <code>levels</code> does not include the level, the handler is not called and only the default behavior runs.</li>
+      <li>Host API errors are ordinary synchronous exceptions (decision 0067); they reach the handler only when they leave <code>main</code>.</li>
     </ul>
-    <p>
-      How errors occurring inside the error handler itself are handled (errors inside the handler)
-      is defined by the VM implementation specification.
-      In many implementations, it is recommended that “errors inside the handler are ultimately treated as Fatal,
-      and the process is terminated.”
-    </p>
+
+    <h3>6.3 Errors inside the handler and the REPL</h3>
+    <ul>
+      <li>An exception inside the handler is ignored. The handler is not called again, and termination continues with the original error.</li>
+      <li>In the REPL the handler is called and its output is shown with the error of that input. The REPL itself does not exit; as before, the session must be reset after a runtime error (<code>:reset</code>).</li>
+      <li>Registration uses one syscall added at the end (71). Existing syscall numbers, opcodes and the AloeBC container format are unchanged.</li>
+    </ul>
     <hr>
 
 
@@ -683,6 +688,7 @@ function main(args: string[]): int {
       This chapter defines the boundary between the standard library and Aloe Runtime's Object / Tick / CallBuffer execution model.
       The semantics of Object ownership, CallBuffer, Volatile / Committed State, and Reference Groups are defined by the language and VM specifications.
     </p>
+    <div class="note" id="stdlib-step5b">Decision 0088 step 5b (2026-12-08) removed <code>async</code>, the CallBuffer and Tick Quiescence. Methods, including Host APIs, run at the call site; <code>tick()</code> calls <code>run()</code> of each running Task once. Statements in this chapter about async methods, CallBuffer entries and Static CallBuffers (7.1, 7.4) describe the earlier model. Step 5c (2026-12-08) removed Volatile / Committed State and the Tick Commit; statements about them (7.2, 7.5) also describe the earlier model.</div>
 
 
     <h3>7.1 Object state access</h3>
@@ -697,11 +703,12 @@ function main(args: string[]): int {
     <ul>
       <li><code>tick()</code> is a Runtime intrinsic or dedicated statement that synchronously executes a VM Tick from main.</li>
       <li><code>tick()</code> is not fixed as an ordinary <code>aloe.system</code> library function.</li>
-      <li>When it returns, async Calls for the current Tick, Volatile Commit, reference processing, and GC have completed.</li>
+      <li>When it returns, async Calls for the current Tick, Volatile Commit, runtime-root refresh, and Reference Graph updates have completed. It does not run physical GC Plan / Sweep / Move / FreeBlock work.</li>
     </ul>
 
 
     <h3>7.3 Host synchronous Queries</h3>
+      <p>Decision 0067 resolves 7.3–7.5: Host APIs are static synchronous methods executed at the call site, not via the CallBuffer. Called from async code they run inside the Tick; called from main they run outside it. Their exceptions are ordinary synchronous exceptions catchable at the call site; uncaught ones follow decision 0065 in async code or leave main. Host side effects are not rolled back when a Tick fails (like <code>print</code>); to avoid them, change Object state inside the Tick and call the Host API from main after <code>tick()</code> returns. Thread safety under concurrent calls is a property of each Host API implementation and is documented per API, outside the language specification. The former 7.4 statement that Host commands are public static async methods is withdrawn.</p>
     <p>
       Static methods such as Keyboard.isDown / isPressed may synchronously query Host state and return a value immediately on the calling VMThread.
     </p>
@@ -732,6 +739,19 @@ function main(args: string[]): int {
       <li>CallBuffer locking / scheduling / Tick Quiescence are AloeVM / Runtime responsibilities.</li>
       <li>Reference Counting, Reference Groups, Destruction Candidates, and Runtime Temporary References are VM lifetime-management mechanisms.</li>
       <li>The standard library does not expose these internal structures as public APIs.</li>
+    </ul>
+
+
+    <h3>7.7 Current VM Host intrinsics</h3>
+    <p>
+      The VM currently exposes <code>readLine()</code> and <code>sleep(ms)</code> as global Host intrinsics;
+      they are not ordinary functions in <code>aloe.system</code> and require no import.
+    </p>
+    <ul>
+      <li><code>readLine(): string</code> synchronously requests one line from the configured Host input provider (default: <code>Console.ReadLine</code>). If the provider returns no line at end-of-input, the intrinsic returns the empty string.</li>
+      <li><code>sleep(ms: int): void</code> accepts a non-negative signed int32 duration in milliseconds and calls the configured Host timer handler (default: <code>Thread.Sleep</code>) synchronously on the calling VM thread.</li>
+      <li><code>readLine</code> requires <code>AloeHostCapability.ConsoleInput</code>; <code>sleep</code> requires <code>AloeHostCapability.Timer</code>. <code>AloeVmSettings.AllowedHostCapabilities</code> controls access and defaults to <code>AloeHostCapability.All</code>. When a capability is denied, the VM raises <code>VmException</code> before invoking the Host handler.</li>
+      <li>The browser REPL disables Host capabilities, so both intrinsics are rejected there; see <a href="../decisions/0019-browser-repl-host-capabilities.md">the browser REPL Host capability decision</a>.</li>
     </ul>
 
 

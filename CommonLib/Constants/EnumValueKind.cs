@@ -32,14 +32,29 @@ namespace Aloe.CommonLib.Constants
         Char = 8,
 
         /// <summary>
-        /// 配列 / リスト / セット / マップ / struct / class / enum など、
+        /// 配列 / リスト / セット / マップ / class など、
         /// 「参照型オブジェクト」全般（実装側でまとめて扱いたいとき用）。
         /// </summary>
         Object = 9,
 
+        /// <summary>Immutable struct value; contains no heap object references.</summary>
+        Struct = 10,
+
+        /// <summary>VM-local Task identity, separate from ordinary Object handles.</summary>
+        Task = 11,
+
+        // 決定0081: 関数の型情報だけで使う配列の種類（実行時の値の Kind は Object）。enum の配列は IntArray。
+        IntArray = 20,
+        FloatArray = 21,
+        BoolArray = 22,
+        ByteArray = 23,
+        CharArray = 24,
+        StringArray = 25,
+        // 決定0091（13c-1）: 要素がクラスのオブジェクト・interface・object・名前付きの箱の配列（直接WASMの型情報だけで使う）。
+        ObjectArray = 26,
+
         // 以降は将来拡張用（Task / Pipe / Result など）
-        // Task   = 10,
-        // Pipe   = 11,
-        // Result = 12,
+        // Pipe   = 12,
+        // Result = 13,
     }
 }

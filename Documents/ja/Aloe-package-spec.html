@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe パッケージ仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="1" />
-  <meta name="edit-date" content="2025-12-04T09:30:00+09:00" />
+  <meta name="edit-version" content="8" />
+  <meta name="edit-date" content="2026-11-05T06:58:46+09:00" />
   <style>
     :root {
       color-scheme: light dark;
@@ -176,6 +176,20 @@
       ビルドツール（例：<code>aloec</code>）のコマンドライン仕様やプロジェクトファイル形式は、
       <strong>別途「ビルドツール仕様書」</strong>で定義する。
     </p>
+
+    <div class="note" id="implemented-local-resolution">
+      <strong>実装済みのローカル限定範囲（提案0031）：</strong>
+      <code>aloec package-db resolve --name NAME --version VERSION [--package-db PATH]</code>は、
+      既存のversion1 JSON索引と読み直したメタデータから、依存先順の決定的なJSON計画を生成します。
+      絶対ファイルパスとSHA256を含み、名前は大文字小文字を区別する序数比較、版は3区分の数値による
+      完全一致（各区分は0を除き先頭ゼロなし）です。同一の依存辺は重複を除きます。
+      ファイル不足・読み取り不能、不正なメタデータ・識別子、不対応の版、循環、同名の版競合では、
+      部分的な計画や入力変更を行わず失敗します。ダウンロード・インストール・コード実行・信頼性判断は
+      行いません。読み取った内容のスナップショットであり、永続lockや後の不変性の保証ではありません。
+      以下の他のパッケージ機能はドラフトです。
+      <a href="../../ReadMe-ja.md#ローカルパッケージ索引と依存計画">CLIの使用方法</a>と
+      <a href="../decisions/0031-local-exact-package-resolution-plan.md">提案0031</a>を参照してください。
+    </div>
 
     <hr>
 
@@ -353,7 +367,7 @@ package-db.json          // パッケージデータベース（4章参照）
 </code></pre>
     <ul>
       <li><code>name</code> … 依存パッケージ名。</li>
-      <li><code>versionRange</code> … 要求されるバージョンレンジ（書式はビルドツール仕様で定義）。</li>
+      <li><code>versionRange</code> … 要求されるバージョンレンジ（書式は<a href="#transitive-version-ranges">決定0070の範囲</a>。ビルドツール仕様にも記載）。</li>
       <li>依存解決は主にビルドツール側の責務だが、その際の元情報として <code>.meta.json</code> を利用する。</li>
     </ul>
 
@@ -509,6 +523,7 @@ package-db.json          // パッケージデータベース（4章参照）
       <li><code>ownerType</code> … <code>namespace.name</code> 形式の完全修飾名。</li>
       <li><code>name</code>, <code>visibility</code>, <code>parameters</code>, <code>returnType</code>, <code>isAsync</code> は関数と同様。</li>
       <li><code>isStatic</code> … <code>static method</code> であれば <code>true</code>。</li>
+      <li><code>extern</code> … <code>extern static method</code>（決定0085）であれば <code>true</code>。それ以外は省略または <code>false</code>。パッケージには宣言だけが入り、ソース・<code>package.abc</code>・メタデータは Aloe のツールだけでコンパイル・pack できる。.NET の実装はパッケージに入れず、組み込み側がアプリケーションと一緒に配布し、完全修飾名 <code>ownerType.name</code> で登録する。</li>
     </ul>
 
     <hr>
@@ -669,7 +684,30 @@ package-db.json          // パッケージデータベース（4章参照）
           それらは別途「ビルドツール仕様書」で定義する。</li>
     </ul>
 
-  </main>
+  <section id="persistent-local-lock"><h3>再現可能なローカルlock（決定0046）</h3>
+<pre>aloec package-db lock --name NAME --version 1.2.3 --out aloe.lock.json [--package-db INDEX]
+aloec package-db lock --name NAME --version-range "&gt;=1.0.0 &lt;2.0.0" --out aloe.lock.json [--package-db INDEX]
+aloec package-db verify-lock --lock aloe.lock.json [--package-db INDEX]</pre>
+<p>作成時は版指定をどちらか1つ必須とし、選択したrootを完全一致で固定します。後から新しい版や無関係な索引項目が増えても更新しません。UTF-8 JSONを原子的に新規作成し、既存ファイルを上書きしません。親ディレクトリは事前に存在する必要があります。作成成功時はlock JSON、検証成功時は現在の完全一致planをJSONで出力します。不一致・欠損・不正入力は非0で終了し、索引・lock・packageを変更しません。</p>
+<p>形式はkind=aloe-package-lock、formatVersion=1、完全一致root{name,version}と、依存先を先にした正規DFS順のpackagesです。各項目はname、version、abcSha256、metaSha256、ソート済みの完全一致dependencies{name,version}を持ちます。hashは小文字64桁のSHA256 hexで、パスやURLを含みません。未知・重複・不足フィールド、不正identity/hash、同名packageの重複、循環、欠損・到達不能なグラフ、不正順序は拒否します。現在のローカル索引から固定rootだけを解決し、全identity・依存・内容のhashを比較します。同じバイト内容での移設は許可し、metadataの空白変更もhash不一致とします。推移依存の版範囲・backtracking（<a href="#transitive-version-ranges">決定0070</a>）、取得とインストールは別件です（決定0071〜0073）。パッケージには署名をしません（決定0078）。APIはCreateLock、CreateRangeLock、WriteLock、ReadLock、VerifyLockです。<a href="../decisions/0046-reproducible-local-package-lock.md">決定0046</a>を参照してください。</p></section>
+<section id="transitive-version-ranges"><h3>推移的な版範囲の解決（決定0070）</h3>
+<pre>aloec package-db resolve-ranges --name NAME --version-range RANGE [--max-attempts 10000] [--lock aloe.lock.json] [--package-db INDEX]
+aloec package-db update-lock --name NAME --version-range RANGE --out aloe.lock.json [--max-attempts 10000] [--package-db INDEX]</pre>
+<p>ルートの範囲とメタデータの <code>versionRange</code> は同じ書き方です。完全一致 <code>1.2.3</code>、下限のみ <code>&gt;=1.2.3</code>、区間 <code>&gt;=1.2.3 &lt;2.0.0</code>（ASCII空白1個、下限を含み上限を含まない）、ワイルドカード <code>1.x</code>（= <code>&gt;=1.0.0 &lt;2.0.0</code>）と <code>1.2.x</code>（= <code>&gt;=1.2.0 &lt;1.3.0</code>）です。各部分は決定0031の規則に従います。<code>^</code>、<code>~</code>、プレリリース・ビルド接尾辞、複数範囲の組み合わせは構文エラーです。</p>
+<p>依存関係全体で、同じ名前のパッケージは1つの版だけを選びます。未選択の要求先のうち名前が序数順で最初のものについて、現在のすべての要求を満たす版を新しい順に試し、選んだ版が他の要求と矛盾した場合は直前の選択へ深さ優先で後戻りします。同じ索引からは必ず同じ結果になります。版を1つ試すごとに1回と数え、上限（既定10,000回、<code>--max-attempts</code> で変更）を超えると「search limit reached」エラーです。循環依存はエラーです。解決できない場合は、最初に見つかった矛盾を要求の連鎖で表示します（例: <code>app 1.0.0 → a 1.4.0 requires c &gt;=2.0.0</code> と <code>app 1.0.0 → b 0.3.0 requires c &gt;=1.0.0 &lt;2.0.0</code>）。</p>
+<p>結果はformatVersion 3で、requestedName、requestedRange、indexSha256、attempts、lockUsed、root、依存先を先にした正規順のpackagesを持ちます。各packageはname、version、abcPath、metaPath、abcSha256、metaSha256、満たした要求（requiredBy、range。要求元が指定そのものの場合requiredByはnull）、選ばれた依存先を持ちます。時刻は含みません。<code>--lock</code> を指定すると、ロックファイルの版だけを候補とし、各版がすべての範囲を満たし、グラフとハッシュが一致することを検証します。不一致はエラーとし、黙って再解決しません。再解決は明示的なコマンド <code>update-lock</code> で行い、決定0046の形式のロックファイルを書きます（既存ファイルは原子的に置き換えます）。formatVersion 1（<code>resolve --version</code>）、formatVersion 2（<code>resolve --version-range</code>）、<code>lock</code>、<code>verify-lock</code> は完全一致の意味のまま変えません。解決はローカルの索引を読むだけで変更しません。APIはAloePackageVersionRange.Parse、ResolveTransitive、UpdateLockです。<a href="../decisions/0070-transitive-version-ranges.md">決定0070</a>を参照してください。</p></section>
+<section id="static-folder-repository"><h3>静的なフォルダーのパッケージリポジトリ（決定0071）</h3>
+<p>リポジトリは、<code>aloe-repo.json</code> と <code>&lt;name&gt;/&lt;version&gt;/&lt;name&gt;-&lt;version&gt;.aloepkg</code> のアーカイブを置くフォルダー（ローカルまたはファイル共有）です。索引はformatVersion 1とpackages配列を持ち、各項目はname、version、file（<code>/</code> 区切りの正規の相対パス）、sha256（アーカイブのSHA-256、小文字16進）、dependencies（nameとversionRange。<code>package.meta.json</code> の写し）だけを持ちます。版は決定0031、範囲は決定0070に従います。リポジトリのパッケージ名はASCIIの英数字、<code>_</code>、<code>-</code>、<code>.</code> で、<code>..</code> を含みません。名前と版の組は一意で、未知・重複・不足のプロパティはエラーです。</p>
+<p><code>.aloepkg</code> はZIP形式で、<code>package.abc</code>、<code>package.meta.json</code>、任意の <code>README</code> / <code>README.md</code> / <code>README.txt</code> のいずれか1つだけを含みます。それ以外の項目はエラーです。日時と属性を固定するため、同じ実行環境では同じ入力から同じアーカイブになります（圧縮後のバイト列は.NETの版により異なる場合があります）。展開後の合計サイズ上限は64 MiBです。第1段階の信頼は「フォルダーを管理する人を信頼する」前提で、アーカイブのSHA-256が索引と一致し、アーカイブ内のメタデータの名前・版・依存関係が索引と一致しなければ使いません。パッケージと索引には署名をしません。信頼は利用者が選んだ取得元の管理者に対するもので、ハッシュは内容の同一性だけを確かめます（決定0078）。複数の取得元は指定順に探して最初に見つかったものを使い、同じ名前・版のSHA-256が取得元によって異なる場合はエラーです。URLの取得元は未対応としてエラーにします。公開（<code>aloec repo add</code>）はアーカイブをコピーし、同じ名前・版をハッシュの異なるアーカイブで上書きせず、索引を原子的に置き換えます。APIはAloePackageArchive（Create、Pack、Read）とAloePackageRepository（Add、ReadIndex、List、Find、Fetch）です。<a href="../decisions/0071-static-folder-package-repository.md">決定0071</a>を参照してください。</p></section>
+<section id="package-cache"><h3>内容のハッシュで管理するパッケージキャッシュ（決定0072）</h3>
+<p>取得したアーカイブは、PC全体で1つのキャッシュ <code>&lt;インストールルート&gt;\data\package-cache\sha256\&lt;sha256&gt;.aloepkg</code> にSHA-256の名前で保管します。取得元から一時ファイルへハッシュを計算しながらコピーし、リポジトリの索引の値と一致した場合だけハッシュの名前で公開します。一致するファイルがキャッシュにあればコピーせずに再利用します。使うたびにハッシュを再計算し、ファイル名と一致しないファイルは使いません。各取得元の索引を最後に取得した写しも保管し、<code>--offline</code> では取得元なしで動作します。その際キャッシュにないパッケージはエラーです。一覧、検証（報告のみ）、全削除、指定したロックファイル・索引から参照されないものの削除は明示的なコマンドで行い、自動削除はしません。packages-dirとpackage-db.jsonへの導入は決定0073で扱います。APIはAloePackageCache（Acquire、Open、List、Verify、Clean、CleanUnused）です。<a href="../decisions/0072-content-addressed-package-cache.md">決定0072</a>を参照してください。</p></section>
+<section id="project-configuration"><h3>プロジェクト設定と導入（決定0073）</h3>
+<p>プロジェクトのルートの <code>aloe.config.json</code> のキーは <code>formatVersion</code>（1）、<code>name</code> と <code>version</code>（決定0031の規則）、省略可能な <code>sources</code>（決定0071の順序の取得元フォルダー）、省略可能な <code>dependencies</code>（<code>name</code> と決定0070の書き方の <code>versionRange</code> だけを持つオブジェクト）だけです。不明・重複したキー、不正な値、重複した依存関係、自分自身への依存はエラーです。restoreしたパッケージは <code>.aloe/packages/&lt;name&gt;/&lt;version&gt;/</code> と <code>.aloe/package-db.json</code> に導入し、プロジェクトのロックファイルは <code>aloe.lock.json</code> です。コマンドと失敗時の動作はビルドツール仕様7.4にあります。</p>
+</section>
+</main>
 </div>
+<section id="root-range-selection"><h3>ローカルroot範囲選択（決定0038）</h3>
+<p><code>aloec package-db resolve --name NAME --version-range "&gt;=1.2.0 &lt;2.0.0" [--package-db PATH]</code> は索引内で範囲に合う最高版を選択します。下限を含み上限を含まない両境界が必須で、下限は上限より小さく、区切りはASCII空白1個のみです。版はASCII数字の3成分で、0以外の先頭ゼロを禁止し、成分の固定整数サイズ制限は設けません。名前は序数で大文字小文字を区別します。他の範囲構文はエラーです。</p>
+<p><code>--version</code> と <code>--version-range</code> は同時指定できません。完全一致はformatVersion 1を維持します。範囲指定はformatVersion 2でrequestedName、requestedRange、selectedRoot、indexSha256、excludedVersions（指定名の非適合版を序数順）、既存formatVersion 1のplanを返します。選択と依存解決には同じ索引バイトスナップショットを使い、元バイト列をハッシュします。選択版のメタデータを新たに読み、識別子を照合し、推移依存は完全一致のみです。選択版が壊れていても下位版へ切り替えずエラーとし、成功JSONを部分出力しません。候補がない場合もエラーです。制約ソルバー、時刻、外部取得、インストール、索引変更、コード実行、永続lock fileは追加しません。ハッシュはバイトの識別であり発行者の信頼を示しません。</p></section>
 </body>
 </html>

@@ -1,7 +1,67 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace Aloe.CommonLib
 {
+    public enum ControlFrameKind
+    {
+        Block,
+        Loop,
+        If,
+    }
+
+    /// <summary>Runtime state for one active structured-control label.</summary>
+    public sealed class ControlFrame
+    {
+        public ControlFrame(ControlFrameKind kind, int startIp, int endIp, int elseIp = -1)
+        {
+            Kind = kind;
+            StartIp = startIp;
+            EndIp = endIp;
+            ElseIp = elseIp;
+        }
+
+        public ControlFrameKind Kind { get; }
+        public int StartIp { get; }
+        public int EndIp { get; }
+        public int ElseIp { get; }
+    }
+
+    /// <summary>Handler dispatch state for a synchronous exception region.</summary>
+    public sealed class ExceptionHandlerFrame
+    {
+        public ExceptionHandlerFrame(
+            int catchIp,
+            Type? exceptionType,
+            int tryStartIp,
+            int tryEndIp,
+            int controlDepth,
+            IReadOnlyList<AloeValue> valueStackTopFirst,
+            int caughtExceptionDepth = 0)
+        {
+            CatchIp = catchIp;
+            ExceptionType = exceptionType;
+            TryStartIp = tryStartIp;
+            TryEndIp = tryEndIp;
+            ControlDepth = controlDepth;
+            ValueStackTopFirst = valueStackTopFirst;
+            CaughtExceptionDepth = caughtExceptionDepth;
+        }
+
+        public int CatchIp { get; }
+        public Type? ExceptionType { get; }
+        public int TryStartIp { get; }
+        public int TryEndIp { get; }
+        public int ControlDepth { get; }
+        public IReadOnlyList<AloeValue> ValueStackTopFirst { get; }
+        /// <summary>Catch contexts enclosing the try when its handler was installed.</summary>
+        public int CaughtExceptionDepth { get; }
+
+        /// <summary>Decision 0084: number of locks the frame held when the handler was installed.</summary>
+        public int HeldLockDepth { get; init; }
+    }
+
     /// <summary>
     /// 単一関数呼び出しの実行コンテキスト。
     /// - Module       : 実行中モジュール
@@ -26,6 +86,18 @@ namespace Aloe.CommonLib
 
         /// <summary>ローカル変数スロット。</summary>
         public AloeValue[] Locals { get; }
+
+        /// <summary>Structured control flow のアクティブなラベルスタック。</summary>
+        public Stack<ControlFrame> ControlStack { get; } = new();
+
+        /// <summary>Active catch-all handlers in this call frame.</summary>
+        public Stack<ExceptionHandlerFrame> ExceptionHandlers { get; } = new();
+
+        /// <summary>Exceptions currently handled by catch blocks, including outer catches.</summary>
+        public Stack<ExceptionDispatchInfo> CaughtExceptions { get; } = new();
+
+        /// <summary>Decision 0084: locks acquired by lock statements in this frame, innermost last.</summary>
+        public List<AloeValue>? HeldLocks { get; set; }
 
         /// <summary>ローカル変数の数。</summary>
         public int LocalCount => Locals.Length;

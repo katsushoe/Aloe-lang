@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe ビルドツール仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="1" />
-  <meta name="edit-date" content="2025-12-04T19:00:00+09:00" />
+  <meta name="edit-version" content="5" />
+  <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
       color-scheme: light dark;
@@ -537,6 +537,19 @@
       </li>
     </ul>
 
+    <h3>6.4 実装済みのアーカイブとフォルダーのリポジトリ（決定0071）</h3>
+    <pre><code>aloec pack --meta pkg.meta.json [--abc pkg.abc] --output pkg.aloepkg [--readme README.md] [--format zip]
+aloec repo add --repo &lt;folder&gt; &lt;package.aloepkg&gt;
+aloec repo list --source &lt;folder&gt; [--source &lt;folder&gt;...] [--name &lt;pattern&gt;]
+aloec repo verify --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &lt;name&gt; --version &lt;version&gt;
+</code></pre>
+    <ul>
+      <li><code>pack</code> は <code>package.abc</code>、<code>package.meta.json</code>、任意の <code>README</code> / <code>README.md</code> / <code>README.txt</code> だけをこの順に含むZIP形式の <code>.aloepkg</code> を書く。日時（1980-01-01）と属性を固定し、同じ入力から同じアーカイブを作る。<code>--abc</code> の既定値はメタデータのパスの <code>.meta.json</code> を <code>.abc</code> に替えたもの。<code>--format</code> は <code>zip</code> のみ対応し、既存の出力ファイルは上書きしない。</li>
+      <li><code>repo add</code> はアーカイブを <code>name/version/name-version.aloepkg</code> へコピーし、<code>aloe-repo.json</code> を原子的に書き直す。名前・版・SHA-256が同じなら何もせず、SHA-256が異なる場合は拒否する。</li>
+      <li><code>--source</code> は複数指定でき、指定順に探して最初に見つかったものを使う。同じ名前・版のSHA-256が取得元によって異なる場合はエラー。URLの取得元は未対応。</li>
+      <li><code>repo verify</code> はアーカイブを読み、SHA-256と <code>package.meta.json</code> が索引と一致することを検証する。キャッシュと導入は決定0072・0073で定める。</li>
+    </ul>
+
     <hr />
 
     <h2 id="ch7">7. 依存パッケージ（<code>restore</code> / <code>install</code>）</h2>
@@ -603,6 +616,36 @@
       </li>
     </ul>
 
+    <h3>7.3 実装済みのパッケージキャッシュ（決定0072）</h3>
+    <pre><code>aloec repo fetch --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &lt;name&gt; --version &lt;version&gt; [--offline] [--cache &lt;dir&gt;]
+aloec cache list [--cache &lt;dir&gt;]
+aloec cache verify [--cache &lt;dir&gt;]
+aloec cache clean [--cache &lt;dir&gt;]
+aloec cache clean --unused [--lock &lt;aloe.lock.json&gt;]... [--package-db &lt;package-db.json&gt;]... [--cache &lt;dir&gt;]
+</code></pre>
+    <ul>
+      <li>キャッシュはPC全体で1つで、<code>&lt;インストールルート&gt;\data\package-cache\sha256\&lt;sha256&gt;.aloepkg</code> に置く（インストールルートは <code>ALOE_INSTALL_ROOT</code>、既定 <code>E:\Aloe</code>。<code>--cache</code> で場所を変更できる）。ファイル名はアーカイブのSHA-256で、同じ中身は1つだけ保管する。</li>
+      <li><code>repo fetch</code> は索引のハッシュと同じファイルがキャッシュにあれば再利用する。なければキャッシュと同じフォルダー内の一意な名前の一時ファイルへSHA-256を計算しながらコピーし、索引の値と一致した場合だけハッシュの名前で公開する。不一致・読み取り失敗・中断では一時ファイルを消す。同じパッケージの同時取得も安全。</li>
+      <li>キャッシュのファイルは使うたびにハッシュを再計算し、ファイル名と一致しなければ使わない。<code>cache verify</code> はそのようなファイルを報告して終了コード1を返す。自動削除はしない。</li>
+      <li><code>--offline</code> は取得元を読まず、各取得元の索引を最後に取得した写しとキャッシュのアーカイブだけを使う。キャッシュにない場合はエラー。</li>
+      <li><code>cache clean</code> はキャッシュのアーカイブと索引をすべて削除する。<code>cache clean --unused</code> は、指定したロックファイル（名前・版・内容のハッシュ）または索引（名前・版）から参照されるものを残し、残りを削除する。プロジェクトはこれらのファイルの指定で表す（決定0073のプロジェクトでは、その <code>aloe.lock.json</code> と <code>.aloe/package-db.json</code>）。</li>
+    </ul>
+
+    <h3>7.4 実装済みのプロジェクトの restore / install / remove / update（決定0073）</h3>
+    <pre><code>aloec restore [project] [--source &lt;folder&gt;]... [--packages-dir &lt;dir&gt;] [--no-package-db-update] [--offline] [--cache &lt;dir&gt;]
+aloec install &lt;name&gt;[@&lt;range&gt;] [--project &lt;dir&gt;] [--source &lt;folder&gt;]... [--global] [restoreのオプション]
+aloec remove &lt;name&gt; [--project &lt;dir&gt;] [restoreのオプション]
+aloec update [name] [--project &lt;dir&gt;] [restoreのオプション]
+</code></pre>
+    <ul>
+      <li>プロジェクトは <code>aloe.config.json</code>（形式はパッケージ仕様）があるフォルダーです。<code>--source</code> を指定すると設定の <code>sources</code> の代わりに使います。どちらもない場合はエラーです。</li>
+      <li><code>restore</code> は <code>aloe.lock.json</code> があればその版を使い（版とハッシュが一致しない場合は <code>update</code> が必要）、なければ決定0070で解決してロックファイルを作成します。アーカイブは決定0072のキャッシュ経由で取得し、<code>.aloe/packages/&lt;name&gt;/&lt;version&gt;/package.abc</code> と <code>package.meta.json</code> に展開し、<code>--no-package-db-update</code> がなければ <code>.aloe/package-db.json</code> を更新します。ハッシュが一致する導入済みのものは展開し直さず、変更されたものは展開し直します。</li>
+      <li><code>install</code> は依存関係を追加（既にあれば範囲を更新）し、関係する部分だけを再解決します。<code>@範囲</code> を省略すると、解決した版の <code>&lt;major&gt;.x</code> を記録します。<code>remove</code> は依存関係を外し、使われなくなったパッケージを削除します。<code>update</code> はロックファイルを無視して、指定したパッケージまたは全体を再解決します。</li>
+      <li>展開は一時フォルダーで行い、すべて成功した場合だけ導入先・<code>package-db.json</code>・ロックファイル・設定ファイルを切り替えます。失敗した場合は前の状態のまま残ります。</li>
+      <li><code>aloec build</code> / <code>aloec run</code> はソースファイルから上へ最も近い <code>aloe.config.json</code> を探し、ロックファイルと変更のない導入済みパッケージを要求します（別の導入先は <code>--packages-dir</code>）。満たさない場合は「run aloec restore」のエラーになります。依存関係のないプロジェクトにはロックファイルは不要です。</li>
+      <li>パッケージはバイトコードとメタデータだけで、導入時にパッケージ側の処理は実行しません。<code>install --global</code> はツールとその依存関係を <code>&lt;インストールルート&gt;\data\global-packages</code> に導入し、プロジェクトの解決には使いません。</li>
+    </ul>
+
     <hr />
 
     <h2 id="ch8">8. <code>package-db</code> サブコマンド</h2>
@@ -613,6 +656,9 @@
       <code>package-db.json</code> の内容を直接操作するためのユーティリティである。<br />
       ここでは基本的なインターフェースのみを定義し、細かな運用ルールは実装に委ねる。
     </p>
+    <p>すべてのサブコマンドは <code>--package-db &lt;path&gt;</code> を受け付ける。省略時はカレントディレクトリの
+      <code>package-db.json</code> を使用する。更新前にformatVersion 1の索引を検証し、原子的に置き換える。
+      不正JSONまたは未対応の項目がある場合はエラーとし、索引を変更しない。</p>
 
     <h3>8.2 <code>list</code></h3>
     <pre><code>aloe package-db list [options]
@@ -621,7 +667,8 @@
       <li><code>--name &lt;pattern&gt;</code>
         <ul>
           <li>パッケージ名でフィルタする。</li>
-          <li>パターンマッチの仕様（プレフィックス一致 / ワイルドカードなど）は実装に委ねる。</li>
+          <li><code>*</code> は0文字以上、<code>?</code> は1文字に一致する。序数・大文字小文字区別ありで照合する。</li>
+          <li>パッケージ名、版の序数順で並べ、name・version・abcPath・metaPathの順にタブ区切りで出力する。DBがない場合は空索引として扱う。</li>
         </ul>
       </li>
     </ul>
@@ -651,6 +698,10 @@
         </ul>
       </li>
     </ul>
+    <p>4つの値はすべて必須。参照ファイルが存在し、拡張子が <code>.abc</code> と <code>.meta.json</code> であることを確認する。
+      メタデータはformatVersion 1で、package name/versionがオプションと完全一致しなければならない。
+      依存配列は索引へコピーする。同一name/versionは重複登録として拒否する。可能な場合、パスはDBディレクトリ相対のスラッシュ区切りで保存する。
+      既存の各項目にもdependencies配列が必要。更新対象は索引だけで、参照先のパッケージファイルは変更しない。</p>
 
     <h3>8.4 <code>remove</code></h3>
     <pre><code>aloe package-db remove [options]
@@ -666,6 +717,19 @@
           <li>パッケージバージョン。</li>
         </ul>
       </li>
+    </ul>
+    <p>name/versionの完全一致が必要。項目の削除はJSON索引だけに反映し、参照先のパッケージファイルは保持する。</p>
+
+    <h3>8.5 版範囲、<code>resolve-ranges</code> と <code>update-lock</code></h3>
+    <pre><code>aloec package-db resolve-ranges --name &lt;name&gt; --version-range &lt;range&gt; [--max-attempts &lt;n&gt;] [--lock &lt;lock&gt;]
+aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; --out &lt;lock&gt; [--max-attempts &lt;n&gt;]
+</code></pre>
+    <ul>
+      <li>範囲の書き方（ルートと <code>versionRange</code> で共通）: <code>1.2.3</code>、<code>&gt;=1.2.3</code>、<code>&gt;=1.2.3 &lt;2.0.0</code>（空白1個）、<code>1.x</code> = <code>&gt;=1.0.0 &lt;2.0.0</code>、<code>1.2.x</code> = <code>&gt;=1.2.0 &lt;1.3.0</code>。<code>^</code>、<code>~</code>、プレリリース・ビルド接尾辞、複数範囲の組み合わせはエラー。</li>
+      <li><code>resolve-ranges</code> は名前ごとに1つの版を、条件を満たす最新版から順に選び、決定的な深さ優先の後戻り探索を行い、formatVersion 3のJSONを出力する。解決できない場合は矛盾した要求の連鎖を出力する。</li>
+      <li><code>--max-attempts</code> は正の整数（既定10,000）。超えた場合は「search limit reached」エラー。</li>
+      <li><code>--lock</code> はロックファイルの版だけを使い、範囲・グラフ・ハッシュを検証する。不一致はエラーとし再解決しない。<code>update-lock</code> は再解決してロックファイルを作成または置き換える。</li>
+      <li>詳細な規則はパッケージ仕様（決定0070）に記載。</li>
     </ul>
 
     <hr />

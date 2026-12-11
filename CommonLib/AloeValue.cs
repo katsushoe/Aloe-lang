@@ -25,14 +25,42 @@ namespace Aloe.CommonLib
         public static AloeValue FromInt(long value)
             => new AloeValue(EnumValueKind.Int, value);
 
+        public static AloeValue FromByte(byte value)
+            => new AloeValue(EnumValueKind.Byte, value);
+
+        public static AloeValue FromChar(char value)
+            => new AloeValue(EnumValueKind.Char, value);
+
         public static AloeValue FromFloat(double value)
-            => new AloeValue(EnumValueKind.Float, value);
+            => new AloeValue(EnumValueKind.Float, (float)value);
 
         public static AloeValue FromBool(bool value)
             => new AloeValue(EnumValueKind.Bool, value);
 
         public static AloeValue FromString(string? value)
             => new AloeValue(EnumValueKind.String, value ?? string.Empty);
+
+        /// <summary>Create a stable heap ObjectId / Handle value.</summary>
+        public static AloeValue FromObject(long objectId)
+            => new AloeValue(EnumValueKind.Object, objectId);
+
+        /// <summary>Create a VM-local Task identity; liveness is checked by its owning VM.</summary>
+        public static AloeValue FromTask(long taskId)
+            => taskId > 0 ? new AloeValue(EnumValueKind.Task, taskId)
+                : throw new ArgumentOutOfRangeException(nameof(taskId));
+
+        /// <summary>Read the Task identity without treating it as an Object or numeric value.</summary>
+        public long AsTaskId => IsTask ? (long)_value!
+            : throw new VmException($"AloeValue is not Task (actual: {Kind}).");
+
+        /// <summary>Create a struct value backed by immutable fields.</summary>
+        public static AloeValue FromStruct(AloeStructValue value)
+            => new(EnumValueKind.Struct, value ?? throw new ArgumentNullException(nameof(value)));
+
+        /// <summary>Read the immutable struct payload.</summary>
+        public AloeStructValue AsStruct => Kind == EnumValueKind.Struct
+            ? (AloeStructValue)_value!
+            : throw new VmException($"AloeValue is not Struct (actual: {Kind}).");
 
         // ★ decimal 用ファクトリ
         public static AloeValue FromDecimal(decimal value)
@@ -44,9 +72,13 @@ namespace Aloe.CommonLib
 
         public bool IsNull => Kind == EnumValueKind.Null;
         public bool IsInt => Kind == EnumValueKind.Int;
+        public bool IsByte => Kind == EnumValueKind.Byte;
+        public bool IsChar => Kind == EnumValueKind.Char;
         public bool IsFloat => Kind == EnumValueKind.Float;
         public bool IsBool => Kind == EnumValueKind.Bool;
         public bool IsString => Kind == EnumValueKind.String;
+        public bool IsObject => Kind == EnumValueKind.Object;
+        public bool IsTask => Kind == EnumValueKind.Task;
 
         // ★ decimal 判定
         public bool IsDecimal => Kind == EnumValueKind.Decimal;
@@ -54,6 +86,7 @@ namespace Aloe.CommonLib
         // ★ decimal も数値扱いにする
         public bool IsNumber =>
             Kind == EnumValueKind.Int ||
+            Kind == EnumValueKind.Byte ||
             Kind == EnumValueKind.Float ||
             Kind == EnumValueKind.Decimal;
 
@@ -72,15 +105,40 @@ namespace Aloe.CommonLib
             }
         }
 
+        public byte AsByte
+        {
+            get
+            {
+                if (Kind == EnumValueKind.Byte)
+                    return (byte)_value!;
+
+                throw new VmException($"AloeValue is not Byte (actual: {Kind}).");
+            }
+        }
+
+        public char AsChar
+        {
+            get
+            {
+                if (Kind == EnumValueKind.Char)
+                    return (char)_value!;
+
+                throw new VmException($"AloeValue is not Char (actual: {Kind}).");
+            }
+        }
+
         public double AsFloat
         {
             get
             {
                 if (Kind == EnumValueKind.Float)
-                    return (double)_value!;
+                    return (double)(float)_value!;
 
                 if (Kind == EnumValueKind.Int)
                     return (double)(long)_value!;
+
+                if (Kind == EnumValueKind.Byte)
+                    return AsByte;
 
                 // ★ Decimal も Float に変換して扱えるようにする
                 if (Kind == EnumValueKind.Decimal)
@@ -112,6 +170,17 @@ namespace Aloe.CommonLib
             }
         }
 
+        public long AsObjectId
+        {
+            get
+            {
+                if (Kind == EnumValueKind.Object)
+                    return (long)_value!;
+
+                throw new VmException($"AloeValue is not Object (actual: {Kind}).");
+            }
+        }
+
         // ★ Decimal アクセサ
         public decimal AsDecimal
         {
@@ -123,8 +192,10 @@ namespace Aloe.CommonLib
                 // 必要なら Int/Float からの変換も許可する
                 if (Kind == EnumValueKind.Int)
                     return (decimal)(long)_value!;
+                if (Kind == EnumValueKind.Byte)
+                    return AsByte;
                 if (Kind == EnumValueKind.Float)
-                    return (decimal)(double)_value!;
+                    return (decimal)(float)_value!;
 
                 throw new VmException($"AloeValue is not Decimal/Int/Float (actual: {Kind}).");
             }
@@ -147,9 +218,38 @@ namespace Aloe.CommonLib
                     $"Cannot apply {opName} to {left.Kind} and {right.Kind}.");
             }
 
+            if (IsInteger(left) && IsInteger(right))
+            {
+                var leftInteger = ToInt32(left);
+                var rightInteger = ToInt32(right);
+                var integerResult = opName switch
+                {
+                    "addition" => checked(leftInteger + rightInteger),
+                    "subtraction" => checked(leftInteger - rightInteger),
+                    "multiplication" => checked(leftInteger * rightInteger),
+                    "division" => checked(leftInteger / rightInteger),
+                    _ => throw new VmException($"Unsupported integer operation {opName}."),
+                };
+                return FromInt(integerResult);
+            }
+
             var l = left.AsFloat;
             var r = right.AsFloat;
+            var usesFloat32 = left.IsFloat || right.IsFloat;
+            if (usesFloat32)
+            {
+                l = (float)l;
+                r = (float)r;
+            }
             var result = op(l, r);
+
+            if (usesFloat32)
+                result = (float)result;
+
+            if ((usesFloat32 ? !float.IsFinite((float)result) : !double.IsFinite(result)) ||
+                (result == 0 && l != 0 && r != 0 &&
+                 opName is "multiplication" or "division"))
+                throw new OverflowException($"Floating-point {opName} overflowed or underflowed.");
 
             // 両方 Int だった場合、結果が Int にきれいに収まるなら Int に戻す
             if (left.Kind == EnumValueKind.Int &&
@@ -175,6 +275,28 @@ namespace Aloe.CommonLib
             return FromFloat(result);
         }
 
+        /// <summary>Convert an integer arithmetic operand to the language int32 range.</summary>
+        public static int ToInt32(AloeValue value)
+            => value.IsByte ? value.AsByte : checked((int)value.AsInt);
+
+        private static AloeValue DecimalBinary(
+            AloeValue left,
+            AloeValue right,
+            Func<decimal, decimal, decimal> op,
+            string opName)
+        {
+            if (!left.IsNumber || !right.IsNumber || left.IsFloat || right.IsFloat)
+                throw new VmException($"Decimal {opName} requires decimal/int operands; float mixing is unsupported (left={left.Kind}, right={right.Kind}).");
+
+            var l = left.AsDecimal;
+            var r = right.AsDecimal;
+            var result = op(l, r);
+            if (result == 0 && l != 0 && r != 0 && opName is "multiplication" or "division")
+                throw new OverflowException($"Decimal {opName} underflowed.");
+
+            return FromDecimal(result);
+        }
+
         private static bool IsZero(AloeValue value)
         {
             if (!value.IsNumber) return false;
@@ -182,23 +304,38 @@ namespace Aloe.CommonLib
             if (value.Kind == EnumValueKind.Int)
                 return value.AsInt == 0;
 
+            if (value.IsByte)
+                return value.AsByte == 0;
+
+            if (value.IsDecimal)
+                return value.AsDecimal == 0;
+
             // Float/Decimal は AsFloat でまとめて判定
             var f = value.AsFloat;
             return Math.Abs(f) < double.Epsilon;
         }
+
+        private static bool IsInteger(AloeValue value)
+            => value.IsInt || value.IsByte;
 
         #endregion
 
         #region Operators
 
         public static AloeValue operator +(AloeValue left, AloeValue right)
-            => NumericBinary(left, right, (a, b) => a + b, "addition");
+            => left.IsDecimal || right.IsDecimal
+                ? DecimalBinary(left, right, (a, b) => a + b, "addition")
+                : NumericBinary(left, right, (a, b) => a + b, "addition");
 
         public static AloeValue operator -(AloeValue left, AloeValue right)
-            => NumericBinary(left, right, (a, b) => a - b, "subtraction");
+            => left.IsDecimal || right.IsDecimal
+                ? DecimalBinary(left, right, (a, b) => a - b, "subtraction")
+                : NumericBinary(left, right, (a, b) => a - b, "subtraction");
 
         public static AloeValue operator *(AloeValue left, AloeValue right)
-            => NumericBinary(left, right, (a, b) => a * b, "multiplication");
+            => left.IsDecimal || right.IsDecimal
+                ? DecimalBinary(left, right, (a, b) => a * b, "multiplication")
+                : NumericBinary(left, right, (a, b) => a * b, "multiplication");
 
         public static AloeValue operator /(AloeValue left, AloeValue right)
         {
@@ -208,7 +345,9 @@ namespace Aloe.CommonLib
                 throw new ZeroDivisionException("Division by zero.");
             }
 
-            return NumericBinary(left, right, (a, b) => a / b, "division");
+            return left.IsDecimal || right.IsDecimal
+                ? DecimalBinary(left, right, (a, b) => a / b, "division")
+                : NumericBinary(left, right, (a, b) => a / b, "division");
         }
 
         #endregion
@@ -221,10 +360,14 @@ namespace Aloe.CommonLib
             {
                 EnumValueKind.Null => "null",
                 EnumValueKind.Int => AsInt.ToString(),
-                EnumValueKind.Float => AsFloat.ToString(),
+                EnumValueKind.Byte => AsByte.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                EnumValueKind.Char => AsChar.ToString(),
+                EnumValueKind.Float => ((float)_value!).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 EnumValueKind.Bool => AsBool ? "true" : "false",
                 EnumValueKind.String => AsString,
-                EnumValueKind.Decimal => AsDecimal.ToString(),   // ★ 追加
+                EnumValueKind.Decimal => AsDecimal.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                EnumValueKind.Object => $"object#{AsObjectId}",
+                EnumValueKind.Task => "task#" + AsTaskId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 _ => $"<{Kind}>"
             };
         }

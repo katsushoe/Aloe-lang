@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="edit-version" content="12" />
-  <meta name="edit-date" content="2026-10-06T08:33:38+09:00" />
+  <meta name="edit-version" content="73" />
+  <meta name="edit-date" content="2026-11-15T10:47:07+09:00" />
   <title>AloeVM 仕様書（ドラフト）</title>
   <style>
     * { box-sizing: border-box; }
@@ -219,7 +219,7 @@
         <li><a class="nav-link" data-target="vm-ch5">5. パイプ / フィルタの表現</a></li>
         <li><a class="nav-link" data-target="vm-ch6">6. AloeBC バイナリ形式</a></li>
         <li><a class="nav-link" data-target="vm-ch7">7. 命令セットと WASM 対応</a></li>
-        <li><a class="nav-link" data-target="vm-ch8">8. Object / Tick / CallBuffer 実行モデル</a></li>
+        <li><a class="nav-link" data-target="vm-ch8">8. Object / lock / Tick 実行モデル</a></li>
         <li><a class="nav-link" data-target="vm-ch9">9. 未決事項・TODO</a></li>
       </ul>
     </div>
@@ -272,9 +272,9 @@
       <h3>1.2 実行単位</h3>
       <ul>
         <li>実行単位は関数 / method invocation であり、同期呼び出しは現在の VMThread 上でその場で実行する。</li>
-        <li>外部 Object からの <code>public async method</code> invocation は対象 Object の CallBuffer に enqueue され、Scheduler が VMThread Pool 上で実行する。</li>
-        <li>self call は実行時の <code>targetObject == currentObject</code> 判定により同期実行する。</li>
-        <li><code>main()</code> は通常 method と異なる Root / Tick Driver であり、CallBuffer では実行しない。</li>
+        <li>ほかの Object の public method の呼び出しを含め、すべての呼び出しは現在の VMThread 上で呼んだ場所ですぐ実行する（決定0088）。</li>
+        <li><code>main()</code> は通常 method と異なる Root / Tick Driver である。</li>
+        <li><code>tick()</code> は Running の Task の <code>run()</code> をソースの順に1回ずつ呼ぶ（決定0088）。</li>
         <li>各関数は AloeBC 内の関数テーブルに登録され、コードオフセット、ローカル変数数、引数数、例外ハンドラ参照等を保持する。</li>
       </ul><h3>1.3 例外処理モデル</h3>
       <ul>
@@ -332,7 +332,7 @@
             <tr>
               <td>浮動小数点</td>
               <td><code>float</code></td>
-              <td>32bit IEEE754。</td>
+              <td>IEEE 754 binary32（<code>float</code>）。浮動小数点演算の結果は binary32 精度に丸める。</td>
             </tr>
             <tr>
               <td>decimal</td>
@@ -347,7 +347,7 @@
             <tr>
               <td>char</td>
               <td><code>char</code></td>
-              <td>Unicode コードポイント（実装は UTF-16 でも UTF-32 でもよい）。</td>
+              <td>16bit の UTF-16 コード単位1個。サロゲートコード単位も表現できるため、1つの <code>char</code> が Unicode スカラー値1個を表すとは限りません。</td>
             </tr>
             <tr>
               <td>オブジェクト参照</td>
@@ -551,13 +551,23 @@
     <!-- 4. ヒープとメモリ管理方針 -->
     <section id="vm-ch4" class="chapter">
       <h2>4. ヒープと参照・寿命管理方針（C# 実装 VM）</h2>
+<div class="note" id="array-runtime-subset">2026-10-13配列プロトタイプ：primitive／string／enum／struct配列は通常のAloeヒープハンドルと固定フィールド数を使用し、別名はハンドルを共有します。組み込みSYSCALL 21 ArrayCreateは個数・型名文字列・個数分の要素を逆順にpopしてハンドルをpush、22 ArrayGetは添字・ハンドルをpopして要素をpush、23 ArraySetは値・添字・ハンドルをpopして要素を更新、24 ArrayLengthはハンドルをpopして長さをpushします。型名はint[]、bool[]、byte[]、char[]、float[]、decimal[]、string[]、enum:&lt;Name&gt;[]、struct:&lt;Name&gt;[]です。enum記述子のNameは空でない識別子（先頭は文字またはアンダースコア、以降は文字・数字・アンダースコア）を要求します。enum要素は符号付きint32で、enum型の区別はコンパイラーが検査します。VMは記述子・int値種別・範囲を検査し、個々のenumタグや宣言照合は行いません。有効な配列ハンドル、添字範囲、要素の値種別、int要素の符号付きint32範囲、float要素の有限binary32値を検査し、不正オペランドはVmExceptionです。property QueryではCommitted State、それ以外は現在状態を読みます。Tick中はVolatile State、Tick外ではCommitted Stateに書き込み、property Query中の書き込みは拒否します。内部操作なのでhost capabilityは不要で、既存Syscall／AloeBC形式を再利用します。直接WASMの配列は決定0081に従います。class／object配列の検査は以下に記載します。<a href="../decisions/0001-basic-array-subset.md">設計判断（英語）</a>を参照してください。 struct記述子の型名も同じ識別子規則で検査し、生成／読み取り／書き込みにはTypeNameが一致するStructスナップショットを要求します。既存の変更不能・参照フィールドを持たない値を保持するため独立した値コピーを維持し、間接GC辺は追加しません。要素全体の置き換えは配列の別名に反映され、以前の値コピーは維持されます。フィールド構成の検査は既存のstruct生成／ソース型検査に従います。 入れ子配列は内側のVM型名へ[]を追加し、int[][]やstruct:Point[][]などとします。生成／読み取り／書き込みには有効なObject配列ハンドルと、親の型名から最後の[]を除いた内側型名の完全一致を要求します。null、異なる型／階層数、無効なハンドルは拒否します。配列フィールドは既存の参照数付き強参照を使用し、重複要素も数えます。置き換え時に参照を更新し、TickのcommitまでCommitted／Volatile双方の内側参照を保持します。GCは外側から内側へ参照をたどり、外側のrootだけでも内側の配列を保持します。各階層の長さは個別に固定で、Syscall ID・opcode・AloeBC形式は変更しません。 string配列の記述子はstring[]とstring[][]などの入れ子型です。末端要素の生成／読み取り／書き込みはString値を要求し、Null・char・他の値種別を拒否します。既存の変更不能な管理文字列を保持するAloeValue.String表現を使用し、Aloe ObjectIdやObjectへの参照辺は追加しません。配列ハンドル共有、添字範囲、Tick状態、Committed Query中の書き込み禁止、入れ子配列の強参照規則は維持します。 class末端記述子はclass:&lt;Base&gt;|&lt;Derived&gt;[]やclass:&lt;Name&gt;[]で、有効な識別子の空でない重複のないリストを要求します。生成／読み取り／書き込みは有効なObjectと、そのヒープTypeNameがリスト内の型名に完全一致することを要求します。コンパイラーが閉じた継承許可リストを供給し、生のバイトコード／runtime呼び出し元はこの記述子契約を供給します。VMの独立した継承表や真正性検査は追加しません。object[]は有効なAloeヒープObjectハンドルを要求し、Null・scalar／string／struct／pipe値を拒否します。[]を重ねた型は他の入れ子配列と同じく直下の記述子一致を要求します。class／object要素は通常の参照数付き強参照を追加し、object配列の循環は既存SCC／参照グループGCで扱います。間接参照先の回収には複数パスが必要な場合があります。Syscall ID・opcode・codec・Tick／Query・インスタンス状態初期化規則は変更しません。</div>
+<div class="note" id="list-runtime-subset">List runtime記述子は通常配列と単一階層Listの既存名（int[][]、list:int[]）を維持します。入れ子階層にはnested:list:&lt;child&gt;またはnested:array:&lt;child&gt;を使います。例：int()()はnested:list:list:int[]、int()[]（配列のList）はnested:array:list:int[]です。入れ子要素はchild記述子とTypeNameが完全一致する有効なObject handleである必要があります。既存ArrayCreate／Get／Set／Length Syscallが各階層を検査し、参照edge、GC、TickのVolatile／Committed状態、Query書き込み禁止を再利用します。opcode／Syscall ID／codec形式は変更せず、旧runtimeは新記述子を拒否します。<a href="../decisions/0012-nested-list-collections.md">入れ子コレクションの設計判断（英語）</a>を参照してください。</div>
+
+<div class="note" id="object-equality-runtime">Object等価比較プロトタイプ：CmpEq／CmpNeは2つのObject値の安定したObjectIdを比較し、ヒープを読み取らず有効性も検査しません。GC移動後も同じIDは同じ参照を表し、classフィールド、配列内容、class名は比較しません。生のruntimeで異なる値種別はfalse、Null同士はtrueという既存規則を維持します。Object順序比較とStruct等価比較は未対応です。opcode／codec、参照グラフ、割り当て、Tick状態は変更しません。<a href="../decisions/0002-object-identity-equality.md">設計判断（英語）</a>を参照してください。</div>
 
 
       <h3>4.1 スロットベースのヒープレイアウト</h3>
       <ul>
-        <li>C# 実装 VM のヒープは、8 / 16 / 32 / 64 / 128 / 256 / 512 / 1024 バイト等のサイズクラス別アリーナで管理できる。</li>
-        <li>ヒープ Object は ObjectId / Handle で識別し、アリーナ内の連続スロットを占有する。</li>
-        <li>アリーナの具体的なチャンクサイズ、フリーリスト、コンパクション戦略は実装詳細とする。</li>
+        <li>C# 実装 VM の <strong>Heap Slot</strong> は <strong>8 バイト固定</strong>とし、Bank 内のヒープ配置における最小割り当て単位かつ配置境界とする。</li>
+        <li>Object の占有サイズは実データサイズを 8 バイト単位に切り上げる。たとえば実データが 20 バイトの Object は 3 Heap Slot = 24 バイトを占有し、末尾 4 バイトは padding / unused 領域となる。</li>
+        <li>C# 実装 VM のヒープは、8 / 16 / 32 / 64 / 128 / 256 / 512 / 1024 バイト等のサイズクラス別アリーナで管理できる。size class は Object の分類であり、Heap Slot のサイズとは別概念とする。</li>
+        <li>各アリーナは、物理メモリの確保・返却単位である <strong>Bank</strong> に分割してよい。Bank は複数の Heap Slot を含む連続領域とする。</li>
+        <li>ヒープ Object は ObjectId / Handle で識別し、Bank 内の連続 Heap Slot を占有する。ObjectId / Handle は Object の物理 Bank / Heap Slot 位置とは独立である。</li>
+        <li>Bank 内の Object 開始位置は常に 8 バイト境界となる。Object table は物理位置を Bank と Heap Slot index で表現してよい。</li>
+        <li>Bank の具体的なサイズ、Heap Slot 数、free-list 構造は実装詳細とする。</li>
+        <li id="heap-large-objects">配列・List・Set・Map の要素数と、ヒープ Object の大きさには、ホストが使えるメモリ以外の上限はありません。C# 実装 VM の通常の Bank は128個の Heap Slot を持ちます。それより多くの Slot が要る Object（128要素を超える List・Set・Map・配列など）には、その Object 専用の Bank を、容量を2のべき乗に切り上げて作ります。128 Slot を超えたまま伸び縮みするコレクションは、その容量に収まる間は同じ場所で大きさを変え、収まらなければ新しい専用の Bank へ移ります。128 Slot 以下の Object は専用の Bank を使いません。専用の Bank は、その Object が <code>tick()</code> の安全点で回収されたとき、または Object がそこから移ったときに解放します（CR-2026-12-08）。List・Set・Map を変更すると、今もコレクション全体を写し直すため、1回の変更に要素数に比例した時間がかかります。</li>
+        <li>本節の <strong>Heap Slot</strong> は、VM stack / call frame 上の local slot や value slot とは別の概念である。</li>
       </ul>
 
 
@@ -567,7 +577,10 @@
         <li>Arena / slot position / object size / type metadata。</li>
         <li>Committed State と、現在 Tick で必要な Dirty Member / Volatile Value metadata。</li>
         <li>Reference Count、Reference Group Handle、Reference Dirty、Destruction Candidate 等の寿命管理 metadata。</li>
+        <li>C# reference VM の現行 prototype では、class instance field 値を Object table entry の runtime metadata として保持する。field 1 個につき少なくとも 1 Heap Slot（8 byte）を物理占有量として予約し、Object Reference 型 field の書き換え時は outgoing reference edge を同時に更新する。</li>
+        <li>prototype compiler の <code>new Type(args)</code> は Object を先に確保し、同期 <code>construct(...)</code> を通常の VM call frame として実行してから Object Reference を caller に返す。constructor 中の <code>this.field</code> read/write は内部 Object field runtime operation に lower される。</li>
         <li>Instance CallBuffer への参照または管理情報。</li>
+        <li>C# reference VM の現在の class 実装では、Object field 値と class type name metadata は Object table entry の instance state / type metadata として保持する。getter-only public property と private/protected instance method は通常の VM call frame として同期実行し、暗黙の <code>this</code> Object Reference を第 1 引数として受け取る。外部 instance property setter は生成しない。public async method / CallBuffer 実行は後続実装とする。</li>
       </ul>
 
 
@@ -583,6 +596,7 @@
 
 
       <h3>4.4 Reference member の Committed / Volatile lifetime</h3>
+<div class="note" id="lock-reference-members">決定0083：移行の段階5で Volatile State とともに取り除きます。段階5c（決定0088、2026-12-08）で取り除きました。Reference member への書き込みは、古い参照の辺をすぐに置き換えます。</div>
       <ul>
         <li>Object Reference 型 member も通常 member と同じ Committed / Volatile 規則に従う。</li>
         <li>Tick 中に Reference member が変更された場合、Object 自身は Volatile Reference を参照するが、外部 Property からは Tick 終了まで Committed Reference が見える。</li>
@@ -597,11 +611,12 @@
         <li>Reference 型 member が変更された Object / Group を <strong>Reference Dirty</strong> として記録できる。</li>
         <li>Tick 終了時は Dirty 領域を優先的に再解析し、全 Object Graph を毎 Tick SCC 解析する必要はない。</li>
         <li>新規 edge により複数 SCC が一つになった場合は Group merge、edge 削除で SCC が分割された場合は Group split を行う。</li>
-        <li>Array / List / Map / struct 等を経由する間接 Object Reference を Graph edge として扱う詳細は未決事項とする。</li>
+        <li>Map の class／object 値は既存の collection 強参照と Volatile／Committed snapshot 機構を使用する。Array／List／struct 経由の Object Reference の詳細な扱いは引き続き未決事項とする。</li>
       </ul>
 
 
       <h3>4.6 Destruction Candidate と Runtime Temporary Reference</h3>
+<div class="note" id="lock-temporary-references">決定0083：移行の段階4で4.11（遅延参照カウント）に置き換えます。</div>
       <ul>
         <li>Reference Count が 0 になった Object / Reference Group は即座に free せず、まず Destruction Candidate として mark する。</li>
         <li>Tick 終了処理で Runtime Temporary Reference と CallBuffer 状態を含めて安全確認した後に destroy する。</li>
@@ -611,20 +626,81 @@
       </ul>
 
 
-      <h3>4.7 Allocation / compaction</h3>
+      <h3>4.7 Bank 配置と evacuation</h3>
       <ul>
-        <li>Object allocation は size class に応じた arena / slot を使用してよい。</li>
-        <li>ObjectId / Handle を介した間接参照を維持する限り、実装は sliding compaction 等の移動最適化を行ってよい。</li>
+        <li>Object allocation は size class に応じた arena / Bank / slot を使用する。</li>
+        <li>Reference Group に属する Object は、可能な範囲で同一 Bank または少数の Bank に集約する。これは Group 単位の回収とメモリ局所性を高めるための配置方針であり、Reference Group が複数 Bank にまたがること自体は禁止しない。</li>
+        <li>Bank 内の全 Object が破棄可能であり、Runtime Temporary Reference や CallBuffer による Strong Reference も存在しない場合、個々の slot を解放する代わりに Bank 全体を一括して FreeBlock 対象にできる。</li>
+        <li>一部の live Object のために低 occupancy Bank を保持する必要がある場合、live Object を空きのある別 Bank へ <strong>evacuation</strong> し、元 Bank を空にして一括解放してよい。</li>
+        <li>ObjectId / Handle は移動前後で不変とし、移動時は Object table の Bank / slot location を更新する。したがって参照元 Object や VM Stack 上の Handle を一括書き換えする必要はない。</li>
+        <li>高 occupancy Bank は無理に evacuation せず、そのまま保持するか Bank 内 compaction を行ってよい。</li>
         <li>物理メモリ配置最適化は、Committed / Volatile State と Reference lifetime の観測可能な意味を変えてはならない。</li>
       </ul>
 
 
-      <h3>4.8 WASM 実装時のメモリ管理</h3>
+      <h3>4.8 GC の 3 フェーズ</h3>
+      <p>C# VM は <code>GC.require()</code> や <code>GC.finish()</code> など GC work を明示的に要求された場合だけ、次の物理 GC 3 フェーズを進める。Tick 境界では実行しない。Tick 境界の Reference Graph / Reference Group 更新はこれと分離する。</p>
+      <ol>
+        <li><strong>Plan phase</strong>
+          <ul>
+            <li>Reference Group、External Reference、Runtime Temporary Reference、Destruction Candidate、Bank occupancy を確認する。</li>
+            <li>sweep 対象、evacuation 元 Bank、移動先 Bank、FreeBlock 候補を決定する。</li>
+            <li>少ない移動量で多くの Bank / byte を回収できる計画を優先してよい。</li>
+            <li>計画中は原則として Object の物理位置を変更しない。</li>
+          </ul>
+        </li>
+        <li><strong>Sweep / Move phase</strong>
+          <ul>
+            <li>Plan に従って dead slot を Available にし、必要な live Object を別 Bank へ移動する。</li>
+            <li>Object 移動ごとに Object table の物理 location を更新する。</li>
+            <li>GC work step の移動予算に達した場合、その時点で Move を中断し、未完了の計画を次の明示的な GC work step へ持ち越してよい。</li>
+          </ul>
+        </li>
+        <li><strong>FreeBlock phase</strong>
+          <ul>
+            <li>Sweep / Move 完了後、live Object が 0 になった Bank / backing block を allocator から切り離し、物理メモリを一括して返却する。</li>
+            <li>まだ live Object が残る Bank は FreeBlock してはならない。</li>
+          </ul>
+        </li>
+      </ol>
+
+
+      <h3>4.9 GC work step ごとの budget</h3>
+      <ul>
+        <li>GC は 1 回の GC work step 中に過大なメモリ移動を行ってはならない。Sweep / Move phase には必ず work step ごとの有限な移動予算を設ける。</li>
+        <li>少なくとも移動 Object 数または移動 byte 数のいずれかを work step ごとに制限し、実装は両方を制限してよい。</li>
+        <li>たとえば GC work step あたり最大 256 Object の移動という上限を設定できるが、具体的な上限値は実装およびランタイム設定に依存する。</li>
+        <li>Plan phase 自体も 1 回の GC work step で巨大 heap を全走査しないよう、走査 Bank 数・処理 Object 数・処理時間等の budget を持ってよい。</li>
+        <li>budget 到達により evacuation が複数の GC work step にまたがってもよい。途中状態でも、すでに移動した Object の ObjectId / Handle は有効でなければならない。</li>
+        <li>完全に dead な Bank を一括解放できる場合、その処理は Object 移動 budget を消費しない。</li>
+      </ul>
+
+
+      <h3>4.10 WASM 実装時のメモリ管理</h3>
       <div class="note">
         WASM ネイティブ実装では物理 GC / allocation を WASM 実行環境へ委譲できる。<br>
         ただし Aloe の観測可能な意味として、Object ownership、Committed / Volatile State、CallBuffer による Strong Reference、
         Tick 境界の参照更新と破棄安全性を維持する。
       </div>
+<h3 id="lock-lifetime">4.11 lockモデルでの寿命管理（決定0083、移行後の仕様）</h3>
+<p>この節は、移行の段階4を実装した時点で4.4と4.6を置き換えます。それまでの試作は4.1〜4.10に従います。</p>
+<p id="lock-lifetime-step4"><strong>移行の段階4（決定0087、2026-12-08実装）。</strong> VMは、すでに持っている仕組みで次の規則を満たします。</p>
+<ul>
+<li>参照の数を数えるのは、オブジェクトのフィールドと配列の要素からの参照だけです。スタックやローカル変数の参照は、回収するときにだけ調べます。</li>
+<li>参照は、番号と世代番号の組ではなく、一度も再利用しない64ビットのオブジェクト番号です。解放した番号が別のオブジェクトを指すことはなく、アクセスは必ず <code>InvalidReferenceException</code> になります。番号と世代番号の組への変更は、動作を変えない速度の最適化として後から行えます。</li>
+<li>コンパイラは位置の表を出力しません。VMは、スタックとローカル変数の値が持つ参照の印で参照を見つけます。</li>
+<li>循環する参照は参照グループとして扱います。<code>tick()</code> の最後に、別のグループ、ホストからの参照、実行時の参照（スタック、CallBufferの引数、パイプ、タスク）のどれからも参照されていないグループを解放し、解放したグループだけが参照していた別のグループも同じ <code>tick()</code> で続けて解放します。オブジェクトは解放するだけで、移動しません。前の安全点からヒープの寿命に関わる状態が変わっていなければ、参照の調査を省きます。</li>
+<li><code>delete x;</code> は今までどおり変数 <code>x</code> だけを無効にします（決定0007）。別名は使い続けられ、最後の参照がなくなった後の最初の安全点でオブジェクトを解放します。</li>
+</ul>
+<ul>
+<li>参照カウントを増減するのは、フィールド・配列要素・グローバルからの参照だけです。ローカル変数・引数・一時値と関数呼び出しでは増減しません（遅延参照カウント）。4.6の「VMスタック上の参照も数える」規則を置き換えます。</li>
+<li>カウントが0になったオブジェクトは候補の表に入れます。安全点で、コンパイラが出力した位置の表を使って全タスクのスタックの参照型スロットを調べ、どこからも参照されていない候補だけを解放します。候補の表が空なら調査を省きます。</li>
+<li>参照はObject表の番号と世代番号の組で表します。解放するとオブジェクトに不要の印を付け、世代番号を進めます。アクセスのたびに世代番号を照合し、不一致、印の付いたオブジェクト、解放済みの領域へのアクセスは <code>InvalidReferenceException</code> にします。解放した枠の再利用は安全点の後にします。</li>
+<li>同じ参照が直前に検査済みだとコンパイラが証明できる箇所では、照合を省いてよいです。</li>
+<li>生のポインタ、弱参照、明示的な解放は設けません。</li>
+<li>Object表の項目にlockの管理情報を加えます。初めてlockしたときに作ります（8.17）。Volatile State、dirty fieldの重ね書き、CallBufferの管理情報（4.2）は移行の段階5で取り除きます（CallBufferの管理情報は5b、Volatile Stateとdirty fieldの重ね書きは5cで取り除き、各項目はfieldの配列を1つだけ持ちます）。</li>
+<li>直接WASMは WasmGC の参照がダングリングにならないため、世代番号の照合は不要です（4.10）。</li>
+</ul>
     </section><section id="vm-ch5" class="chapter">
       <h2>5. パイプ / フィルタの VM 表現</h2>
 
@@ -778,6 +854,18 @@ A | filter(F) | B;
         必要に応じて、<code>PRODUCER_START</code>, <code>PRODUCER_STOP</code>, <code>CONSUMER_START</code>, <code>CONSUMER_STOP</code> のような
         制御専用命令を 0x0A カテゴリ内に追加してもよい。
       </div>
+
+
+      <h3>5.5 C# 版 AloeVM の協調スケジューラ</h3>
+      <ul>
+        <li>C# 版 AloeVM は、main とバインドされた各 filter を 1 本の VM スレッド内の別々の<strong>実行コンテキスト</strong>として実行する。各コンテキストは自身のコールフレームと評価スタックを持ち、切り替え時に保存・復元される。</li>
+        <li>実行可能なコンテキストは FIFO キューで管理する。1 回の実行は一定の命令数（現在 1024 命令）までとし、その後キュー末尾へ戻す。同じコンテキストを重複してキューへ入れない。</li>
+        <li>満杯の bounded pipe への書き込みは、読み取りで空きができるか pipe が close されるまで書き込み側を待機させる。空で close されていない pipe からの読み取りは、値が届くか close されるまで読み取り側を待機させる。</li>
+        <li>コンテキストの最外フレームからの return は、そのコンテキストだけを完了させる。他のコンテキストは停止しない。main が残した値がプログラムの戻り値となる。</li>
+        <li>未完了のコンテキストが残っているのに実行可能なコンテキストがない場合、VM は未完了数と読み取り待ち・書き込み待ちの件数を含む <code>Pipe scheduler deadlock</code> エラーを報告する。</li>
+        <li>プロパティ getter と <code>tick()</code> が処理するインスタンス呼び出しは、1 つの SYSCALL 内で同期的に実行され、中断できない。この中で待機が必要になる pipe 操作は VM エラーとする。待機を伴わない pipe 操作は許可する。</li>
+        <li>待機中のコンテキストが持つフレームローカルと評価スタックの値は GC ルートとして扱う。</li>
+      </ul>
     </section>
 
 
@@ -867,6 +955,44 @@ A | filter(F) | B;
       </div>
       <p>エンディアンは <strong>リトルエンディアン</strong> を前提とする。</p>
 
+      <h4>6.2.1 C# リファレンス実装の 0.1 セクションプロファイル</h4>
+      <div class="note">
+        現行 C# リファレンス実装の <code>AloeBcCodec</code> は、最終的な TypeId ベース形式へ移行する前段階として、
+        10 byte の固定ヘッダに続けて自己記述的な section を並べる 0.1 プロトタイププロファイルを実装する。
+        このプロファイルは C# VM / compiler 間の round-trip と verifier 接続を先に成立させるための実装プロファイルであり、
+        下記 6.4 の完全な TypeId 形式へ段階的に統合する。
+      </div>
+      <pre><code>Header:
+  Magic        6 byte  "ALOEBC"
+  VersionMajor 1 byte  0
+  VersionMinor 1 byte  1
+  VersionBuild 1 byte  0
+  Flags        1 byte  0
+
+Section:
+  SectionId    u8
+  PayloadSize  i32 little-endian
+  Payload      byte[PayloadSize]
+</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>SectionId</th><th>名前</th><th>C# 0.1 プロファイルの内容</th></tr></thead>
+          <tbody>
+            <tr><td><code>0x01</code></td><td>TYPE</td><td>関数ごとの型メタデータ。型付き関数では引数型、全 local slot 型、戻り値型を保持する。旧 FunctionInfo は parameter/local count のみを保持する。</td></tr>
+            <tr><td><code>0x02</code></td><td>CONSTANT</td><td>定数列。現行 codec は <code>int</code>、IEEE 754 binary32 の <code>float</code>（4byte）、<code>bool</code>、<code>decimal</code>、UTF-8 <code>string</code> を格納する。decimal payload はC# decimalの内部表現に対応する符号付き32bit値4個（little-endian）である。</td></tr>
+            <tr><td><code>0x03</code></td><td>FUNCTION</td><td>EntryPointIndex、関数名、命令配列中の EntryIp を格納する。</td></tr>
+            <tr><td><code>0x04</code></td><td>CODE</td><td>命令数と、各命令の <code>opcode:u16 + operand0:i32 + operand1:i32</code> を格納する。</td></tr>
+            <tr><td><code>0x80-0xFF</code></td><td>Custom / Extension</td><td>未知の場合でも PayloadSize により読み飛ばしてよい。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><code>0x01-0x7F</code> の未知 core section はロードエラーとする。</li>
+        <li>同一 core section の重複、必須 section 欠落、payload 境界超過、無効 UTF-8、未知 opcode / value kind はロードエラーとする。</li>
+        <li>デシリアライズ後の <code>Module</code> は AloeVM 実行前に verifier を通過しなければならない。</li>
+        <li>現行 C# 実装の <code>int</code> 定数は <code>AloeValue</code> の内部表現に合わせて signed 64-bit で保存する。言語仕様上の最終 int 幅と AloeBC 正規表現は TypeId 形式確定時に再固定する。</li>
+      </ul>
+
 
       <h3>6.3 定数プール（概要）</h3>
       <ul>
@@ -876,19 +1002,29 @@ A | filter(F) | B;
           <ul>
             <li>0x01: UTF-8 文字列</li>
             <li>0x02: int32</li>
-            <li>0x03: float32</li>
+            <li>0x03: float32（binary32）</li>
             <li>0x04: decimal</li>
           </ul>
         </li>
       </ul>
 
 
-      <h3>6.4 型テーブル（概要）</h3>
+      <h3>6.4 型テーブル</h3>
+      <p>
+        AloeBC の型情報は、プリミティブ型・複合型・関数型を含めて <strong>TypeId</strong> で一元参照する。
+        命令や関数シグネチャが型を必要とする場合は、可能な限り TypeId を使用する。
+      </p>
       <ul>
-        <li>各 Aloe 型（class / struct / enum / bitfield enum / pipe&lt;T&gt; など）に ID を割り当てる。</li>
-        <li>enum / bitfield enum は VM 上では <strong>int32 値型</strong> としてフラグ付けされる。</li>
+        <li>各 Aloe 型（primitive / class / struct / enum / bitfield enum / <code>pipe&lt;T&gt;</code> / function type など）に TypeId を割り当てる。</li>
+        <li><code>pipe&lt;T&gt;</code> は単なる <code>PIPE</code> タグではなく、要素型の TypeId を保持する複合型として表現する。したがって <code>pipe&lt;int&gt;</code> と <code>pipe&lt;string&gt;</code> は異なる型である。</li>
+        <li>関数型は引数 TypeId 列と戻り値 TypeId（<code>void</code> の場合は戻り値なし）を保持する。</li>
+        <li>enum / bitfield enum は VM 上では <strong>int32 値型</strong> として表現するが、TypeId 上は元の Aloe 型を識別できる。</li>
         <li>bitfield enum の有効ビット数（0～31）はメタ情報として保持してもよい（警告発生などに利用）。</li>
       </ul>
+      <div class="note">
+        Type Table は「関数シグネチャ専用表」ではなく、AloeBC 全体の型を表す正規の型表とする。
+        これにより verifier は <code>PIPE&lt;T&gt;</code>、ローカル、引数、戻り値を同じ TypeId 空間で検証できる。
+      </div>
 
 
       <h3>6.5 関数テーブル・コードセクション</h3>
@@ -976,6 +1112,32 @@ A | filter(F) | B;
         <li><code>catch</code> の評価順序はテーブル内の並び順に従う。</li>
         <li><code>finally</code> ブロックは、同じ <code>try</code> 範囲に対して 0 または 1 個のエントリを持つことができる。</li>
       </ul>
+
+      <h3>6.7 AloeBC verifier</h3>
+      <p>
+        AloeVM は関数コードを実行する前に AloeBC を検証する。検証済みコードでは、VM は各命令ごとに
+        型・ローカル index・関数 index・branch depth を再検証する必要はない（実装上の defensive check は許可する）。
+      </p>
+      <ul>
+        <li>未知 opcode、範囲外の constant / local / function / TypeId を拒否する。</li>
+        <li>オペランドスタックの underflow と型不一致を拒否する。<code>int32</code> と <code>bool</code> は実装表現が同じでも型として区別する。</li>
+        <li><code>BLOCK</code> / <code>LOOP</code> / <code>IF</code> / <code>ELSE</code> / <code>END</code> のネストが正しいことを検証する。</li>
+        <li><code>BR</code> / <code>BR_IF</code> の branch depth が現在の control stack 内に収まることを検証する。</li>
+        <li>v0.1 の structured block は結果値を持たない。block / loop / if の正常終了時および branch 時には、オペランドスタック高さが対象 control frame の開始時と一致しなければならない。</li>
+        <li><code>CALL</code> は callee の関数型に従い、引数型を pop し、戻り値があればその型を push する。</li>
+        <li><code>pipe&lt;T&gt;</code> 命令は要素型まで検証する。たとえば <code>pipe&lt;string&gt;</code> への int32 書き込みは validation error とする。</li>
+        <li>非 <code>void</code> 関数は、到達可能なすべての終了経路で正しい戻り値を返さなければならない。</li>
+      </ul>
+      <p>
+        <code>BR</code> または <code>RET</code> 後の到達不能領域では、WebAssembly と同様にスタックを polymorphic として扱ってよい。
+        ただし opcode、index、control structure 自体の構造検証は継続する。
+      </p>
+
+      <h3>6.8 validation error と runtime trap</h3>
+      <ul>
+        <li><strong>validation error</strong>: 型不一致、stack underflow、不正 index、不正 branch depth、壊れた control nesting など。実行開始前に拒否する。</li>
+        <li><strong>runtime trap / exception</strong>: 0 除算、closed pipe への write、空 pipe に対する不正な read、host runtime failure など。bytecode 自体は構造上正しいため実行時に処理する。</li>
+      </ul>
     </section>
 
 
@@ -1005,7 +1167,7 @@ A | filter(F) | B;
         </li>
         <li>制御フロー命令
           <ul>
-            <li>JMP, JMP_IF_TRUE, JMP_IF_FALSE</li>
+            <li>BLOCK, LOOP, IF, ELSE, END, BR, BR_IF</li>
           </ul>
         </li>
         <li>関数呼び出し命令
@@ -1088,7 +1250,7 @@ A | filter(F) | B;
             <tr>
               <td>0x05</td>
               <td>制御フロー命令</td>
-              <td><code>JMP</code>, <code>JMP_IF_TRUE</code>, <code>JMP_IF_FALSE</code> など</td>
+              <td><code>BLOCK</code>, <code>LOOP</code>, <code>IF</code>, <code>ELSE</code>, <code>END</code>, <code>BR</code>, <code>BR_IF</code></td>
             </tr>
             <tr>
               <td>0x06</td>
@@ -1139,21 +1301,41 @@ A | filter(F) | B;
       </p>
 
 
-      <h3>7.4 WASM への 1:1 マッピング方針</h3>
+      <h3>7.4 Structured control flow</h3>
+      <p>
+        AloeBC v0.1 の制御フローは、任意 byte offset への <code>JMP</code> ではなく、WebAssembly と同系統の
+        <strong>structured control flow</strong> を採用する。
+      </p>
       <ul>
+        <li><code>BLOCK</code> / <code>LOOP</code> / <code>IF</code> は control label を作成し、<code>END</code> で閉じる。</li>
+        <li><code>ELSE</code> は直前の未完了 <code>IF</code> に対応する。</li>
+        <li><code>BR depth</code> / <code>BR_IF depth</code> は byte offset ではなく、現在位置から何段外側の control label を対象にするかを unsigned depth で指定する。最内側を depth 0 とする。</li>
+        <li><code>BR 0</code> の対象が <code>LOOP</code> の場合は loop 先頭へ戻り、<code>BLOCK</code> / <code>IF</code> の場合は対応する <code>END</code> の直後へ移る。</li>
+        <li>任意アドレス分岐命令 <code>JMP</code> / <code>JMP_IF_*</code> は v0.1 core opcode として定義しない。</li>
+      </ul>
+
+      <h3>7.5 WASM への 1:1 マッピング方針</h3>
+      <ul>
+        <li><code>BLOCK</code>, <code>LOOP</code>, <code>IF</code>, <code>ELSE</code>, <code>END</code>, <code>BR</code>, <code>BR_IF</code> は WASM の対応命令へ直接的にマッピングする。</li>
         <li>基本算術・比較命令は、可能な限り WASM の <code>i32.add</code>, <code>i32.lt_s</code> などへ 1:1 でマッピングする。</li>
-        <li>スタック操作も WASM のスタックマシンと概念的に一致するため、ほぼそのまま変換可能。</li>
-        <li>例外処理は、WASM の exception handling 拡張またはエラーコード + ブロック構造の組み合わせで表現する。</li>
-        <li>pipe / filter は、WASM の <code>ref</code> 型＋ホスト関数を用いて実装されることが多い。</li>
+        <li>例外処理は、WASM の exception handling 拡張またはエラーコード + structured block の組み合わせで表現する。</li>
+        <li>pipe / filter は、WASM の <code>ref</code> 型＋ runtime / host function を用いて lowering する。</li>
       </ul>
 
 
-      <h3>7.5 aloe2wasm の役割</h3>
+      <h3>7.6 aloe2wasm の役割</h3>
       <ul>
         <li>Aloe ソース → AloeBC → AloeVM 実行 という経路とは別に、
           <ul>
             <li>Aloe ソース → 中間 IR → WASM という <strong>ネイティブ WASM ビルド</strong> 経路を用意する。</li>
           </ul>
+      <div class="note" id="wasm-scalar-subset">公開bool引数は入口で0/1を検査し、それ以外のi32値はtrapにします。現行の直接WASMスカラープロトタイプ（2026-10-20）：aloe2wasmは型付きInt／Float／Bool／Byte／Char／enumの引数、local、戻り値を持つ同期free functionに対応します。Intはi64、FloatはIEEE 754 binary32（WASM f32）、Bool／Byte／Charはi32へ対応付け、CharはUTF-16コード単位をゼロ拡張します。関数入口ではIntのsigned-int32範囲、Byteの0..255とCharの0..65535を検査し、surrogateコード単位も保持します。Intをi64へ格納しても言語上の値域は拡張しません。Floatを1つ以上含む数値演算はFloat／Int／Byteオペランドに対応し、算術演算はVMと同じbinary32へ昇格します。比較はf64へ拡張してint32対FloatのVM順序を保ちます。非有限値、非ゼロオペランドによる乗除算結果のゼロへのunderflow、ゼロ除算、範囲外数値オペランド、非有限Float引数は実行時guardでtrapになります。Float剰余はbinary32の精度を保つ段階的な2倍化と減算で実行し、被除数の符号を維持します。非有限被除数、NaNの除数、ゼロ除数はtrapになり、無限大の除数では有限な被除数を返します。引数なしのtick()、GC.require()、GC.finish()は、文字列・配列を実行環境が回収し、async CallBufferを持たないため、no-opへloweringします。ただしTaskを持つモジュールでは、tick()はTaskを実行します（<a href="#wasm-tasks">Taskの注記</a>）。GC.debugのbool状態は、初期値falseの非公開なインスタンス別globalへloweringします。同じインスタンスの呼び出し間とtrap前に完了した書き込みを保持し、別インスタンスとは分離します（決定0027）。直接バックエンドはGC phase／timingログを出力せず、host debug設定の注入も行いません。スカラーprintは決定0029の明示的な型別host importに対応し、数値変換は決定0080、文字列と配列は決定0081に従います。他のhost importとdecimal演算はlowering対象外で、classオブジェクトは決定0089に従います（<a href="#wasm-class-objects">classオブジェクトの注記</a>）。AloeBCの型検査では物理WASM型が同じ場合もscalar種別を区別します。</div>
+<div class="note" id="wasm-scalar-print">スカラーprint import（決定0029）：print(Int)／print(Float)／print(Bool)／print(Byte)／print(Char)を、同期host関数aloe.print_int(i64)／aloe.print_float(f32)／aloe.print_bool(i32)／aloe.print_byte(i32)／aloe.print_char(i32)へそれぞれ対応付けます。戻り値はvoidです。実際に使う型だけを最初の出現順で型ごとに1回importし、内部callとexportにはimport関数数のoffsetを加え、export名は維持します。hostはモジュール生成時にaloeオブジェクトを渡します。callback1回が出力1行に対応し、元の型付き値を受け取ります（JavaScriptではIntはBigInt、他はNumber。Boolは0/1、CharはUTF-16コード単位1個）。文字列化と出力先はhostが担当し、host間で同一の小数表記は保証しません。不足または呼出し不能なimportは標準WASMの生成時検査で失敗します。callback例外は伝播し、それ以前に完了したGC.debug書込みを保持します。スカラーprintを使わないモジュールはimport不要です。string／object／arrayのprintと他のhost機能は未対応です。</div>
+<div class="note" id="wasm-string-array-values">直接WASMの文字列・配列（決定0081）：string と、固定長の int[]・float[]・bool[]・byte[]・char[]・string[]・enum の配列を、ローカル変数と、モジュール内部の関数どうしの引数・戻り値で使えます。対応する操作は、文字列リテラル、<code>+</code>、<code>==</code>／<code>!=</code>、<code>print</code> と、配列リテラル、添字の読み書き、<code>Length</code>、<code>foreach</code>、同一性の比較で、結果はVMと同じです。範囲外の添字はtrapです。値は WebAssembly GC の参照で、回収は実行環境が行います。そのため、このモジュールには WasmGC に対応した実行環境（Node.js 22、Chrome 119 以降）が必要です。スカラーだけのモジュールには不要です。<code>print(string)</code> はホスト関数 <code>aloe.print_string(externref)</code> を呼び、ホストはエクスポートされた <code>aloe_string_length(ref): i32</code> と <code>aloe_string_char(ref, i32): i32</code>（UTF-16コード単位）で中身を読みます。文字列・配列を引数か戻り値に持つ関数はエクスポートしません。配列リテラルは10000要素までです。通常のコンパイルで作った .aloebc には文字列・配列の型情報がないため、aloe2wasm にはソースを渡してください。List・Set・Map、入れ子・decimal・struct・object の配列は未対応です。</div>
+<div class="note" id="wasm-class-objects">直接WASMのclassオブジェクト（決定0089、13a、2026-12-09）：class（<code>extends</code>、virtualとoverrideのメソッド、trait を含む）、メソッドとgetだけのプロパティを契約に持つinterface、コンストラクタ、インスタンスのフィールド、publicプロパティのget、静的フィールド、静的プロパティ、静的メソッド、classとinterfaceの間の <code>is</code> と <code>as</code>、<code>lock</code> は、直接WASMでもVMと同じ結果になります。オブジェクトは WasmGC のレコードで、例外の値（決定0082）と同じ <code>(array (mut anyref))</code> です。要素0にclass名を持ち、その後にフィールドが続きます。int と float のフィールドは箱に入れ、bool、byte、char のフィールドは i31 にします。virtual、interface、traitビューの呼び出しは、呼び出し箇所の記述子ごとに生成する関数を通り、class名を比べて実装を選びます。静的フィールドは書き換え可能な anyref のグローバルです。<code>as</code> の失敗は InvalidCastException、無効な参照（一度も代入していない参照フィールドなど）の使用は InvalidReferenceException になり、メッセージはVMと同じです。捕まえなければトラップします。一度も代入していないスカラーや文字列のフィールドの読み取りは、VMでエラーになるのと同様にトラップします。直接WASMは1つのスレッドで動くため、<code>lock</code> は対象が有効かだけを検査し（InvalidReferenceException「lock target is null or invalid.」）、所有者や再入の回数を持ちません。<code>guarded</code>・<code>own</code>・<code>owners</code> のコンパイル時の検査はVMと同じです。オブジェクトを引数や戻り値に持つ関数はエクスポートしません。プロパティのset、オブジェクトのprint、配列・Mapへのキャストはコンパイルエラーです。List、Set、Mapは13c-2で対応します。Taskは<a href="#wasm-tasks">Taskの注記</a>、struct・箱・オブジェクトの配列は<a href="#wasm-values">値の注記</a>を参照してください。</div>
+<div class="note" id="wasm-tasks">直接WASMのTask（決定0090、13b、2026-12-11）：Taskの生成、フィールド、<code>start()</code>、<code>stop()</code>、<code>delete</code>、メソッドの呼び出し（呼び出した場所で実行します）、<code>tick()</code>、Taskが自分を削除する場合は、直接WASMでもVMと同じ結果になります。Taskはオブジェクトと同じレコードで、要素0に型名、続いて番号、状態、実行中の入口の数、スロット、型の番号を持ち、その後にフィールドが続きます。Taskの型ごとに、スロットの表と空きスロットのスタックをグローバルに持ちます。VMのTaskプールと同じく、新しいTaskはその型で最後に空いたスロットを再利用し、番号は1から増えるだけで、Taskの <code>print</code> は <code>task#</code> と番号を表示します。<code>tick()</code> は、実行中のTaskを型の宣言順、次にスロット順で控え、その間に削除されていないものの <code>run()</code> を呼びます。<code>run()</code> から出た例外は <code>tick()</code> から出て、後の <code>tick()</code> は続けて動きます。失敗したコンストラクタはそのTaskを削除します。削除したTaskを使うと、VMと同じメッセージの InvalidReferenceException になります。Taskが自分を削除すると、<code>finally</code> だけが受け取る内部専用の例外を投げます。型のない catch を含め、catch はこれを捕まえません。その <code>finally</code> の中の catch は新しいエラーを処理でき、<code>finally</code> から出たエラーはTaskの入口の呼び出し元へ届き、それ以外ではその呼び出しは普通に戻ります。Taskを引数に持つ関数はエクスポートしません。Taskの失敗の記録（LastTaskFailure）、並列のTask、decimalのTaskフィールドには対応しません。</div>
+<div class="note" id="wasm-values">直接WASMのstruct・箱・オブジェクトの配列（決定0091、13c-1、2026-12-11）：structの値（リテラル、コンストラクタ、フィールド、入れ子のstruct、プロパティ、メソッド、<code>with</code>）、<code>object</code> と名前付きの箱（Integer、Byte、Char、Float、String、Boolean）への出し入れ、<code>ifnot</code> の有無を問わないプリミティブや箱への <code>as</code>、演算での暗黙の取り出し、<code>unbox</code>、<code>invalid</code>、ローカル・参照のフィールド・配列の要素の <code>delete</code>、class・interface・<code>object</code>・名前付きの箱の参照の配列は、直接WASMでもVMと同じ結果になります。structの値は例外の値と同じ記録で、フィールドへの書き込みはVMと同じく、変更したコピーを作ります。箱は、要素0にVMの箱の型名（<code>box:int</code> など）、要素1に値を持つ記録です。箱に入れるたびに新しい箱ができ、参照どうしの <code>==</code> は同じ実体かを比べます。キャストの失敗は InvalidCastException、無効な参照の <code>unbox</code> は InvalidReferenceException で、メッセージはVMと同じです。無効な参照は null 参照で表します。参照の配列は WasmGC の <code>(array (mut anyref))</code> で、添字の検査は他の配列と同じです。直接WASMの <code>object</code> にはclassのオブジェクトと箱だけを入れられ、配列などほかの参照を入れるとコンパイルエラーです。<code>Result&lt;T&gt;</code> はpipe（W16）、decimalの値と箱は13c-3、List・Set・Mapは13c-2で対応し、structの配列はまだ使えません。</div>
+
         </li>
         <li>このとき、AloeVM 命令セットと WASM 命令セットが近いほど、コンパイラ実装が単純になる。</li>
         <li>理想的には「AloeVM 命令列をそのまま WASM にシリアライズするだけ」で動作するレベルを目指す。</li>
@@ -1161,15 +1343,18 @@ A | filter(F) | B;
     </section>
 
 
-    <!-- 8. Object / Tick / CallBuffer 実行モデル -->
+    <!-- 8. Object / lock / Tick 実行モデル -->
     <section id="vm-ch8" class="chapter">
-      <h2>8. Object / Tick / CallBuffer 実行モデル</h2>
+      <h2>8. Object / lock / Tick 実行モデル</h2>
 
 
       <p>
         AloeVM は複数 VMThread 上で Object の async command を実行するが、Mutable State の所有単位は Task ではなく <strong>Object</strong> とする。
         外部 Object は public property によって Committed State を取得し、public async method によって状態変更を要求する。
       </p>
+<div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。8.17〜8.21 が移行後の仕様です。8.1〜8.16 は試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。Host の同期問い合わせ（8.15）は残します。</div>
+<div class="note" id="lock-step5b-vm">移行の段階5b（決定0088、2026-12-08実装）：<code>async</code>、Instance / Static CallBuffer、async CallGraph、Tick Quiescence、VMThread pool（<code>AloeVm.MaxVmThreads</code>）と Task の通知の待ち行列を削除しました。呼び出しはすべて呼んだ場所で実行し、Task の通知は Task が止まっていてもすぐ実行します。<code>tick()</code> は Running の Task の <code>run()</code> をソースの順（Task の型、次にスロット）に1回ずつ呼びます。8.4、8.5、8.7〜8.10、8.13、8.16 は削除したモデルの記録としてだけ残します。Volatile / Committed State と Tick Commit（8.1〜8.3、8.12）は段階5cで削除しました。</div>
+<div class="note" id="lock-step5c-vm">移行の段階5c（決定0088、2026-12-08実装）：Volatile State、Committed State と Tick Commit を削除しました。Object表の各項目と各 static 型は field の配列を1つだけ持ちます。field・要素・参照slotへの書き込みはすぐに見え、古い参照の辺もすぐに置き換えます。プロパティの問い合わせ（InstancePropertyGet 11 と、問い合わせの印を付けた StaticMemberInvoke 76）は現在の状態を読み、書き込みは今までどおり拒否します。<code>tick()</code> は Task の <code>run()</code> を呼んだあと、実行時の root を更新し、到達できないオブジェクトを解放し、Reference Graph を更新します。<code>run()</code> が例外を投げたときは、field・static field・Task の field を巻き戻さずにそのまま投げます。8.1〜8.3 と 8.12 は削除したモデルの記録としてだけ残します。バイトコード、syscall の番号、AloeBC のコンテナは変わりません。</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1182,9 +1367,17 @@ A | filter(F) | B;
 
       <h3>8.2 public property と状態可視性</h3>
       <ul>
-        <li>外部 Object から public property getter を実行した場合、対象 Object の Committed State を読む。</li>
+        <li>外部 Object から instance public property getter を実行した場合、対象 Object の Committed State を読む。</li>
         <li>Object 自身は最新の Volatile State を読み、Volatile 値が無い member は Committed 値を読む。</li>
-        <li>public property setter は存在しない。</li>
+        <li>instance public property setter は存在しない。</li>
+      </ul>
+
+      <h3>8.2.1 public static property</h3>
+      <ul>
+        <li>public static property は Object instance ではなく type の static context に属する。</li>
+        <li><code>TypeName.Property</code> の TypeName は Object Reference ではなく型 / static 名前空間として解決するため、Object ownership / Volatile / Committed の状態可視性規則は適用しない。</li>
+        <li>getter と setter を定義でき、setter は <code>TypeName.Property = value;</code> により同期実行する。Static CallBuffer には enqueue しない。</li>
+        <li>非同期の static command が必要な場合は public static async method を使用する。</li>
       </ul>
 
 
@@ -1192,25 +1385,31 @@ A | filter(F) | B;
       <ul>
         <li>Object member の Write は Tick 中に Volatile State を直接更新する。</li>
         <li>実装は全 Object State を copy せず、Dirty Member + Volatile Value の Lazy Copy を使用してよい。</li>
+        <li>C# reference VM の現行 prototype は Object table entry ごとに Committed field と dirty な Volatile field overlay を保持する。async method 内の self/internal field read は dirty な Volatile 値を優先し、外部 <code>public property</code> query は同 Tick 中でも Committed 値を読む。</li>
+        <li>Object Reference 型 field を Tick 中に変更した場合、旧 Committed Reference と新 Volatile Reference の両方を Tick Commit まで strong edge として保持する。これにより同 Tick 内の Query 可視性と GC liveness を一致させる。</li>
+        <li><code>tick()</code> は Instance CallBuffer が Quiescence に到達した後に dirty Volatile fields を Committed State へ昇格し、その後 Reference Graph を更新して main へ戻る。</li>
         <li>Tick Commit 後、Volatile State を破棄または reset する。</li>
         <li><strong>Field 変更履歴を記録する TaskChangeBuffer / Change Record 方式は廃止する。</strong></li>
       </ul>
 
 
-      <h3>8.4 Instance CallBuffer</h3>
+      <h3>8.4 Instance CallBuffer（決定0088で削除）</h3>
+      <p>決定0065：VMのCallBufferは1つです。「Instance CallBuffer」（本節）と「Static CallBuffer」（8.7）は、対象Objectごと・型ごとの2つの順序の保証を表す呼び方であり、別々のバッファではありません。</p>
       <ul>
         <li>各 Object は CallBuffer を持つ。</li>
+        <li>C# reference VM は public async instance method を対象 Object、function index、引数列を持つ pending entry として保持する。同一 Object 宛ての call は FIFO で逐次実行し、異なる Object 宛ての call は別 VMThread pool worker で並列実行できる。処理中に enqueue された call も含め、queue と worker が Quiescence になるまで <code>tick()</code> は待機する。</li>
+        <li>pending entry の target Object と Object Reference 引数は、entry が未処理の間 Runtime Temporary Root として GC から保護する。これは将来の per-Object CallBuffer strong-reference metadata 実装と同じ生存意味を持つ。</li>
         <li>外部 Object からの public async method call は即時実行せず CallBuffer に enqueue する。</li>
         <li>CallBuffer 追加は排他制御し、Buffer entry は記録順に実行する。</li>
         <li>CallBuffer entry は target Object と Object Reference argument を Call 完了まで Strong Reference として保持する。</li>
       </ul>
+      <p id="lock-step5a-vm"><strong>移行の段階5a（決定0088、2026-12-08実装）。</strong> 同期の public メソッドは、<code>CALL</code> 命令と同じくすぐに実行します。実行時のクラスが必要な呼び出し（<code>virtual</code> メソッドと interface の操作）は <code>Syscall InstanceDispatchCall</code>（87）を使います。コンパイラは、受け手・引数・記述子の文字列 <code>Class=index;Class=@index</code>（<code>@</code> は <code>async</code> の実装の印）の定数番号・引数の数を積みます。VMは受け手の実行時のクラスを調べ、同期の実装ならすぐに実行し、<code>async</code> の実装なら今までどおり CallBuffer に積みます。CallBuffer は段階5bで削除します。</p>
 
 
-      <h3>8.5 CallBuffer 順序と決定論</h3>
+      <h3>8.5 CallBuffer 順序と決定論（決定0088で削除）</h3>
       <ul>
-        <li>CallBuffer lock により一回の実行中の call 順は確定し、データ race を避ける。</li>
-        <li>複数 VMThread が同時に lock を取得しようとする場合、OS scheduling によって lock 取得順が変わり得る。</li>
-        <li>したがって現仕様は <strong>Race Free</strong> を保証するが、同一入力に対する完全 Replay Determinism は保証しない。</li>
+        <li>C# reference VM は CallBuffer と Heap 操作を同期し、同一 target Object 宛ての call を重複実行しない。</li>
+        <li>別 Object 間の処理順は scheduling によって変わる。同じ参照先 Object を複数 worker から操作するコードには所有権規約が必要だが、prototype は参照を辿った Object 所有権を強制しない。</li>
         <li>完全決定論が必要な場合の Sender Object ID / Sender Sequence / Logical Call Order 等は将来仕様とする。</li>
       </ul>
 
@@ -1223,15 +1422,14 @@ A | filter(F) | B;
       </ul>
 
 
-      <h3>8.7 Static CallBuffer</h3>
+      <h3>8.7 Static CallBuffer（決定0088で削除）</h3>
       <ul>
         <li>public static async method は class / type ごとの Static CallBuffer を使用する。</li>
-        <li>static async call も現在 Tick 終了までに処理する。</li>
-        <li>同一 type の Static CallBuffer をどの VMThread が実行するか、必ず逐次実行するかは未決事項とする。</li>
+        <li>C# reference VM は type ごとの Static CallBuffer を FIFO で処理し、同一 type の call は同時実行しない。異なる type の call は並列実行できる。処理中に enqueue された call も同じ Tick 内で処理する。</li>
       </ul>
 
 
-      <h3>8.8 async CallGraph</h3>
+      <h3>8.8 async CallGraph（決定0088で削除）</h3>
       <ul>
         <li>public async instance method と public static async method を CallGraph 解析対象とする。</li>
         <li>async → async call を edge とし、自己循環を含むすべての cycle を Compile Error とする。</li>
@@ -1240,14 +1438,14 @@ A | filter(F) | B;
       </ul>
 
 
-      <h3>8.9 Tick 中に生成された Call</h3>
+      <h3>8.9 Tick 中に生成された Call（決定0088で削除）</h3>
       <ul>
         <li>Tick 開始時に存在した Call だけでなく、async method 実行中に enqueue された新規 Call も同じ Tick 中に実行する。</li>
         <li>通常の CallBuffer entry は次 Tick へ持ち越さない。</li>
       </ul>
 
 
-      <h3>8.10 Tick Quiescence</h3>
+      <h3>8.10 Tick Quiescence（決定0088で削除）</h3>
 <pre><code>Running async method count == 0
 AND
 all Instance CallBuffers == empty
@@ -1264,19 +1462,22 @@ Scheduler pending work == 0
         <li><code>main()</code> はプログラム開始時に一度実行される Root Scope / Tick Driver であり、CallBuffer と Quiescence の対象外とする。</li>
         <li>main scope から直接または間接的に参照可能な Object Reference 集合を言語意味論上の Root とする。</li>
         <li><code>tick()</code> は main からのみ呼び出せる Runtime intrinsic または専用 statement とする。</li>
-        <li><code>tick()</code> は同期 Barrier であり、return 時には async 処理、Volatile Commit、参照処理、GC が完了している。</li>
+        <li><code>tick()</code> は同期 Barrier であり、return 時には async 処理、Volatile Commit、Reference Graph / Reference Group / Reference Count 更新、Destruction Candidate 判定が完了している。GC Plan / Sweep / Move / FreeBlock は <code>tick()</code> から分離する。</li>
         <li>main が return するとプログラムを終了し、残存 Object Graph / Reference Group / CallBuffer は破棄可能とする。</li>
+      </ul>
+
+      <h3>8.11.1 組み込み用の VM（決定0085）</h3>
+      <ul>
+        <li><code>AloeExternRegistry</code> は extern static method の実装（.NET のデリゲート）を完全修飾名で保持する。int は long または int、float は double または float、enum は .NET の enum・long・int に対応する。</li>
+        <li><code>new AloeVm(module, settings, externs)</code> は VM を作るときにモジュールを確かめる。プログラムが呼ぶ extern メソッドがすべて型の合う実装で登録済みでなければ、<code>VmException</code> でそれらをすべて示す。syscall 86 <code>HostCall</code>（オペランドは名前とシグネチャの文字列定数）がフレームの引数で実装を呼ぶ。AloeBC のコンテナ形式と既存の opcode は変えない。</li>
+        <li><code>AloeHost.Load(module, settings, externs)</code> は VM を作り、<code>main</code> を初期化として1回実行する（<code>InitResult</code>）。その後 <code>host.Call("update", AloeValue.FromFloat(dt))</code> で、トップレベル関数または public static 同期メソッドを名前で呼び、戻り値を受け取る。ヒープ・オブジェクト・static 状態は呼び出しの間ずっと残る。<code>Call</code> は <code>tick()</code> を実行しないため、async メソッドを使う関数は自分で <code>tick()</code> を呼ぶ。外へ出た Aloe の例外は <code>AloeScriptException</code>（TypeName・ScriptMessage）となり、VM は引き続き使える。1つの host への呼び出しは重ねられず、重なった呼び出しはエラーとなる。</li>
       </ul>
 
 
       <h3>8.12 VM Tick pipeline</h3>
 <pre><code>tick()
   ↓
-Instance / Static CallBuffer execution
-  ↓
-newly generated Calls
-  ↓
-Tick Quiescence
+Running の Task の run() をソースの順に（決定0088）
   ↓
 Volatile → Committed
   ↓
@@ -1288,17 +1489,33 @@ Reference Count update
   ↓
 Destruction Candidate processing
   ↓
-GC
-  ↓
 tick() return
 </code></pre>
 
-
-      <h3>8.13 VMThread Pool と Scheduling</h3>
+      <h3>8.12.1 明示 GC Runtime intrinsic</h3>
       <ul>
-        <li>VM は複数 VMThread / OS Thread を使用して異なる Object の async method を並列実行できる。</li>
-        <li>同一 Object の Mutable State は owner Object の method のみが更新する。</li>
-        <li>Scheduler は pending CallBuffer work を VMThread Pool へ割り当て、Tick Quiescence 判定に pending work を含める。</li>
+        <li><code>GC.debug</code> は Runtime が提供する読み書き可能な <code>public static property&lt;bool&gt;</code> とし、main から参照 / 変更できる。true の間は Reference Graph / Plan / Sweep / Move / FreeBlock 等の GC 診断ログを出力し、false で停止する。VM instruction trace の有効状態とは独立し、GC の生存判定や budget を変更しない。</li>
+        <li>GC work の完了ログには計測可能な範囲で <code>elapsedMs</code>、<code>heapUsedBytes</code>、<code>heapReservedBytes</code> を含める。C# reference VM は参考値として <code>System.GC.GetTotalMemory(false)</code> による <code>managedBytes</code> も出力する。</li>
+        <li>C# reference VM の GC debug は <code>[GC] Timing:</code> として <code>referenceGraphMs</code> / <code>planMs</code> / <code>sweepMs</code> / <code>moveMs</code> / <code>freeBlockMs</code> / <code>totalMs</code> を個別に出力し、cold-start や特定 phase のコストを判別できるようにする。</li>
+        <li><code>heapUsedBytes</code> は現在 live な Aloe Object が占有する固定長 Heap Slot の合計 byte 数、<code>heapReservedBytes</code> は現在確保されている全 Bank の容量合計とする。</li>
+        <li>program 実行中に GC debug が一度でも true になった場合、C# reference VM は program 終了時に <code>[PERF] Program end</code> を出力する。<code>elapsedMs</code> は VM entry point 実行開始から終了までとし compile 時間を含めない。<code>gcElapsedMs</code> は同一 program run 中に実行した GC work の累積時間とする。</li>
+        <li><code>[PERF]</code> summary は Host managed heap の切り分け用に <code>managedStartBytes</code> / <code>managedBytes</code> / <code>managedDeltaBytes</code>、同一 program run 中の Host managed allocation 増分 <code>allocatedDeltaBytes</code>、および .NET GC collection 回数差分 <code>hostGcGen0</code> / <code>hostGcGen1</code> / <code>hostGcGen2</code> を出力してよい。これらは Aloe Heap の生存判定とは独立した Host 診断値であり、診断のために Host GC を強制実行してはならない。</li>
+        <li>REPL 実装は GC 診断ログの出力先を REPL セッション出力へ接続してよい。</li>
+        <li><code>GC.require()</code> は main からのみ呼び出せる Runtime intrinsic とする。VM は現在の stack / frame local / CallBuffer 等から Runtime Temporary Reference を更新し、通常の GC budget 内で 1 回の Plan / Sweep / Move / FreeBlock work を進める。</li>
+        <li><code>GC.require()</code> で Plan が完了しない場合、active Plan を後続の GC work に持ち越してよい。</li>
+        <li><code>GC.finish()</code> は main からのみ呼び出せる blocking Runtime intrinsic とする。active GC Plan が存在する場合、その現在要求された GC cycle が PlanCompleted になるまで同期的に処理する。active GC Plan が存在しない場合は no-op とし、新しい Plan / GC cycle を開始してはならない。</li>
+        <li><code>GC.finish()</code> は Object / Reference Group の生存判定規則を変更しない。完了を保証するため、実装はこの明示操作中だけ通常の移動 Object 数 / byte 数 budget を一時的に緩和してよい。</li>
+        <li>VM は memory pressure 等に応じ、安全な実行点で <code>GC.require()</code> 相当の自動 GC を開始してよい。明示 API は通常の自動回収を無効化しない。</li>
+      </ul>
+
+      <h3>8.13 VMThread Pool と Scheduling（決定0088で削除）</h3>
+      <ul>
+        <li>C# reference VM は worker ごとに operand stack と call stack を分離する。<code>AloeVm.MaxVmThreads</code> が worker 数の上限を定め、既定値は processor 数である。</li>
+        <li>同一 Object の Instance CallBuffer と同一 type の Static CallBuffer は同時に一件だけ実行し、異なる Object / type の call は並列実行できる。</li>
+        <li>Heap 操作は同期する。Heap 構造と個々の field 操作を保護するが、複数 Object にまたがる transaction や、引数から辿れる Object の所有権までは保証しない。</li>
+        <li>Host syscall callback は VM ごとに直列化する。Pipe 状態も同期し、worker 内の blocking pipe 操作は suspend せず VM error にする。</li>
+        <li><code>tick()</code> の worker queue 処理中は GC を実行できない。新規 enqueue を含む worker が終了してから Volatile State を commit する。</li>
+        <li>同期 Browser host は monitor の待機を使わず、現在の thread で CallBuffer を順に処理する。呼び出しは tick() まで遅延し、Object / type ごとの FIFO と最後の commit を維持する。新たに enqueue された呼び出しも戻る前に処理する。MaxVmThreads による Browser worker の並列化は行わない。</li>
       </ul>
 
 
@@ -1313,16 +1530,63 @@ tick() return
       <h3>8.15 Host synchronous Query</h3>
       <ul>
         <li>Keyboard.isDown / isPressed 等、Host 状態を同期的に問い合わせる static method を提供できる。</li>
-        <li>複数 VMThread から呼び出される可能性があるため、Host Thread Safety 要件は別途正式化する。</li>
+        <li>C# reference VM は登録済み Host syscall callback を直列化する。この callback 経路外で Host state を共有する場合の安全性は Host 側の責任である。</li>
       </ul>
 
 
-      <h3>8.16 async failure と Tick atomicity</h3>
+      <h3>8.16 async failure と Tick atomicity（決定0088で置き換え）</h3>
+      <p><strong>段階5b（2026-12-08）。</strong>3種類の <code>on error</code> と <code>CallBuffer.onError</code> を削除した。例外はC#と同じくメソッドの呼び出し元へ伝わる。Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になり、VMは失敗を <code>LastTaskFailure</code> に記録して <code>tick()</code> から投げ、次の <code>tick()</code> を受け付ける。Host の副作用は巻き戻さない。syscall 67 CallBufferSetErrorHandler は削除し番号は欠番として残す。68 ExceptionTypeTest、69 ExceptionCast、70 ErrorHandlerRethrow は残す（filter の <code>on error</code> と catch が使う）。以下は以前のモデルの記録である。</p>
       <p>
-        async method の未処理例外を Tick Failure とし、実行中 VMThread を合流し、Volatile State を Commit せず、
-        未処理 Call を破棄して <code>tick()</code> から main へ例外を throw する案を候補とする。
-        Host の不可逆副作用の扱いを含め、これは未決事項である。
+        決定0065（2026-11-29実装）。public asyncインスタンスメソッド、public static asyncメソッド、Taskの通知から漏れた例外は、
+        次の3段で処理する。(1) 呼び出し先のクラス（派生クラスを基底クラスより先に照合）、<code>static on error</code> の場合はその型、
+        またはTask宣言の、最初に一致した <code>on error</code>。呼び出し先と同じ直列の文脈で実行し、Taskの場合は <code>this</code> をそのTaskとする
+        Taskエントリとして実行する。(2) <code>CallBuffer.onError</code> に設定した自由関数。(3) Tick全体の失敗。
+        いずれかの段が正常に終了すれば処理済みとし、失敗した呼び出しが途中まで行った変更は残してTickを続ける。
+        <code>throw;</code> は同じ例外を次の段へ渡し、新しい例外はそれに置き換わる。並列のworkerで失敗が起きても、
+        <code>CallBuffer.onError</code> の呼び出しはVM内で1つずつ直列に行う。<code>tick()</code> がCallBufferを処理している間に
+        <code>CallBuffer.onError</code> を設定するとVMエラーとなり、Tickが失敗する。
       </p>
+      <p>
+        Tick全体の失敗では、実行中のworkerを合流し、未開始の呼び出し・通知とTick中に積まれたものを破棄し、そのTickの全Volatile StateとTaskの
+        fieldの変更を捨て、最初に記録した例外を <code>tick()</code> から投げる。複数の失敗を記録した場合はメッセージに件数を含める。
+        その後VMは次の <code>tick()</code> を受け付ける。失敗したTickで作成した新しいObjectは削除せず、失敗前に完了したHost副作用も
+        巻き戻さない（H12）。ハンドラー表はモジュールの定数に格納し、syscall 67 CallBufferSetErrorHandler、68 ExceptionTypeTest、
+        69 ExceptionCast、70 ErrorHandlerRethrow を末尾に追加した。opcode、既存のsyscall番号、AloeBCコンテナは変更していない。
+      </p>
+<h3 id="lock-execution">8.17 lockの実行（決定0083、移行後の仕様）</h3>
+<ul>
+<li><code>lock(x)</code> はC#と同じ意味で、対象ごとの排他制御を行います。VMが持つのはlockの管理情報（持ち主のコンテキストと再入の回数）だけで、そのオブジェクトを初めてlockしたときに作ります。</li>
+<li>同じコンテキストからの再入は回数を増やし、待ちません。</li>
+<li>lockのブロックを抜けると、例外で抜けた場合も含めて1段解除します。書いた内容は元に戻しません。</li>
+<li><code>guarded</code>・<code>own</code>・<code>owners</code> はコンパイル時の規則です（言語仕様19.17〜19.19）。VMは実行時に検査せず、own ブロックに対しては何もしません。</li>
+<li>lockなしの読み書きは、その時点の値を扱います。64ビット以下の値と参照は書きかけの値が見えず、<code>decimal</code> と struct は見えることがあります（C#と同じ）。</li>
+<li>メソッド呼び出しは呼び出し側のスタックですぐ実行します。積み込んで後で実行する呼び出しはありません。</li>
+</ul>
+<div class="note" id="lock-step3a-vm">実装状況（決定0084、段階3a、2026-12-06）：syscall の <code>LockEnter</code>（84）と <code>LockExit</code>（85）は、対象の参照をスタックから取ります。持ち主は OS のスレッドとスケジューラのコンテキストの組です。同じ持ち主の再入は回数を増やし、別の VMThread は待ちます。同じ OS スレッドの別のコンテキストからの lock は、デッドロックにせず VM のエラーにします。呼び出しのフレームごとに保持中の lock を記録し、例外は巻き戻したフレームの lock をすべて解除し、捕まえたフレームではハンドラーを設定した後に取った lock を解除します。通常の出口と <code>return</code>・<code>break</code>・<code>continue</code> の前には、コンパイラが <code>LockExit</code> を出します。</div>
+<h3 id="lock-tasks-safepoints">8.18 タスクと安全点</h3>
+<ul>
+<li>タスクはTickをまたいで動けます（C#のスレッドや Task と同じ）。</li>
+<li><code>tick()</code> は安全点です。不要になったオブジェクトを解放し（4.11）、Volatile の確定は行いません。移行の段階4（決定0087）から、<code>tick()</code> の最後（Task の <code>run()</code> を呼び終えた時点）で到達できないオブジェクトを解放します。段階5c（決定0088）で、8.12の Volatile の確定を取り除きました。</li>
+<li><code>GC.require()</code> も安全点です。オブジェクトを解放し、8.12.1のとおり予算の範囲で移動と Bank の解放を進めます。<code>GC.finish()</code> はそれを最後まで進めます。</li>
+<li>安全点の確認位置（ループの先頭と関数呼び出し）はコンパイラが入れます。この確認は、VMThread がTickをまたいで動くようになる移行の段階5で入れます。</li>
+<li>並列 <code>map</code> は要素のlockを自動では取りません。</li>
+</ul>
+<h3 id="lock-removed">8.19 移行の段階5で取り除くもの</h3>
+<ul>
+<li>Volatile State と Committed State（8.1〜8.3）、Instance / Static CallBuffer（8.4、8.5、8.7）、async CallGraph（8.8）、Tick中に生成された呼び出しと Tick Quiescence（8.9、8.10）、Tickの処理順のうち Volatile の確定に関わる段（8.12）。</li>
+<li>段階5b（2026-12-08）で、CallBuffer、async CallGraph、Tick Quiescence、VMThread pool、Task の通知の待ち行列（8.4〜8.10、8.13）と、<code>on error</code>（8.16）を取り除きました。syscall 10 InstanceAsyncEnqueue、19 StaticAsyncEnqueue、20 InstanceVirtualAsyncEnqueue、67 CallBufferSetErrorHandler は削除し、番号は欠番として残します。</li>
+<li>段階5c（2026-12-08）で、Volatile State、Committed State と Tick Commit（8.1〜8.3、8.12）を取り除きました。syscall と opcode は変わりません。</li>
+</ul>
+<h3 id="lock-direct-wasm">8.20 lockモデルでの直接WASM</h3>
+<ul>
+<li>直接WASMも同じコンパイル時の検査を使います。</li>
+<li>直接WASMは1つのスレッドで動くため、lockは対象が有効かだけを検査し、所有者や再入の回数を持ちません（決定0089。ここで予定していた再入の回数を改めました）。メモリの安全性は WasmGC に任せます。</li>
+</ul>
+<h3 id="lock-vm-open">8.21 未決事項</h3>
+<ol>
+<li><code>GC.require()</code> / <code>GC.finish()</code>（8.12.1）と安全点の関係：決定0087で決めました（8.18）。<code>tick()</code> は移動せずに解放し、<code>GC.require()</code> は予算の範囲で解放と移動を進め、<code>GC.finish()</code> は最後まで進めます。</li>
+<li>CallBuffer なしでの Task の通知と <code>on error</code>：決定0088で決めました。通知は呼んだ場所ですぐ実行し、filter 以外の <code>on error</code> はすべて削除しました。</li>
+</ol>
     </section>
 
 
@@ -1334,12 +1598,11 @@ tick() return
       <h3>9.1 まだ決まっていない事項</h3>
       <ol>
         <li>public property getter を副作用なしの Read-only Query に制限するか。</li>
-        <li>mutable global variable / mutable static field を禁止し、同期 function / static method を stateless に限定するか。</li>
-        <li>Host synchronous function / Query の Thread Safety 要件。</li>
-        <li>constructor の正式な実行方式と constructor 完了前の <code>this</code> の async 流出禁止。</li>
-        <li>async method 未処理例外時の Tick Failure / Volatile rollback / <code>tick()</code> 例外伝播。</li>
-        <li>Tick Failure 時の未処理 CallBuffer entry と Host 不可逆副作用の扱い。</li>
-        <li>Static CallBuffer の実行 VMThread と同一 type 内逐次実行規則。</li>
+        <li>一般の mutable global variable / mutable static field と settable public static property の共有状態を VMThread 間でどう同期するか。</li>
+        <li>決定0083で解決：参照で共有した Object は <code>lock</code> で守る。</li>
+        <li>決定0088で解決：constructor はほかの Object を呼んだ場所で呼ぶため、<code>this</code> が非同期に流出することはない。</li>
+        <li>決定0065・0067・0088で解決：Tick failure では Host 副作用を rollback しない。例外は呼び出し元へ伝わり、Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になる（8.16）。</li>
+        <li>決定0088で解決：Static CallBuffer はない。</li>
         <li>完全 Replay Determinism の論理順序付け。</li>
         <li>同 Tick Property 可視性による 1 Tick 遅延と Phase 導入の必要性。</li>
         <li>Object Reference property と Collection 内 Object Reference の Graph edge 規則。</li>
@@ -1396,5 +1659,24 @@ tick() return
 
   </main>
 </div>
+<div class="note" id="reference-cast-runtime">参照cast runtimeプロトタイプ（2026-10-13）：Syscall 25 ObjectCastはString記述子、値の順にpopし、有効な元のObject参照を返します。値種別、Null、無効なハンドル、runtime型が不適合ならInvalidCastExceptionです。Syscall 26 ObjectTryCastは同じ入力を取り、参照（失敗時はNull）、成功Boolの順にpushします。両方とも記述子不正はVmExceptionです。object記述子は有効なヒープObject全般、class:Base|Derivedは重複のない識別子とruntime TypeNameの完全一致、array:int[]等は対応済みの配列型名の完全一致を要求し、末端の型名と階層数も検査します。class対象リストはコンパイラーの既存の型名許可リストを再利用し、独立した継承／真正性メタデータは追加しません。検査は割り当て、ヒープ変更、オブジェクト複製、参照の消費を行いません。コンパイラーはtryの成功フラグで分岐してifnot代替式を失敗時だけ評価し、代替参照もObjectCastで検査します。getter Query内の検査は読み取り専用で、rootと後続の状態読み取りは既存VM規則に従います。scalar変換、直接WASMは未対応です。boxing／非消費取り出しは以下に記載します。<a href="../decisions/0003-checked-reference-casts.md">参照castの設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="primitive-cast-runtime">primitive同型cast runtimeプロトタイプ（2026-10-13）：Syscall 27 PrimitiveCastと28 PrimitiveTryCastはString記述子、値の順にpopします。正規記述子はint、byte、char、float、decimal、string、boolで、ソースbooleanはboolへ正規化します。値種別の完全一致を要求し、intは符号付きint32範囲、floatは有限binary32値を検査します。Castは元の値を返すかInvalidCastException、TryCastは値／Null、成功Boolの順にpushします。不正またはString以外の記述子はVmExceptionです。scalar同型検査は変換や解析を行いません。型一致boxの取り出しとboxingは以下に記載します。コンパイラーの分岐でifnotを遅延評価し、代替値も再検査します。ソースenum／struct／pipe検査で型境界を維持し、任意バイトコードのInt値にenumタグはありません。直接WASMは未対応です。<a href="../decisions/0004-primitive-identity-casts.md">primitive castの設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="boxing-runtime">primitive boxing runtimeプロトタイプ（2026-10-13）：Syscall29 PrimitiveBoxは有効なprimitiveをpopし、box:&lt;正規型名&gt;の新しい1フィールドヒープobjectを割り当て、Committed値を初期化してハンドルをpushします。既存ヒープロック内で完了します。型名はint／byte／char／float／decimal／string／boolで、int32／有限float範囲を割り当て前に検査し、不正な生の入力はVmExceptionです。Syscall27／28は、有効な型一致・1フィールドbox値の取り出し後にも値種別と範囲を検査します。参照は消費しません。無効参照、未初期化、構成／値種別不一致、不正な値はInvalidCastExceptionまたはtryのNull／falseです。getter内はCommitted、他は現在値を読み、ソースにbox書き込みAPIはありません。生のhostはヒープ値を変更でき、記述子・構成・値の整合に責任を持ちます。任意のIntバイトコードからソースenum型を復元しません。既存rootと参照数付きヒープ辺がboxを保持し、primitive／String値は出方向のObject辺を追加しません。codec／opcodeは変更せず、直接WASMは残作業です。名前付きbox APIは以下に記載します。<a href="../decisions/0005-primitive-boxing.md">boxingの設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="named-box-runtime">名前付きbox runtimeプロトタイプ（2026-10-13）：ObjectCast／ObjectTryCastは正規対象box:int／byte／char／float／decimal／string／boolにも対応し、有効参照・記述子完全一致・1フィールド構成・primitive値種別／範囲を検査します。記述子不正はVmException、型不一致・無効参照・値不正はInvalidCastExceptionまたはtryのNull／falseです。名前付きconstructor／ToXxxは既存PrimitiveBox／PrimitiveCastと参照castを再利用し、格納構成とIDを維持します。末端box配列記述子box:int[]等も同じ有効なbox値を検査し、入れ子階層は完全一致を要求します。既存参照辺／rootとCommitted／現在値の規則に従い、新しいopcode、syscall ID、codec形式、ソースからの値変更APIは追加しません。生の呼び出し元は記述子・構成・値の整合に責任を持ちます。<a href="../decisions/0006-named-box-types.md">名前付きboxの設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="local-reference-runtime">ローカル参照有効性runtimeプロトタイプ（2026-10-13）：Syscall30 PrimitiveUnboxは正規primitive String記述子、参照の順にpopし、有効なObjectと型一致box値を検査してprimitiveをpushします。無効参照はInvalidReferenceException、型不一致／値不正boxはInvalidCastException、記述子不正はVmExceptionです。Syscall自体はローカル／ヒープを変更せず、コンパイラーが成功後だけ無効マーカー生成／StoreLocalで元のローカルを消費します。Syscall31 ReferenceRequireLiveは有効なヒープハンドルを保持して返すかInvalidReferenceExceptionです。Syscall32 ReferenceInvalidは既存AloeValue.Nullをソース無効マーカーとしてpushし、AloeBC定数形式を維持します（Null定数は未対応のままです）。既存StoreLocalと比較規則で繰り返し可能なdeleteと==／!= invalid検査を実装します。既存root／強参照／GCを使用し、マーカー生成をソース上の代入許可と混同しないでください。旧VMは新しいSyscall IDを実行できません。<a href="../decisions/0007-local-reference-validity.md">ローカル参照有効性の設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="reference-slot-runtime">参照slot runtimeプロトタイプ（2026-10-13）：Syscall33 ReferenceArrayInvalidateと34 ReferenceFieldInvalidateは添字、ownerの順にpopし、有効owner／範囲内参照slotを検査してQuery書き込みを拒否し、既存Volatile／Committedヒープsetterでslotを無効化します。Syscall35 ReferenceFieldGetはObject／Null参照fieldを現在／Committed状態から読み、primitiveの生のfield読み取り契約は維持します。参照配列のArrayGetは無効Nullマーカーを許可し、ArrayCreate／ArraySetはNull参照要素を引き続き拒否します。コンパイラーはowner／添字を一度評価してroot付きで保持し、Syscall30で取り出した後だけ無効化し、deleteでは要素読み取りを行いません。既存参照辺の処理で古いCommitted参照をTick commitまで保持します。物理破壊、新しいGC方式、値種別、codec／opcode格納形式は追加しません。旧VMは新しいID33／34／35を実行できません。独立したfield型表を追加しないため、生のfield helperは呼び出し元のfield／値整合を信頼します。<a href="../decisions/0008-reference-slot-consumption.md">参照slot消費の設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="list-mutation-runtime">変更可能List runtime（2026-10-14）：Syscall36 ListAddは値・List handleをpopし、厳密な要素型検査後に同じList ObjectIdへ末尾追加します。Syscall37 ListRemoveAtはint添字・handleをpopし、既存範囲を検査して該当要素を除き後続を左へ詰めます。別名は同じruntime objectを参照し、Lengthと要素の更新を共有します。Tick中はVolatile全体snapshotとして可視化し、property Queryは旧Committed snapshotを読みます。commitまで旧／新双方の参照辺を保持し、commit時に旧辺を除きます。property Query中は両syscallを拒否します。Heap field容量は安定ObjectIdを保ったまま必要に応じて再配置します。opcode／codecは変更しません。旧runtimeはSyscall36／37を認識しません。<a href="../decisions/0014-resizable-list-operations.md">設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="set-runtime">基本Set runtime（2026-10-14）：記述子はset:&lt;element-array-descriptor&gt;です。ArrayCreateは要素を検証し、値の等価性で重複を除き、最初の挿入順を保持します。Syscall38 SetAdd／39 SetRemoveは値、live Set handleの順にpopし、記述子に対する要素型検証後、同じobjectをresizeします。既存値のAddと未存在値のRemoveはno-opです。Syscall40 SetContainsは値、handleをpopしてBoolをpushし、property query中はCommitted fields、それ以外はcurrent fieldsを読みます。Syscall48 SetClearはlive Set handleをpopし、全要素を削除してSet ObjectIdを維持します。空SetのClearはno-opです。Syscall49～51 SetUnionWith／SetIntersectWith／SetExceptWithはsource、destination handleの順にpopし、Set descriptorの完全一致を要求してdestinationを変更します。ObjectIdと挿入順を保ち、和集合はsourceにある新しい要素だけ追加します。同一Setを両引数に指定しても安全です。ArrayLengthはSet Countを返し、ArrayGetはforeach反復に使えます。ArraySetはSet handleを拒否します。変更はObjectId、別名、heap edge、Volatile／Committed Tick snapshotを維持し、Committed property query中は禁止です。sourceはprimitive scalar、string、enum、静的に名前を指定したclass referenceに対応し、class referenceはObjectId identityで比較します。struct、generic object reference、その他の参照は未対応です。opcode／AloeBC形式は変更せず、旧VMはSyscall38～40と48～51を認識しません。直接WASMは未対応です。<a href="../decisions/0015-basic-set-subset.md">基本Setの設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="map-runtime">基本Map runtime（2026-10-14）：map:&lt;key-array-descriptor&gt;|&lt;value-array-descriptor&gt;はkey/valueペアを交互のheap fieldに格納します。class key／value descriptorには内部区切り|が含まれるため、keyとvalue descriptorの候補検証によりMap delimiterを決定します。keyはprimitive scalar／enum／class配列descriptor、valueは加えてobject[]、class配列、名前付きbox配列に対応します。Syscall41 MapCreateはペア数・descriptor・逆順のkey/valueペアをpopし、記述子と各値を検査して有効なMap handleをpushします。重複キーは最初の位置と最後の値を保ちます。Syscall42 MapGetはkeyとhandleをpopして値をpushし、存在しないkeyはVmExceptionです。Syscall43 MapSetはvalue・key・handleをpopして追加または上書きします。Syscall44 MapRemoveはkey・handleをpopし、存在しないkeyは何もしません。Syscall45 MapContainsKeyはkey・handleをpopしてBoolをpushします。Syscall46 MapCountはhandleをpopしてペア数をpushします。Syscall47 MapKeyAtはint index・handleをpopして挿入順のkeyをpushし、有効handle・ペア構成・index範囲を検査します。property query中はCommitted field、それ以外は現在fieldを読みます。Mapの参照keyとvalueは既存の強参照edgeとVolatile／Committed snapshotを使います。変更はObjectId／別名を維持し、Committed property query中は失敗します。Map descriptor完全一致のcastに対応します。検索は線形でhash／性能保証はありません。旧VMはSyscall41～47を認識せず、opcode／AloeBC形式は変わりません。直接WASMは未対応です。<a href="../decisions/0016-basic-map-subset.md">基本Mapの設計判断（英語）</a>を参照してください。</div>
+<div class="note" id="catch-exception-info-bindings">Syscall52 CaughtExceptionInfoは入力なしで、現在のframeの最も内側の捕捉済みExceptionDispatchInfoからMessageとTypeNameのstring fieldを持つExceptionInfoを積みます。同じframeに捕捉中の例外がなければVmExceptionとなり、呼出元のhandlerは引き継ぎません。コピーの編集は再送出対象を変更しません。host callback・stack trace・opcode番号やAloeBC形式の変更は追加しません。既存バイトコードの動作は維持し、新しいsyscallを使うバイトコードには更新版VMが必要です。決定0049を参照してください。</div>
+<div class="note" id="task-pool-foundation">Pool基盤時点の記録（Schedulerの現状は次の注記を参照）：内部Task Poolとrootの統合：Taskは通常heap Objectではなく型別チャンクと単調増加識別子で管理します。fieldにscalar種別/値域と生存Object参照を検査し、classの名目的な型結合はcompiler連携へ残します。非実行Taskの削除はfieldを消して型別LIFOへslotを戻し、実行entryが残る場合は全entry終了まで解放を保留します。削除済み識別子は再利用slotを操作できません。削除済み実行entryのfieldを含む通常Object rootは重複数を維持してcleanupまで保持します。既存Object/Reference Group/Volatileと物理GCの規則は維持します。ソースTaskの実行、通知dispatch、constructor callback、Scheduler、新しいwire値やsyscallは追加しません。</div>
+<div class="note" id="task-scheduler-foundation">内部Task phaseはTick呼出し元で逐次実行し、その後に既存Object CallBufferを空になるまで処理しVolatileをコミット・参照更新します。通知の待機中・snapshot内・実行中Object引数は強いrootです。削除は待機引数を解放し実行引数はcleanupまで保持します。Task entryの未捕捉例外は新規dispatchを中止しTask/Objectキューを破棄、コミットを省略してTick境界で元の例外を報告し、リセットまで失敗状態を維持します。LastTaskFailureはTaskId/TaskType/MethodName/ExceptionType/Messageを公開し、例外Objectやstack traceは公開しません。状態維持submissionはキューを保持し、リセットはキュー・失敗・instanceを消して結合と単調増加識別子を保持します。既存Objectのworker順序/所有権、bytecode番号、物理GCの規則は維持します。Task別OS thread、自動ロールバック、Object Pool化、CallBufferバッチ化は追加しません。</div>
+<div class="note" id="task-value-bridge">EnumValueKind.Task=11とsyscall TaskAllocate53/TaskFieldGet54/TaskFieldSet55/TaskStart56/TaskStop57/TaskDelete58/TaskRequireLive59を末尾追加し、既存番号/opcodeを維持します。Allocateは登録済み型名stringをpopしTask識別子を返しますがconstructorは実行しません。Getはindex/Taskをpopし値を返し、Setはvalue/index/Taskをpopします。生存/開始/停止はTaskをpop、生存検査は同じ値をpushします。Deleteはnullの無効marker/削除済み識別子なら何もせず、ソース自己削除の巻き戻しは行いません。種別/値域・index・識別子生存を検査し、worker操作を既存CallBuffer gateで直列化します。VM固有Task識別子のModule定数化/定数payloadの直列化は禁止します。local型metadata11と新syscallは既存section配置を用いますが旧VMでの動作は保証しません。Object root・Scheduler・GC・CallBuffer/Volatile・物理回収時点の契約は維持します。</div>
+<div class="note" id="task-bytecode-entries">先行するbytecode段階の記録：任意core section0x05にTask型順、型名、field種別、constructor index（省略時-1）/引数種別、method名/function index/引数種別を保持します。Task定義がないModuleはこのsectionを出力せず従来の直列化を維持します。読込検証で型/method重複、引数なしrun、予約名、scalar/Object signature、関数範囲/名前/引数数、型付きthisのTask種別とvoid戻り値を検査します。既存番号を変更せずTaskConstruct60（引数・型名・件数→Task）、TaskInvoke61（Task・引数・method名・件数→void）を追加します。結合はModuleに属し、旧/新どちらかにTask metadataがあるModule置換は明示的に未対応とします。constructor/自己呼出しは独立したVM frame状態で実行し、親rootを保持し状態復元後も元の例外を維持します。通知/runのTick失敗方針は維持します。直接WASMはTask metadataを拒否します。ソース生成や自己削除の制御巻き戻しは有効化しません。</div>
+<div class="note" id="task-source-subset">先行する実装段階の記録：初回Taskソースのコード生成を有効化しました。task宣言から型順・配置・constructor/method対応をModuleへ出力し、new、scalar/通常Object field、同期constructor、local参照コピー、start/stop、通知、Scheduler専用runをTask VM操作へ接続します。TaskはObjectと区別し、宣言済み引数/戻り値/field/collectionへの移動やObject boxingを禁止し、異なるTask型同士の代入も拒否します。thisへの自己呼出しと同じ識別子のlocal aliasは同期実行します。Taskのtry/catch/finally内の直接外部Task/Object非同期呼出しは禁止し、自己参照と証明できないaliasの呼出しは保守的に拒否します（thisを使用）。推移的effect検査は行いません。自己削除の制御巻き戻し、Task Module置換、直接WASMは未対応です。delete thisはコンパイルエラー、実行時の自己aliasは無効化前に拒否します。初回のソース部分対応で、Task仕様全体の完了ではありません。</div>
+<div class="note" id="task-stable-self-alias">先行する実装段階の記録：Taskのtry/catch/finally内で、自己参照を維持すると証明できるlocal aliasの呼出しを許可しました。初期化式はthisまたは証明済みaliasの読み込みに限り、その変数への関数内の後続代入がないことを確認します。型指定、括弧、alias連鎖に対応します。未証明または再代入される変数は引き続き拒否します。保守的な字句検査のため、後続代入や同名の変数がある安全なコードも拒否する場合があります。実行時の識別子による同期判定と寿命規則は変更せず、推移的effect検査と自己削除unwindは後続です。</div>
+<div class="note" id="task-cleanup-descriptor">先行する実装段階の記録：Taskを含むModuleでは、生成したfinallyの後始末を通常のcatchと区別し、単独のTRY_CATCHでOperand1=-1と表します。Task metadataと更新済みの対応VMが必要です。他の負の識別値や、後始末と通常catchの混在表は拒否します。通常catch-allは0、型付きcatchは従来どおり定数index+1です。Taskを含まないModuleのfinally表現は維持します。通常例外の伝播、return、入れ子finallyの動作を維持します。自己削除時の制御巻き戻しの準備であり、自己削除はまだ未対応です。opcodeの番号とsection構造は変更していません。</div>
+<div class="note" id="task-self-delete-unwind">TaskのdeleteはTaskDeleteAndUnwind62を出力します。自己削除は直ちに参照を無効化し、通常catchを通さず、同期自己呼出しを含むfinallyを実行してTask本体へ戻りません。finally内部の入れ子のエラー処理は利用でき、外へ出たfinallyの例外は以前の例外より優先され、外側の後始末も実行してからTickを失敗させます。例外伝播中のfinallyで自己削除しても、その未捕捉例外を保持します。捕捉済みcatchの例外を新たな失敗にはしません。事前にコピーしたObject localは利用でき、実行中slotは全entry終了まで再利用しません。constructorでの自己削除は後始末後に削除済みTask参照を返し、finallyの例外はnew自体を失敗させます。旧TaskDelete58は自己削除を無効化前に拒否する動作を維持し、62と後始末識別値の利用には再コンパイルが必要です。直接WASMとTask Module置換は後続です。</div>
+<div class="note" id="task-entry-state-cache">Task entryの実行では、VM内部の実行状態を最大16個まで再利用します。返却前に値/呼出スタック、context、実行フラグ、識別子、削除状態を消去し、削除/例外の結果は再利用前に取り出します。実行中の自己呼出しの親とは別の状態を使用します。公開CallFrameとlocal配列は再利用しません。割当を減らすためスタック容量を保持する場合があります。Object Pool化やCallBufferのバッチ化とは独立した内部実行バッファの最適化で、言語仕様とbytecodeは変更しません。割当量/時間の比較結果は別のベンチマーク記録によります。</div>
 </body>
 </html>

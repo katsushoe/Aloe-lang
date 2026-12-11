@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe Build Tool Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="1" />
-  <meta name="edit-date" content="2025-12-04T19:00:00+09:00" />
+  <meta name="edit-version" content="5" />
+  <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
       color-scheme: light dark;
@@ -544,6 +544,19 @@
       </li>
     </ul>
 
+    <h3>6.4 Implemented archive and folder repository (decision 0071)</h3>
+    <pre><code>aloec pack --meta pkg.meta.json [--abc pkg.abc] --output pkg.aloepkg [--readme README.md] [--format zip]
+aloec repo add --repo &lt;folder&gt; &lt;package.aloepkg&gt;
+aloec repo list --source &lt;folder&gt; [--source &lt;folder&gt;...] [--name &lt;pattern&gt;]
+aloec repo verify --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &lt;name&gt; --version &lt;version&gt;
+</code></pre>
+    <ul>
+      <li><code>pack</code> writes a <code>.aloepkg</code> ZIP with exactly <code>package.abc</code>, <code>package.meta.json</code> and an optional <code>README</code>/<code>README.md</code>/<code>README.txt</code>, in that order, with fixed timestamps (1980-01-01) and attributes, so the same inputs give the same archive. <code>--abc</code> defaults to the metadata path with <code>.meta.json</code> replaced by <code>.abc</code>. Only <code>--format zip</code> is supported; an existing output file is never overwritten.</li>
+      <li><code>repo add</code> copies the archive to <code>name/version/name-version.aloepkg</code> and rewrites <code>aloe-repo.json</code> atomically. The same name, version and SHA-256 is a no-op; a different SHA-256 is rejected.</li>
+      <li><code>--source</code> may be repeated; sources are searched in order and the first match is used. The same name and version with different SHA-256 values in two sources is an error. URL sources are not supported yet.</li>
+      <li><code>repo verify</code> reads the archive, checks its SHA-256 and that <code>package.meta.json</code> matches the index. Caching and installation are defined by decisions 0072 and 0073.</li>
+    </ul>
+
     <hr />
 
     <h2 id="ch7">7. Dependency Packages (<code>restore</code> / <code>install</code>)</h2>
@@ -610,6 +623,36 @@
       </li>
     </ul>
 
+    <h3>7.3 Implemented package cache (decision 0072)</h3>
+    <pre><code>aloec repo fetch --source &lt;folder&gt; [--source &lt;folder&gt;...] --name &lt;name&gt; --version &lt;version&gt; [--offline] [--cache &lt;dir&gt;]
+aloec cache list [--cache &lt;dir&gt;]
+aloec cache verify [--cache &lt;dir&gt;]
+aloec cache clean [--cache &lt;dir&gt;]
+aloec cache clean --unused [--lock &lt;aloe.lock.json&gt;]... [--package-db &lt;package-db.json&gt;]... [--cache &lt;dir&gt;]
+</code></pre>
+    <ul>
+      <li>The cache is shared by the whole machine: <code>&lt;install root&gt;\data\package-cache\sha256\&lt;sha256&gt;.aloepkg</code> (install root from <code>ALOE_INSTALL_ROOT</code>, default <code>E:\Aloe</code>; <code>--cache</code> overrides the folder). The file name is the archive SHA-256, so identical content is stored once.</li>
+      <li><code>repo fetch</code> reuses a cached archive with the indexed hash; otherwise it copies the archive into a uniquely named temporary file in the cache folder while hashing, and publishes it under its hash only when the hash matches the index. Mismatches, read failures and interruptions delete the temporary file. Concurrent fetches of the same package are safe.</li>
+      <li>Every use recomputes the cached file hash; a file whose content no longer matches its name is not used. <code>cache verify</code> reports such files and exits with 1; nothing is deleted automatically.</li>
+      <li><code>--offline</code> reads no source: it uses the last fetched copy of each source index and the cached archives, and fails when a package is not cached.</li>
+      <li><code>cache clean</code> deletes all cached archives and indexes. <code>cache clean --unused</code> keeps archives referenced by the given lock files (name, version and content hashes) or package indexes (name and version) and deletes the rest; projects are given by these files (for a decision 0073 project, its <code>aloe.lock.json</code> and <code>.aloe/package-db.json</code>).</li>
+    </ul>
+
+    <h3>7.4 Implemented project restore / install / remove / update (decision 0073)</h3>
+    <pre><code>aloec restore [project] [--source &lt;folder&gt;]... [--packages-dir &lt;dir&gt;] [--no-package-db-update] [--offline] [--cache &lt;dir&gt;]
+aloec install &lt;name&gt;[@&lt;range&gt;] [--project &lt;dir&gt;] [--source &lt;folder&gt;]... [--global] [restore options]
+aloec remove &lt;name&gt; [--project &lt;dir&gt;] [restore options]
+aloec update [name] [--project &lt;dir&gt;] [restore options]
+</code></pre>
+    <ul>
+      <li>The project is the folder holding <code>aloe.config.json</code> (format in the Package Specification). <code>--source</code> replaces the configured <code>sources</code>; without either, restore fails.</li>
+      <li><code>restore</code> uses <code>aloe.lock.json</code> when present (its versions and hashes must still match; otherwise run <code>update</code>) and otherwise resolves with decision 0070 and creates the lock. Archives come through the decision 0072 cache and are extracted to <code>.aloe/packages/&lt;name&gt;/&lt;version&gt;/package.abc</code> and <code>package.meta.json</code>; <code>.aloe/package-db.json</code> is updated unless <code>--no-package-db-update</code>. Installed packages whose hashes match are kept; changed ones are extracted again.</li>
+      <li><code>install</code> adds the dependency or updates its range and re-resolves only what it affects; without <code>@range</code> it records <code>&lt;major&gt;.x</code> of the resolved version. <code>remove</code> drops the dependency and deletes packages no longer used. <code>update</code> resolves again ignoring the lock, for one package or all.</li>
+      <li>Extraction happens in a temporary folder; the packages folder, <code>package-db.json</code>, the lock and the configuration are switched only when everything succeeded. A failure leaves the previous state.</li>
+      <li><code>aloec build</code> / <code>aloec run</code> find the nearest <code>aloe.config.json</code> above the source file and require the lock and unchanged installed packages (<code>--packages-dir</code> for another location); otherwise they fail with “run aloec restore”. A project without dependencies needs no lock.</li>
+      <li>Packages contain only bytecode and metadata; installation runs no package scripts. <code>install --global</code> installs a tool and its dependencies into <code>&lt;install root&gt;\data\global-packages</code> and is not used for project resolution.</li>
+    </ul>
+
     <hr />
 
     <h2 id="ch8">8. <code>package-db</code> Subcommands</h2>
@@ -620,6 +663,9 @@
       <code>package-db.json</code>, which is defined in the Package Specification.<br />
       Only the basic interface is defined here; more detailed operational rules are left to implementation.
     </p>
+    <p>All subcommands accept <code>--package-db &lt;path&gt;</code>. If omitted, the current directory's
+      <code>package-db.json</code> is used. Updates validate the existing formatVersion 1 index and replace it atomically;
+      invalid JSON or unsupported entries are errors and leave the index unchanged.</p>
 
     <h3>8.2 <code>list</code></h3>
     <pre><code>aloe package-db list [options]
@@ -628,7 +674,8 @@
       <li><code>--name &lt;pattern&gt;</code>
         <ul>
           <li>Filter by package name.</li>
-          <li>The pattern matching semantics (prefix match, wildcard support, etc.) are implementation-defined.</li>
+          <li><code>*</code> matches zero or more characters and <code>?</code> matches one character; matching is ordinal and case-sensitive.</li>
+          <li>Results are sorted by package name and then version using ordinal order, and printed as tab-separated name, version, abcPath, and metaPath fields. A missing database is an empty index.</li>
         </ul>
       </li>
     </ul>
@@ -658,6 +705,11 @@
         </ul>
       </li>
     </ul>
+    <p>All four values are required. The referenced files must exist and use the <code>.abc</code> and
+      <code>.meta.json</code> extensions. Metadata must have formatVersion 1; its package name/version must exactly
+      match the options, and its dependency array is copied into the index. A duplicate name/version identity is rejected.
+      Paths are stored relative to the database directory with forward slashes when possible. Every existing index entry must
+      contain a dependencies array. Updates change only the index, never the referenced package files.</p>
 
     <h3>8.4 <code>remove</code></h3>
     <pre><code>aloe package-db remove [options]
@@ -673,6 +725,19 @@
           <li>Package version.</li>
         </ul>
       </li>
+    </ul>
+    <p>The exact name/version identity is required. Removing an entry changes only the JSON index; the referenced package files are retained.</p>
+
+    <h3>8.5 Version ranges, <code>resolve-ranges</code> and <code>update-lock</code></h3>
+    <pre><code>aloec package-db resolve-ranges --name &lt;name&gt; --version-range &lt;range&gt; [--max-attempts &lt;n&gt;] [--lock &lt;lock&gt;]
+aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; --out &lt;lock&gt; [--max-attempts &lt;n&gt;]
+</code></pre>
+    <ul>
+      <li>Range syntax (root and <code>versionRange</code>): <code>1.2.3</code>, <code>&gt;=1.2.3</code>, <code>&gt;=1.2.3 &lt;2.0.0</code> (one space), <code>1.x</code> = <code>&gt;=1.0.0 &lt;2.0.0</code>, <code>1.2.x</code> = <code>&gt;=1.2.0 &lt;1.3.0</code>. <code>^</code>, <code>~</code>, prerelease/build suffixes and combined ranges are errors.</li>
+      <li><code>resolve-ranges</code> selects one version per name, newest satisfying version first, with deterministic depth-first backtracking, and prints formatVersion 3 JSON. Unsatisfiable requirements print the conflicting chains.</li>
+      <li><code>--max-attempts</code> is a positive integer (default 10,000); exceeding it is a "search limit reached" error.</li>
+      <li><code>--lock</code> uses only the locked versions and verifies ranges, graph and hashes; mismatches are errors and are not re-resolved. <code>update-lock</code> re-resolves and creates or replaces the lock.</li>
+      <li>The full rules are in the Package Specification (decision 0070).</li>
     </ul>
 
     <hr />

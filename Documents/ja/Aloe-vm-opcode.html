@@ -209,7 +209,7 @@
 
 
   <main class="content">
-    <h2>AloeVM 命令セット（完全表 v0.2）</h2>
+    <h2>AloeVM 命令セット（完全表 v0.3）</h2>
 
 
     <div class="note">
@@ -217,7 +217,7 @@
         <li>命令 ID は 2 バイト長。1 バイト目が<strong>カテゴリ</strong>、2 バイト目が<strong>カテゴリ内連番</strong>（オペコード表の順番）。</li>
         <li>本ファイルに列挙されていないカテゴリ＋インデックスの組み合わせは、現バージョンでは<strong>未使用／予約</strong>とみなす。</li>
         <li>複数バイトの即値オペランドは、AloeVM 本体仕様と同様に<strong>リトルエンディアン</strong>で格納する。</li>
-        <li>命令の意味や VM 全体の振る舞いは、AloeVM 仕様書本体（特に第 1〜8 章）を優先する。public async method の外部呼び出しは CallBuffer enqueue、自 Object への self call や同期 method/function は即時実行という規則に従う。</li>
+        <li>命令の意味や VM 全体の振る舞いは、AloeVM 仕様書本体（特に第 1〜8 章）を優先する。method / function の呼び出しはすべて呼んだ場所で即時実行する（決定0088）。</li>
       </ul>
     </div>
 
@@ -463,6 +463,7 @@
     <!-- 0x03 Arithmetic / Bit -->
     <section id="cat-03" class="op-section" style="display:none;">
       <h3>カテゴリ 0x03: Arithmetic / Bit（算術・ビット演算）</h3>
+      <div class="note">2026-10-11: 整数の加算・減算・乗算・除算・剰余は、オペランドと結果を符号付きint32の範囲で検査します。byteはintへ昇格します。整数除算は0方向へ端数を切り捨て（7 / 2 = 3、-7 / 2 = -3）、剰余の符号は被除数に従います。-2147483648 / -1は桁あふれ、-2147483648 % -1は0です。VMでは範囲外にOverflowException、ゼロ除算にZeroDivisionException、直接WASMではいずれもtrapとなります。整数定数の保存形式とWASM ABIのi64表現は維持します。float・decimal混合演算の規則は変更しません。 決定0082（W15）により、直接WASMでも同じ例外型とメッセージで例外を送出し、try/catchで捕捉できます。捕捉されない場合だけtrapになります。</div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -707,64 +708,21 @@
 
     <!-- 0x05 Control Flow -->
     <section id="cat-05" class="op-section" style="display:none;">
-      <h3>カテゴリ 0x05: Control Flow（制御フロー）</h3>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>カテゴリ</th>
-              <th>インデックス</th>
-              <th>Mnemonic</th>
-              <th>オペランド</th>
-              <th>概要</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>0x05</td>
-              <td>0x00</td>
-              <td>JMP</td>
-              <td>相対オフセット int32</td>
-              <td>指定オフセットだけ命令ポインタを移動する（無条件分岐）。</td>
-            </tr>
-            <tr>
-              <td>0x05</td>
-              <td>0x01</td>
-              <td>JMP_IF_TRUE</td>
-              <td>相対オフセット int32</td>
-              <td>スタックトップの bool が true の場合のみ分岐し、値はスタックから取り除かれる。</td>
-            </tr>
-            <tr>
-              <td>0x05</td>
-              <td>0x02</td>
-              <td>JMP_IF_FALSE</td>
-              <td>相対オフセット int32</td>
-              <td>スタックトップの bool が false の場合のみ分岐し、値はスタックから取り除かれる。</td>
-            </tr>
-            <tr>
-              <td>0x05</td>
-              <td>0x03</td>
-              <td>JMP_SWITCH</td>
-              <td>テーブル index / 分岐テーブル（実装依存）</td>
-              <td>スタックトップの整数値をもとに、分岐テーブルで指定されたラベルへジャンプする。</td>
-            </tr>
-            <tr>
-              <td>0x05</td>
-              <td>0x04</td>
-              <td>JMP_IF_ZERO</td>
-              <td>相対オフセット int32</td>
-              <td>スタックトップの整数値が 0 の場合に分岐する。</td>
-            </tr>
-            <tr>
-              <td>0x05</td>
-              <td>0x05</td>
-              <td>JMP_IF_NONZERO</td>
-              <td>相対オフセット int32</td>
-              <td>スタックトップの整数値が 0 でない場合に分岐する。</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <h3>カテゴリ 0x05: Control Flow（structured control flow）</h3>
+      <div class="note">AloeBC v0.1 は任意 byte offset への JMP を採用せず、WebAssembly と同系統の structured control flow を使用する。<code>BR</code> / <code>BR_IF</code> の depth は最内側の control label を 0 とする。</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>カテゴリ</th><th>インデックス</th><th>Mnemonic</th><th>オペランド</th><th>概要</th></tr></thead>
+        <tbody>
+          <tr><td>0x05</td><td>0x00</td><td>BLOCK</td><td>なし（v0.1）</td><td>分岐脱出先となる structured block を開始する。v0.1 では block result を持たない。</td></tr>
+          <tr><td>0x05</td><td>0x01</td><td>LOOP</td><td>なし（v0.1）</td><td>structured loop を開始する。この label への BR は loop body 先頭へ戻る。</td></tr>
+          <tr><td>0x05</td><td>0x02</td><td>IF</td><td>なし</td><td>bool を pop し、true の場合に then body を実行する。false の場合は ELSE または END へ進む。</td></tr>
+          <tr><td>0x05</td><td>0x03</td><td>ELSE</td><td>なし</td><td>直前の未完了 IF の else body を開始する。</td></tr>
+          <tr><td>0x05</td><td>0x04</td><td>END</td><td>なし</td><td>最内側の BLOCK / LOOP / IF（または function body）を閉じる。</td></tr>
+          <tr><td>0x05</td><td>0x05</td><td>BR</td><td>label depth (uint16)</td><td>指定 depth の control label へ無条件分岐する。LOOP なら先頭、BLOCK / IF なら END の直後が対象。</td></tr>
+          <tr><td>0x05</td><td>0x06</td><td>BR_IF</td><td>label depth (uint16)</td><td>bool を pop し、true の場合のみ指定 depth の control label へ分岐する。</td></tr>
+          <tr><td>0x05</td><td>0x07</td><td>BR_TABLE</td><td>branch table</td><td>整数 selector に基づく structured multi-way branch。詳細 encoding は予約扱いで、v0.1 core 実装では未必須。</td></tr>
+        </tbody>
+      </table></div>
     </section>
 
 
@@ -789,21 +747,21 @@
               <td>0x00</td>
               <td>CALL</td>
               <td>関数 ID（uint16）</td>
-              <td>指定された関数 ID を呼び出す。同期 function / method は現在 VMThread 上でフレームを作成して実行する。public static async method 等の async command は VM 仕様に従い Static CallBuffer へ enqueue する。</td>
+              <td>指定された関数 ID を呼び出す。function / method は現在 VMThread 上でフレームを作成して実行する（決定0088）。</td>
             </tr>
             <tr>
               <td>0x06</td>
               <td>0x01</td>
               <td>CALL_VIRT</td>
               <td>スロット ID（uint16）</td>
-              <td>スタック上の this 参照から実際の型を解決する。targetObject == currentObject の self call は同期実行し、外部 Object の public async method は対象 Object の CallBuffer へ enqueue する。</td>
+              <td>スタック上の this 参照から実際の型を解決する。解決したメソッドは現在 VMThread 上で即時実行する（決定0088）。</td>
             </tr>
             <tr>
               <td>0x06</td>
               <td>0x02</td>
               <td>CALL_INTERFACE</td>
               <td>スロット ID（uint16）</td>
-              <td>インターフェース経由で call target を動的解決する。解決後の同期 / self / public async の実行方式は CALL_VIRT と同じ CallBuffer 規則に従う。</td>
+              <td>インターフェース経由で call target を動的解決する。解決したメソッドは CALL_VIRT と同じく即時実行する。</td>
             </tr>
             <tr>
               <td>0x06</td>
@@ -1137,6 +1095,7 @@
     <!-- 0x0A Exception -->
     <section id="cat-0a" class="op-section" style="display:none;">
       <h3>カテゴリ 0x0A: Exception（例外処理）</h3>
+      <div class="note">現行C# prototypeの部分実装：TRY_BEGIN、TRY_END、CATCH_END、TRY_CATCH、RETHROWを0x00A4～0x00A7、0x00A2で符号化します。既存例外型を対象に、catch-all／型指定clauseの順序付き同期処理と同期call frameをまたぐ再throwに対応します。TRY_CATCH table descriptorはcatch本文の絶対IPと例外名constant index + 1（0はcatch-all）を持ち、通常制御では読み飛ばされます。例外値、finally、async伝播は未対応です。その他の例外opcodeは提案段階です。</div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -1176,6 +1135,26 @@
               <td>LEAVE</td>
               <td>相対オフセット int32</td>
               <td>try/finally ブロックから脱出し、finally 実行後に指定オフセットに制御を移す。</td>
+            </tr>
+            <tr>
+              <td>0x0A</td><td>0x04</td><td>TRY_BEGIN</td>
+              <td>catch命令位置（絶対int32）</td>
+              <td>現在のcall frameで後続try領域に対するcatch-all handlerを登録する。</td>
+            </tr>
+            <tr>
+              <td>0x0A</td><td>0x05</td><td>TRY_END</td>
+              <td>なし</td>
+              <td>try領域の正常終了後にhandlerを解除する。</td>
+            </tr>
+            <tr>
+              <td>0x0A</td><td>0x06</td><td>CATCH_END</td>
+              <td>なし</td>
+              <td>現在のcatch contextを終了する。</td>
+            </tr>
+            <tr>
+              <td>0x0A</td><td>0x07</td><td>TRY_CATCH</td>
+              <td>catch本文の絶対IP（int32）、例外名constant index + 1（int32、0はcatch-all）</td>
+              <td>順序付きcatch table descriptor。通常フローでは読み飛ばされ、実行時に最初に割当て可能なclauseを選択する。</td>
             </tr>
           </tbody>
         </table>

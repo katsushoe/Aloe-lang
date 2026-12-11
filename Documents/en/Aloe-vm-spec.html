@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="edit-version" content="12" />
-  <meta name="edit-date" content="2026-10-06T08:33:38+09:00" />
+  <meta name="edit-version" content="73" />
+  <meta name="edit-date" content="2026-11-15T10:47:07+09:00" />
   <title>AloeVM Specification (Draft)</title>
   <style>
     * { box-sizing: border-box; }
@@ -219,7 +219,7 @@
         <li><a class="nav-link" data-target="vm-ch5">5. Pipes / filters</a></li>
         <li><a class="nav-link" data-target="vm-ch6">6. AloeBC binary format</a></li>
         <li><a class="nav-link" data-target="vm-ch7">7. Instruction set &amp; WASM</a></li>
-        <li><a class="nav-link" data-target="vm-ch8">8. Object / Tick / CallBuffer execution model</a></li>
+        <li><a class="nav-link" data-target="vm-ch8">8. Object / lock / Tick execution model</a></li>
         <li><a class="nav-link" data-target="vm-ch9">9. Open issues / TODO</a></li>
       </ul>
     </div>
@@ -272,9 +272,9 @@
       <h3>1.2 Execution unit</h3>
       <ul>
         <li>The execution unit is a function / method invocation. Synchronous calls execute immediately on the current VMThread.</li>
-        <li>A <code>public async method</code> invocation from another Object is enqueued in the target Object's CallBuffer and executed by the Scheduler on the VMThread Pool.</li>
-        <li>A self call executes synchronously when runtime identity satisfies <code>targetObject == currentObject</code>.</li>
-        <li><code>main()</code> is a special Root / Tick Driver rather than an ordinary method and is not executed through CallBuffer.</li>
+        <li>Every method call, including a call to a public method of another Object, runs at the call site on the current VMThread (decision 0088).</li>
+        <li><code>main()</code> is a special Root / Tick Driver rather than an ordinary method.</li>
+        <li><code>tick()</code> calls <code>run()</code> of each running Task once, in source order (decision 0088).</li>
         <li>Each function is registered in the AloeBC function table with code offset, local count, argument count, exception-handler references, and related metadata.</li>
       </ul><h3>1.3 Exception handling model</h3>
       <ul>
@@ -336,7 +336,7 @@
             <tr>
               <td>Floating-point</td>
               <td><code>float</code></td>
-              <td>32-bit IEEE754.</td>
+              <td>IEEE 754 binary32 (<code>float</code>); floating-point operations round to binary32 precision.</td>
             </tr>
             <tr>
               <td>decimal</td>
@@ -351,7 +351,7 @@
             <tr>
               <td>char</td>
               <td><code>char</code></td>
-              <td>Unicode code point (implementation can use UTF-16 or UTF-32).</td>
+              <td>One 16-bit UTF-16 code unit. Surrogate code units are representable, so one <code>char</code> does not necessarily represent one Unicode scalar value.</td>
             </tr>
             <tr>
               <td>Object reference</td>
@@ -519,13 +519,23 @@
     <!-- 4. Heap and memory management -->
     <section id="vm-ch4" class="chapter">
       <h2>4. Heap, references, and lifetime management (C# VM implementation)</h2>
+<div class="note" id="array-runtime-subset">2026-10-13 array prototype: primitive, string, enum and struct arrays use ordinary Aloe heap handles and fixed field counts; aliases share the handle. Built-in SYSCALL 21 ArrayCreate pops count, type-name string, then count elements in reverse order and pushes a handle; 22 ArrayGet pops index and handle and pushes one element; 23 ArraySet pops value, index and handle and writes one element; 24 ArrayLength pops handle and pushes length. Names are int[], bool[], byte[], char[], float[], decimal[], string[] enum:&lt;Name&gt;[] or struct:&lt;Name&gt;[]. Enum descriptors require a nonempty identifier (letter/underscore first, then letters/digits/underscores). Enum elements use signed int32; compiler nominal checks distinguish enum types, while the runtime validates only descriptors, int kind and range, without enum tags or declaration lookup. Operations validate live array handles, bounds, exact element kinds, signed-int32 int values and finite binary32 float values; invalid operands raise VmException. Reads use Committed State inside property queries, otherwise current state. Writes use Volatile State during Tick and Committed State outside Tick; writes during property queries are rejected. These internal operations need no host capability and reuse the existing Syscall/AloeBC encoding. Direct WASM arrays follow decision 0081; class/object array guards are described below. See <a href="../decisions/0001-basic-array-subset.md">the prototype decision</a>. Struct descriptors use the same identifier-shape rule; create/get/set require Struct snapshots with matching TypeName. Existing immutable, reference-free snapshots preserve independent value copies and require no indirect GC edges. Element replacement shares the array handle through aliases, but leaves previous snapshots unchanged; field-layout validation follows existing struct construction/source checks. Nested arrays append [] to the inner runtime descriptor, e.g. int[][] or struct:Point[][]; create/get/set require a live Object array handle with the exact inner descriptor (parent name without its last []). Null, wrong-type/rank and dead handles are rejected. Array fields use existing counted strong reference edges, including duplicate elements. Replacement updates those edges; Committed and Volatile child edges are both retained until Tick commit. GC follows outer-to-inner edges, so an outer root retains otherwise unrooted children. Each level has an independent fixed length; Syscall IDs, opcode and AloeBC encoding remain unchanged. String array descriptors are string[] and nested forms such as string[][]. Leaf create/get/set requires String values; Null, chars and other kinds are rejected. Elements use the existing immutable managed AloeValue.String representation, without Aloe ObjectIds or outgoing object-reference edges. Array handle sharing, bounds, Tick state, committed-query write restrictions and nested-array strong edges remain unchanged. Class leaf descriptors use class:&lt;Base&gt;|&lt;Derived&gt;[] (or class:&lt;Name&gt;[]), with a nonempty, unique list of valid identifiers. Create/get/set require a live Object whose heap TypeName exactly matches one listed name. The compiler supplies the closed inheritance allowlist; raw bytecode/runtime callers supply this descriptor contract, without an independent VM inheritance table or authenticity check. The object[] descriptor requires any live Aloe heap Object handle; Null, scalar/string/struct/pipe values are rejected. Repeated [] forms require exact child descriptors as for other nested arrays. Class/object elements create ordinary counted strong edges; generic object-array cycles use existing SCC/reference-group GC, whose transitive reclamation may take successive passes. Syscall IDs/opcodes/codec, Tick/query and instance-state initialization rules are unchanged.</div>
+<div class="note" id="list-runtime-subset">List runtime descriptors retain the legacy names for ordinary arrays and leaf Lists: int[][] and list:int[]. A nested level uses nested:list:&lt;child&gt; or nested:array:&lt;child&gt;; examples include nested:list:list:int[] for int()() and nested:array:list:int[] for int()[] (array-of-List). Each nested element must be a live Object handle whose TypeName exactly matches the child descriptor. Existing ArrayCreate/Get/Set/Length Syscalls validate each level and reuse counted strong heap edges, GC, Tick Volatile/Committed state, and Query-write guards. No opcode, Syscall ID or codec layout changes; older runtimes reject the new descriptors. See <a href="../decisions/0012-nested-list-collections.md">the nested collection decision</a>.</div>
+
+<div class="note" id="object-equality-runtime">Object equality prototype: CmpEq/CmpNe compare two Object payloads by stable ObjectId, without reading the heap or testing liveness. Equal IDs represent the same reference even after GC relocation; class fields, array contents and class names are not compared. The raw runtime different-kind false and Null/Null true rules remain unchanged. Object ordering and Struct equality are unsupported. No opcode/codec, reference-graph, allocation or Tick-state changes are introduced. See <a href="../decisions/0002-object-identity-equality.md">the identity decision</a>.</div>
 
 
       <h3>4.1 Slot-based heap layout</h3>
       <ul>
-        <li>The C# VM may manage the heap using size-class arenas such as 8 / 16 / 32 / 64 / 128 / 256 / 512 / 1024 bytes.</li>
-        <li>Heap Objects are identified by ObjectId / Handle and occupy contiguous slots in an arena.</li>
-        <li>Exact arena chunk sizes, free-list structures, and compaction strategies are implementation details.</li>
+        <li>A <strong>Heap Slot</strong> in the C# VM is fixed at <strong>8 bytes</strong> and is the minimum allocation unit and placement boundary for heap storage within a Bank.</li>
+        <li>An Object's occupied size is its actual data size rounded up to an 8-byte boundary. For example, an Object containing 20 bytes of actual data occupies 3 Heap Slots = 24 bytes, leaving the final 4 bytes as padding / unused space.</li>
+        <li>The C# VM may manage the heap using size-class arenas such as 8 / 16 / 32 / 64 / 128 / 256 / 512 / 1024 bytes. A size class classifies Objects and is distinct from the Heap Slot size.</li>
+        <li>Each arena may be divided into <strong>Banks</strong>, which are the physical allocation and release units. A Bank is a contiguous region containing multiple Heap Slots.</li>
+        <li>Heap Objects are identified by ObjectId / Handle and occupy contiguous Heap Slots within a Bank. ObjectId / Handle is independent of the physical Bank / Heap Slot location.</li>
+        <li>Object starting positions within a Bank are always aligned to an 8-byte boundary. The Object table may represent physical location as a Bank plus Heap Slot index.</li>
+        <li>Exact Bank sizes, Heap Slot counts, and free-list structures are implementation details.</li>
+        <li id="heap-large-objects">There is no limit on the number of elements of an array, List, Set or Map, or on the size of any heap Object, other than the memory available to the host. In the C# VM an ordinary Bank holds 128 Heap Slots; an Object that needs more slots (for example a List, Set, Map or array of more than 128 elements) gets a dedicated Bank of its own whose capacity is the next power of two. A growing or shrinking collection that stays above 128 slots is resized in place while it fits that capacity, and otherwise moves to a new dedicated Bank. Objects of 128 slots or fewer never use a dedicated Bank. A dedicated Bank is released when its Object is reclaimed at a <code>tick()</code> safepoint or moves out of it (CR-2026-12-08). A change to a List, Set or Map still copies the whole collection, so each change costs time proportional to its size.</li>
+        <li>The <strong>Heap Slot</strong> defined in this section is distinct from local slots or value slots on the VM stack / call frame.</li>
       </ul>
 
 
@@ -535,7 +545,10 @@
         <li>Arena / slot position / object size / type metadata.</li>
         <li>Committed State plus Dirty Member / Volatile Value metadata required by the current Tick.</li>
         <li>Lifetime metadata including Reference Count, Reference Group Handle, Reference Dirty, and Destruction Candidate state.</li>
+        <li>In the current C# reference-VM prototype, class instance field values are kept as runtime metadata on the Object table entry. At least one physical Heap Slot (8 bytes) is reserved per field, and writes to Object Reference fields update the object's outgoing reference edges at the same time.</li>
+        <li>The prototype compiler lowers <code>new Type(args)</code> to Object allocation followed by a synchronous <code>construct(...)</code> call frame; the Object Reference is returned to the caller only after the constructor completes. <code>this.field</code> reads/writes inside constructors lower to internal Object-field runtime operations.</li>
         <li>A reference to or management metadata for the Instance CallBuffer.</li>
+        <li>In the current C# reference VM class subset, Object field values and class type-name metadata are stored in the Object table entry as instance state / type metadata. Getter-only public properties and private/protected instance methods execute synchronously as ordinary VM call frames, receiving the implicit <code>this</code> Object Reference as their first argument. No external instance-property setter is generated. Public async methods / CallBuffer execution remain a later implementation milestone.</li>
       </ul>
 
 
@@ -551,6 +564,7 @@
 
 
       <h3>4.4 Committed / Volatile lifetime of Reference members</h3>
+<div class="note" id="lock-reference-members">Decision 0083: removed in migration step 5 together with Volatile State. Step 5c (decision 0088, 2026-12-08) removed it: a Reference member write replaces the old edge at once.</div>
       <ul>
         <li>Object Reference members follow the same Committed / Volatile rules as other members.</li>
         <li>If a Reference member changes during a Tick, the owner Object sees the Volatile Reference while external Properties continue to observe the Committed Reference until Tick end.</li>
@@ -565,11 +579,12 @@
         <li>An Object / Group whose reference-typed members changed may be marked <strong>Reference Dirty</strong>.</li>
         <li>Tick-end processing may prioritize Dirty regions; a full SCC analysis of the entire Object Graph on every Tick is not required.</li>
         <li>A new edge may merge SCCs into one Group, while removing an edge may split a Group.</li>
-        <li>Detailed treatment of Object References stored indirectly through Array / List / Map / struct remains an open issue.</li>
+        <li>Map class/object values use the existing collection Strong Reference and Volatile / Committed snapshot machinery. Further detailed treatment of Object References stored through Array / List / struct remains an open issue.</li>
       </ul>
 
 
       <h3>4.6 Destruction Candidates and Runtime Temporary References</h3>
+<div class="note" id="lock-temporary-references">Decision 0083: replaced by 4.11 (deferred reference counting) in migration step 4.</div>
       <ul>
         <li>An Object / Reference Group whose Reference Count reaches 0 is not freed immediately; it is first marked as a Destruction Candidate.</li>
         <li>Destruction occurs after safety checks during Tick-end processing, including Runtime Temporary References and CallBuffer state.</li>
@@ -579,20 +594,81 @@
       </ul>
 
 
-      <h3>4.7 Allocation / compaction</h3>
+      <h3>4.7 Bank placement and evacuation</h3>
       <ul>
-        <li>Object allocation may use arena / slot storage selected by size class.</li>
-        <li>As long as ObjectId / Handle indirection is preserved, an implementation may perform moving optimizations such as sliding compaction.</li>
+        <li>Object allocation uses arena / Bank / slot storage selected by size class.</li>
+        <li>Objects belonging to the same Reference Group should, where practical, be placed in the same Bank or in a small number of Banks. This is a placement policy for improving Group-level reclamation and locality; a Reference Group is still allowed to span multiple Banks.</li>
+        <li>If every Object in a Bank is reclaimable and no Runtime Temporary Reference or CallBuffer Strong Reference keeps any Object in that Bank alive, the Bank may become a FreeBlock candidate without freeing its slots individually.</li>
+        <li>If a low-occupancy Bank is retained only by a small number of live Objects, those Objects may be <strong>evacuated</strong> to available slots in another Bank so that the source Bank becomes empty and can be released as a whole.</li>
+        <li>ObjectId / Handle remains unchanged across movement. Moving an Object updates only its Bank / slot location in the Object table, so references in other Objects or on VM stacks do not require bulk rewriting.</li>
+        <li>A high-occupancy Bank may be retained as-is or compacted in place instead of being evacuated.</li>
         <li>Physical-memory optimizations must not change observable Committed / Volatile State or Reference lifetime semantics.</li>
       </ul>
 
 
-      <h3>4.8 Memory management in the WASM implementation</h3>
+      <h3>4.8 Three GC phases</h3>
+      <p>The C# VM advances these three physical-GC phases only when GC work is explicitly requested, such as by <code>GC.require()</code> or <code>GC.finish()</code>; they do not run at Tick boundaries. Tick-boundary Reference Graph / Reference Group maintenance is separate.</p>
+      <ol>
+        <li><strong>Plan phase</strong>
+          <ul>
+            <li>Inspect Reference Groups, External References, Runtime Temporary References, Destruction Candidates, and Bank occupancy.</li>
+            <li>Select sweep targets, evacuation source Banks, destination Banks, and FreeBlock candidates.</li>
+            <li>The planner may prioritize plans that reclaim more Banks or bytes for less movement.</li>
+            <li>The Plan phase normally does not change physical Object locations.</li>
+          </ul>
+        </li>
+        <li><strong>Sweep / Move phase</strong>
+          <ul>
+            <li>According to the Plan, mark dead slots Available and move required live Objects to other Banks.</li>
+            <li>Update the Object table physical location after each Object move.</li>
+            <li>When the movement budget for a GC work step is exhausted, Move processing may stop and the unfinished Plan may continue on a later explicit GC work step.</li>
+          </ul>
+        </li>
+        <li><strong>FreeBlock phase</strong>
+          <ul>
+            <li>After Sweep / Move, detach Banks / backing blocks containing no live Objects from the allocator and return their physical memory as a whole.</li>
+            <li>A Bank that still contains any live Object must not be freed as a block.</li>
+          </ul>
+        </li>
+      </ol>
+
+
+      <h3>4.9 GC work-step budgets</h3>
+      <ul>
+        <li>GC must not move an unbounded amount of memory in a single GC work step. Sweep / Move must have a finite per-work-step movement budget.</li>
+        <li>At minimum, either the number of moved Objects or the number of moved bytes is limited per work step; an implementation may limit both.</li>
+        <li>For example, an implementation may cap movement at 256 Objects per GC work step, but the concrete limits are implementation- and runtime-configuration-dependent.</li>
+        <li>The Plan phase may also use a budget such as scanned Banks, processed Objects, or elapsed work so that one GC work step does not fully rescan a large heap.</li>
+        <li>Evacuation may span multiple GC work steps when a budget is reached. Handles for Objects already moved must remain valid during such intermediate states.</li>
+        <li>Releasing a completely dead Bank without moving Objects does not consume the Object movement budget.</li>
+      </ul>
+
+
+      <h3>4.10 Memory management in the WASM implementation</h3>
       <div class="note">
         A WASM-native implementation may delegate physical GC / allocation to the WASM execution environment.<br>
         It must still preserve Aloe's observable Object ownership, Committed / Volatile State, Strong References held by CallBuffers,
         and Tick-boundary reference/lifetime semantics.
       </div>
+<h3 id="lock-lifetime">4.11 Lifetime under the lock model (decision 0083, target)</h3>
+<p>This section replaces 4.4 and 4.6 when migration step 4 is implemented. Until then the prototype follows 4.1–4.10.</p>
+<p id="lock-lifetime-step4"><strong>Migration step 4 (decision 0087, implemented 2026-12-08).</strong> The VM meets the rules below with the mechanisms it already has:</p>
+<ul>
+<li>Only references from object fields and array elements are counted; references on stacks and in locals are examined only when objects are reclaimed.</li>
+<li>Instead of an index and a generation number, a reference is a 64-bit object number that is never reused, so a freed number never refers to another object and any access to it raises <code>InvalidReferenceException</code>. Changing to an index with a generation number remains a possible speed optimization that does not change behavior.</li>
+<li>The compiler emits no slot maps; the VM finds references by the reference tag on each stack and local value.</li>
+<li>Cycles are handled as Reference Groups. At the end of <code>tick()</code>, the VM frees every group that no other group, host reference or runtime root (stacks, CallBuffer arguments, pipes, Tasks) reaches, repeating in the same <code>tick()</code> while a freed group was the last holder of another group. Objects are freed, never moved. If the heap lifetime state has not changed since the previous safepoint, the reference graph is not examined.</li>
+<li><code>delete x;</code> still invalidates only the variable <code>x</code> (decision 0007); aliases stay usable, and the object is freed at the first safepoint after its last reference goes away.</li>
+</ul>
+<ul>
+<li>Only references held in fields, array elements and globals are reference-counted. Locals, arguments, temporaries and function calls do not change counts (deferred reference counting). This replaces the rule in 4.6 that references on the VM stack are counted.</li>
+<li>An object whose count reaches 0 goes into a candidate table. At a safepoint the VM scans the reference-typed slots of every Task stack, using slot maps emitted by the compiler, and frees only the candidates that nothing refers to. If the candidate table is empty, the scan is skipped.</li>
+<li>A reference is a pair of an object-table index and a generation number. Freeing an entry marks the object as no longer needed and advances the generation. Every access compares the generation; a mismatch, a marked object or freed storage raises <code>InvalidReferenceException</code>. A freed entry is reused only after the safepoint.</li>
+<li>Where the compiler proves the same reference was checked just before, the comparison may be skipped.</li>
+<li>There are no raw pointers, no weak references and no explicit free.</li>
+<li>The object-table entry gains lock bookkeeping, created the first time the object is locked (8.17). Volatile State, dirty-field overlays and CallBuffer metadata (4.2) are removed in migration step 5 (CallBuffer metadata in 5b; Volatile State and the dirty-field overlay in 5c, where each entry keeps one field array).</li>
+<li>Direct WASM relies on WasmGC references, which never dangle, so it needs no generation check (4.10).</li>
+</ul>
     </section><section id="vm-ch5" class="chapter">
       <h2>5. VM representation of pipes / filters</h2>
 
@@ -759,6 +835,18 @@ A | filter(F) | B;
         If needed, control-only instructions like <code>PRODUCER_START</code>, <code>PRODUCER_STOP</code>,
         <code>CONSUMER_START</code>, <code>CONSUMER_STOP</code> may be added in category 0x0A.
       </div>
+
+
+      <h3>5.5 Cooperative scheduler of the C# reference VM</h3>
+      <ul>
+        <li>The C# reference VM runs main and every bound filter as separate <strong>execution contexts</strong> inside a single VM thread. Each context owns its call frames and evaluation stack, which are saved and restored when the context is switched.</li>
+        <li>Runnable contexts are kept in a FIFO queue. A context runs for at most a fixed instruction quantum (currently 1024 instructions) and is then re-queued at the tail. A context is never queued twice.</li>
+        <li>A write to a full bounded pipe suspends the writer until a reader removes a value or the pipe is closed. A read from an empty, open pipe suspends the reader until a value arrives or the pipe is closed.</li>
+        <li>Returning from the outermost frame of a context completes only that context. It does not stop other contexts. The value left by main is the program result.</li>
+        <li>If no context is runnable while some context is still unfinished, the VM reports <code>Pipe scheduler deadlock</code> with the number of stalled contexts and the number of blocked readers / writers.</li>
+        <li>Property getters and the instance calls drained by <code>tick()</code> run synchronously inside a single SYSCALL and cannot be suspended. A pipe operation that would block inside such a call is a VM error. Non-blocking pipe operations are allowed there.</li>
+        <li>Frame locals and evaluation-stack values of suspended contexts are GC roots.</li>
+      </ul>
     </section>
 
 
@@ -848,6 +936,43 @@ A | filter(F) | B;
       </div>
       <p>The assumed endianness is <strong>little-endian</strong>.</p>
 
+      <h4>6.2.1 C# reference implementation 0.1 section profile</h4>
+      <div class="note">
+        The current C# reference implementation provides an <code>AloeBcCodec</code> prototype profile before the final TypeId-based encoding is completed.
+        It uses a fixed 10-byte header followed by self-describing sections. The purpose of this profile is to establish compiler/VM round-trip,
+        verifier integration, and format validation first; it is intended to converge on the canonical TypeId model described in section 6.4.
+      </div>
+      <pre><code>Header:
+  Magic        6 bytes "ALOEBC"
+  VersionMajor 1 byte  0
+  VersionMinor 1 byte  1
+  VersionBuild 1 byte  0
+  Flags        1 byte  0
+
+Section:
+  SectionId    u8
+  PayloadSize  i32 little-endian
+  Payload      byte[PayloadSize]
+</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>SectionId</th><th>Name</th><th>C# 0.1 profile payload</th></tr></thead>
+          <tbody>
+            <tr><td><code>0x01</code></td><td>TYPE</td><td>Per-function type metadata. Typed functions store parameter types, all local-slot types, and an optional return type. Legacy FunctionInfo records store only parameter/local counts.</td></tr>
+            <tr><td><code>0x02</code></td><td>CONSTANT</td><td>Constant sequence. The current codec stores <code>int</code>, IEEE 754 binary32 <code>float</code> (4 bytes), <code>bool</code>, <code>decimal</code>, and UTF-8 <code>string</code> constants. Decimal payloads are four little-endian signed 32-bit words matching the C# decimal bit representation.</td></tr>
+            <tr><td><code>0x03</code></td><td>FUNCTION</td><td>Stores EntryPointIndex, function name, and EntryIp in the instruction array.</td></tr>
+            <tr><td><code>0x04</code></td><td>CODE</td><td>Stores instruction count and each instruction as <code>opcode:u16 + operand0:i32 + operand1:i32</code>.</td></tr>
+            <tr><td><code>0x80-0xFF</code></td><td>Custom / Extension</td><td>Unknown sections in this range may be skipped using PayloadSize.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li>Unknown core sections in <code>0x01-0x7F</code> are load errors.</li>
+        <li>Duplicate core sections, missing required sections, payload overruns, invalid UTF-8, and unknown opcode/value-kind values are load errors.</li>
+        <li>The deserialized <code>Module</code> must pass the AloeVM verifier before execution.</li>
+        <li>The current C# implementation stores <code>int</code> constants as signed 64-bit values to match <code>AloeValue</code>. The final language-level int width and canonical AloeBC representation will be re-frozen with the TypeId format.</li>
+      </ul>
+
 
       <h3>6.3 Constant pool (overview)</h3>
       <ul>
@@ -858,22 +983,29 @@ A | filter(F) | B;
           <ul>
             <li>0x01: UTF-8 string</li>
             <li>0x02: int32</li>
-            <li>0x03: float32</li>
+            <li>0x03: float32 (binary32)</li>
             <li>0x04: decimal</li>
           </ul>
         </li>
       </ul>
 
 
-      <h3>6.4 Type table (overview)</h3>
+      <h3>6.4 Type table</h3>
+      <p>
+        AloeBC uses a unified <strong>TypeId</strong> space for primitive, compound, and function types.
+        Instructions and function signatures should refer to types through TypeId wherever practical.
+      </p>
       <ul>
-        <li>Assigns IDs to each Aloe type (class / struct / enum / bitfield enum / <code>pipe&lt;T&gt;</code>, etc.).</li>
-        <li>Enums / bitfield enums are flagged as <strong>int32 value types</strong> on the VM.</li>
-        <li>
-          The number of valid bits for a bitfield enum (0–31) may be stored as metadata
-          (e.g., for emitting warnings).
-        </li>
+        <li>Every Aloe type (primitive / class / struct / enum / bitfield enum / <code>pipe&lt;T&gt;</code> / function type, etc.) is assigned a TypeId.</li>
+        <li><code>pipe&lt;T&gt;</code> is represented as a compound type containing the element TypeId, rather than as an unparameterized <code>PIPE</code> tag. Therefore <code>pipe&lt;int&gt;</code> and <code>pipe&lt;string&gt;</code> are distinct types.</li>
+        <li>A function type stores its parameter TypeIds and an optional result TypeId; absence of a result represents <code>void</code>.</li>
+        <li>enum / bitfield enum use an <strong>int32 value representation</strong> at runtime while retaining their Aloe type identity through TypeId.</li>
+        <li>The number of valid bits for a bitfield enum (0–31) may be stored as metadata, for example to generate warnings.</li>
       </ul>
+      <div class="note">
+        The Type Table is the canonical type table for the entire AloeBC module, not merely a function-signature table.
+        This allows the verifier to validate <code>PIPE&lt;T&gt;</code>, locals, parameters, and results in one TypeId space.
+      </div>
 
 
       <h3>6.5 Function table and code section</h3>
@@ -963,6 +1095,33 @@ A | filter(F) | B;
         <li>The order of evaluation of <code>catch</code> blocks follows the order in the table.</li>
         <li>A <code>finally</code> block may have 0 or 1 entry for each <code>try</code> region.</li>
       </ul>
+      <h3>6.7 AloeBC verifier</h3>
+      <p>
+        AloeVM validates AloeBC before executing function code. Once code has passed validation, the VM does not need to
+        re-check types, local indexes, function indexes, or branch depths for every instruction (implementations may retain defensive checks).
+      </p>
+      <ul>
+        <li>Reject unknown opcodes and out-of-range constant, local, function, and TypeId references.</li>
+        <li>Reject operand-stack underflow and type mismatches. <code>int32</code> and <code>bool</code> remain distinct validation types even if an implementation uses the same physical representation.</li>
+        <li>Validate correct nesting of <code>BLOCK</code> / <code>LOOP</code> / <code>IF</code> / <code>ELSE</code> / <code>END</code>.</li>
+        <li>Validate that <code>BR</code> / <code>BR_IF</code> depth refers to an active control frame.</li>
+        <li>Structured blocks in v0.1 do not produce result values. At normal block termination and at a branch, the operand-stack height must match the target control frame's entry height.</li>
+        <li><code>CALL</code> pops parameter types and pushes the result type, if any, according to the callee function type.</li>
+        <li><code>pipe&lt;T&gt;</code> instructions validate the element type. Writing an int32 to <code>pipe&lt;string&gt;</code>, for example, is a validation error.</li>
+        <li>Every reachable termination path of a non-<code>void</code> function must return a value of the declared result type.</li>
+      </ul>
+      <p>
+        After an unconditional <code>BR</code> or <code>RET</code>, the verifier may use a WebAssembly-like polymorphic stack for unreachable code.
+        Structural validation of opcodes, indexes, and control nesting continues even in unreachable regions.
+      </p>
+
+      <h3>6.8 Validation errors and runtime traps</h3>
+      <ul>
+        <li><strong>Validation error</strong>: type mismatch, stack underflow, invalid index, invalid branch depth, malformed control nesting, and similar structural errors. The module is rejected before execution.</li>
+        <li><strong>Runtime trap / exception</strong>: division by zero, writing to a closed pipe, an invalid read from an empty pipe, host runtime failure, and similar state-dependent failures.</li>
+      </ul>
+
+
     </section>
 
 
@@ -996,7 +1155,7 @@ A | filter(F) | B;
         <li>
           Control flow
           <ul>
-            <li>JMP, JMP_IF_TRUE, JMP_IF_FALSE</li>
+            <li>BLOCK, LOOP, IF, ELSE, END, BR, BR_IF</li>
           </ul>
         </li>
         <li>
@@ -1086,7 +1245,7 @@ A | filter(F) | B;
             <tr>
               <td>0x05</td>
               <td>Control flow</td>
-              <td><code>JMP</code>, <code>JMP_IF_TRUE</code>, <code>JMP_IF_FALSE</code>, etc.</td>
+              <td><code>BLOCK</code>, <code>LOOP</code>, <code>IF</code>, <code>ELSE</code>, <code>END</code>, <code>BR</code>, <code>BR_IF</code></td>
             </tr>
             <tr>
               <td>0x06</td>
@@ -1137,28 +1296,41 @@ A | filter(F) | B;
       </p>
 
 
-      <h3>7.4 1:1 mapping policy to WASM</h3>
+      <h3>7.4 Structured control flow</h3>
+      <p>
+        AloeBC v0.1 uses WebAssembly-like <strong>structured control flow</strong> rather than arbitrary byte-offset jumps.
+      </p>
       <ul>
-        <li>
-          Basic arithmetic and comparison instructions should be mapped 1:1 to WASM instructions such as
-          <code>i32.add</code>, <code>i32.lt_s</code>, etc. whenever possible.
-        </li>
-        <li>Stack operations can be transformed straightforwardly as WASM is also a stack machine conceptually.</li>
-        <li>
-          Exception handling is expressed using either WASM’s exception-handling extension or a combination of error codes
-          and structured blocks.
-        </li>
-        <li>Pipes and filters are typically implemented using WASM <code>ref</code> types and host functions.</li>
+        <li><code>BLOCK</code> / <code>LOOP</code> / <code>IF</code> create control labels and are closed by <code>END</code>.</li>
+        <li><code>ELSE</code> corresponds to the nearest unfinished <code>IF</code>.</li>
+        <li><code>BR depth</code> / <code>BR_IF depth</code> use an unsigned nesting depth rather than a byte offset. The innermost active control label has depth 0.</li>
+        <li>When the target of <code>BR 0</code> is a <code>LOOP</code>, control returns to the beginning of the loop; for a <code>BLOCK</code> or <code>IF</code>, control continues after its matching <code>END</code>.</li>
+        <li>Arbitrary-address <code>JMP</code> / <code>JMP_IF_*</code> instructions are not part of the v0.1 core opcode set.</li>
+      </ul>
+
+      <h3>7.5 1:1 mapping policy to WASM</h3>
+      <ul>
+        <li><code>BLOCK</code>, <code>LOOP</code>, <code>IF</code>, <code>ELSE</code>, <code>END</code>, <code>BR</code>, and <code>BR_IF</code> map directly to their WASM counterparts.</li>
+        <li>Basic arithmetic and comparison instructions are mapped as directly as possible to WASM instructions such as <code>i32.add</code> and <code>i32.lt_s</code>.</li>
+        <li>Exception handling is represented using the WASM exception-handling extension, or a combination of error codes and structured blocks.</li>
+        <li>pipe / filter are lowered through WASM <code>ref</code> types plus runtime / host functions.</li>
       </ul>
 
 
-      <h3>7.5 Role of aloe2wasm</h3>
+      <h3>7.6 Role of aloe2wasm</h3>
       <ul>
         <li>
           In addition to the path “Aloe source → AloeBC → AloeVM execution”, there is a separate
           <ul>
             <li>Aloe source → intermediate IR → WASM, providing a <strong>native WASM build</strong> path.</li>
           </ul>
+      <div class="note" id="wasm-scalar-subset">Current direct WASM scalar prototype (2026-10-20): aloe2wasm supports synchronous free functions with typed Int, Float, Bool, Byte, Char, and enum parameters, locals, and returns. Int maps to i64, Float to IEEE 754 binary32 (WASM f32), and Bool/Byte/Char to i32; Char is a zero-extended UTF-16 code unit. Function-entry guards reject Int values outside signed-int32 bounds, Bool values other than 0/1, Byte values outside 0..255, and Char values outside 0..65535, preserving surrogate code units. The wider i64 storage used for Int does not widen its language-level domain. Numeric operations with at least one Float support Float/Int/Byte operands; arithmetic follows VM binary32 promotion, and comparisons preserve VM int32-vs-float ordering by widening to f64. Runtime guards trap non-finite results, multiplication/division underflow to zero from nonzero operands, division by zero, out-of-range numeric operands, and non-finite Float parameters. Float modulo uses binary32-preserving scaled subtraction, preserves dividend sign, traps for a non-finite dividend, a NaN divisor, or zero divisor, and returns a finite dividend for an infinite divisor. The no-argument tick(), GC.require(), and GC.finish() controls lower as no-ops because the engine reclaims strings and arrays and there are no asynchronous call buffers; in a module with Tasks, tick() runs them (<a href="#wasm-tasks">the Task note</a>). The GC.debug bool state is implemented as a private per-instance global initialized to false, preserved across calls and completed writes before a trap, and isolated between instances (decision 0027). The backend does not emit GC phase/timing logs or accept host debug settings. Scalar print uses explicit typed host imports under decision 0029; numeric conversions follow decision 0080 and strings/arrays decision 0081; other host imports and decimal operations are not lowered; class objects follow decision 0089 (<a href="#wasm-class-objects">the class object note</a>). The AloeBC type checker keeps scalar kinds distinct despite shared physical WASM types.</div>
+<div class="note" id="wasm-scalar-print">Scalar print imports (decision 0029): print(Int), print(Float), print(Bool), print(Byte) and print(Char) call synchronous host functions aloe.print_int(i64), aloe.print_float(f32), aloe.print_bool(i32), aloe.print_byte(i32) and aloe.print_char(i32), respectively; all return void. Only used kinds are imported, once per kind, in first-emitted-use order. Internal calls and exports include the function-import offset; export names remain unchanged. The host supplies the aloe object when instantiating the module. Each callback represents one output line and receives the original typed value (JavaScript BigInt for Int, Number for the other kinds; Bool is 0/1 and Char is one UTF-16 code unit). The host owns formatting and destination, so identical decimal text across hosts is not promised. Missing/noncallable imports fail standard WASM instantiation. Callback exceptions propagate and retain prior completed GC.debug writes. Modules without scalar print remain import-free. String/object/array print and other host capabilities remain unsupported.</div>
+<div class="note" id="wasm-string-array-values">Direct WASM strings and arrays (decision 0081): string and the fixed-length arrays int[], float[], bool[], byte[], char[], string[] and enum arrays work in locals, parameters and returns between functions inside the module. Supported operations are string literals, <code>+</code>, <code>==</code>/<code>!=</code> and <code>print</code>, and array literals, indexed reads and writes, <code>Length</code>, <code>foreach</code> and identity comparison, with the VM results. Out-of-range indexes trap. Values are WebAssembly GC references reclaimed by the engine, so such modules need an engine with WasmGC (Node.js 22, Chrome 119 or later); scalar-only modules do not. <code>print(string)</code> calls the host function <code>aloe.print_string(externref)</code>, and the host reads the text with the exported functions <code>aloe_string_length(ref): i32</code> and <code>aloe_string_char(ref, i32): i32</code> (UTF-16 code units). Functions with string or array parameters or returns are not exported. Array literals are limited to 10000 elements. An .aloebc file made by a normal compilation carries no string/array type information; compile the source with aloe2wasm. Lists, Sets, Maps, nested, decimal, struct and object arrays remain unsupported.</div>
+<div class="note" id="wasm-class-objects">Direct WASM class objects (decision 0089, part 13a, 2026-12-09): classes (with <code>extends</code>, virtual and override methods and traits), interfaces with method and getter-only property contracts, constructors, instance fields, public property getters, static fields, static properties and static methods, <code>is</code> and <code>as</code> between class and interface types, and <code>lock</code> work in direct WASM with the VM results. An object is a WasmGC record, the same <code>(array (mut anyref))</code> as an exception value (decision 0082): element 0 holds the class name and the fields follow; int and float fields are boxed, and bool, byte and char fields are i31 values. A virtual, interface or trait-view call goes through one generated function per call-site descriptor that compares the class name. Static fields are mutable anyref globals. A failed <code>as</code> raises InvalidCastException, and using an invalid reference (for example a reference field that was never assigned) raises InvalidReferenceException, with the VM&#39;s messages; uncaught, they trap. Reading a scalar or string field that was never assigned, an error in the VM, traps. Direct WASM runs one thread, so <code>lock</code> only checks that its target is valid (InvalidReferenceException &quot;lock target is null or invalid.&quot;) and keeps no owner or re-entry count; the compile-time checks of <code>guarded</code>, <code>own</code> and <code>owners</code> apply as in the VM. Functions with object parameters or returns are not exported. Property setters, printing objects, and casts to arrays or maps are compile errors; Lists, Sets and Maps follow in part 13c-2; Tasks are described in <a href="#wasm-tasks">the Task note</a>, and structs, boxes and object arrays in <a href="#wasm-values">the value note</a>.</div>
+<div class="note" id="wasm-tasks">Direct WASM Tasks (decision 0090, part 13b, 2026-12-11): Task construction, fields, <code>start()</code>, <code>stop()</code>, <code>delete</code>, method calls (which run at the call site), <code>tick()</code> and a Task deleting itself work in direct WASM with the VM results. A Task is a record like an object: element 0 holds the type name, then come its identity, state, active entry count, slot and type index, and then its fields. Each Task type keeps a slot table and a stack of free slots in globals, as the VM&#39;s Task pool does, so a new Task reuses the most recently freed slot of its type, identities start at 1 and only grow, and <code>print</code> of a Task shows <code>task#</code> and its identity. <code>tick()</code> takes a snapshot of the running Tasks in type declaration order and then slot order, and calls <code>run()</code> of each one that has not been deleted in the meantime; an exception from <code>run()</code> leaves <code>tick()</code>, and later ticks continue. A failed constructor deletes its Task. Using a deleted Task raises InvalidReferenceException with the VM&#39;s messages. A Task that deletes itself throws an internal exception that only <code>finally</code> blocks see; catch blocks, including untyped ones, do not catch it. A catch block inside such a <code>finally</code> can handle a new error, an error that escapes the <code>finally</code> reaches the caller of the Task entry, and otherwise that call returns normally. Functions with Task parameters are not exported. Task failure records (LastTaskFailure), parallel Tasks and decimal Task fields are not supported.</div>
+<div class="note" id="wasm-values">Direct WASM structs, boxes and object arrays (decision 0091, part 13c-1, 2026-12-11): struct values (literals, constructors, fields, nested structs, properties, methods and <code>with</code>), boxing to <code>object</code> and the named boxes (Integer, Byte, Char, Float, String, Boolean), <code>as</code> to a primitive or a box with and without <code>ifnot</code>, implicit unboxing in operators, <code>unbox</code>, <code>invalid</code> and <code>delete</code> of a local, a reference field or an array element, and arrays of class, interface, <code>object</code> and named-box references work in direct WASM with the VM results. A struct value is a record like an exception value; writing a field makes a changed copy, as the VM does. A box is a record whose element 0 is the VM&#39;s box type name (for example <code>box:int</code>) and whose element 1 is the value; each boxing makes a new box, and <code>==</code> between references compares identity. A failed cast raises InvalidCastException and <code>unbox</code> of an invalid reference raises InvalidReferenceException, with the VM&#39;s messages. The invalid reference is a null reference. An array of references is a WasmGC <code>(array (mut anyref))</code> with the index checks of the other arrays. In direct WASM, <code>object</code> holds class objects and boxes only; storing an array or another reference in it is a compile error. <code>Result&lt;T&gt;</code> follows with pipes (W16), decimal values and decimal boxes in part 13c-3, Lists, Sets and Maps in part 13c-2; arrays of structs are not supported yet.</div>
+
         </li>
         <li>The closer AloeVM’s instruction set is to WASM’s, the simpler the compiler implementation becomes.</li>
         <li>Ideally, we aim for a level where “serializing AloeVM instruction sequences directly as WASM” is nearly possible.</li>
@@ -1166,15 +1338,18 @@ A | filter(F) | B;
     </section>
 
 
-    <!-- 8. Object / Tick / CallBuffer execution model -->
+    <!-- 8. Object / lock / Tick execution model -->
     <section id="vm-ch8" class="chapter">
-      <h2>8. Object / Tick / CallBuffer execution model</h2>
+      <h2>8. Object / lock / Tick execution model</h2>
 
 
       <p>
         AloeVM may execute async Commands on multiple VMThreads, but the ownership unit for Mutable State is an <strong>Object</strong>, not a Task.
         Another Object obtains state through public properties and requests state changes through public async methods.
       </p>
+<div class="note" id="lock-model-status">Decision 0083 (accepted 2026-12-05) replaces the Volatile State / CallBuffer / Tick Commit model of this chapter with lock-based synchronization. Sections 8.17–8.21 define the target model. Sections 8.1–8.16 describe the model the prototype implements today; they stay in effect until migration step 5 removes it. Migration steps: 3 lock / guarded / own / owners alongside the CallBuffer; 4 deferred reference counting, generation-numbered references, stack slot maps and safepoint checks; 5 removal of Volatile State / CallBuffer / Tick Commit / Quiescence; 6 direct WASM. Each step gets its own decision record. Host synchronous queries (8.15) stay.</div>
+<div class="note" id="lock-step5b-vm">Migration step 5b (decision 0088, implemented 2026-12-08): <code>async</code>, the Instance and Static CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool (<code>AloeVm.MaxVmThreads</code>) and the Task notification queue are removed. Every call runs at the call site; a Task notification runs at once even while the Task is stopped. <code>tick()</code> calls <code>run()</code> of each running Task once, in source order (Task type, then slot). Sections 8.4, 8.5 and 8.7–8.10, 8.13 and 8.16 remain only as a record of the removed model. Volatile / Committed State and the Tick Commit (8.1–8.3, 8.12) were removed in step 5c.</div>
+<div class="note" id="lock-step5c-vm">Migration step 5c (decision 0088, implemented 2026-12-08): Volatile State, Committed State and the Tick Commit are removed. Each object-table entry and each static type keeps one field array; a field, element or reference-slot write is visible at once and replaces the old reference edge at once. A property query (InstancePropertyGet 11 and StaticMemberInvoke 76 with the query flag) reads the current state and still rejects writes. <code>tick()</code> runs the Task <code>run()</code> entries, then refreshes the runtime roots, frees unreachable objects and updates the Reference Graph; when <code>run()</code> throws, it rethrows without rolling back fields, static fields or Task fields. Sections 8.1–8.3 and 8.12 remain only as a record of the removed model. Bytecode, syscall numbers and the AloeBC container are unchanged.</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1187,9 +1362,17 @@ A | filter(F) | B;
 
       <h3>8.2 public property and state visibility</h3>
       <ul>
-        <li>A public property getter invoked from another Object reads the target Object's Committed State.</li>
+        <li>An instance public property getter invoked from another Object reads the target Object's Committed State.</li>
         <li>The owner Object reads its latest Volatile State, falling back to Committed State for members without a Volatile value.</li>
-        <li>There is no public property setter.</li>
+        <li>An instance public property has no setter.</li>
+      </ul>
+
+      <h3>8.2.1 public static property</h3>
+      <ul>
+        <li>A public static property belongs to a type's static context rather than to an Object instance.</li>
+        <li>In <code>TypeName.Property</code>, TypeName is resolved as a type / static namespace rather than an Object Reference, so Object ownership and Volatile / Committed visibility rules do not apply.</li>
+        <li>Both getter and setter may be defined. Assignment <code>TypeName.Property = value;</code> invokes the setter synchronously and does not enqueue it in the Static CallBuffer.</li>
+        <li>Use a public static async method when an asynchronous static command is required.</li>
       </ul>
 
 
@@ -1197,25 +1380,32 @@ A | filter(F) | B;
       <ul>
         <li>Object-member writes update Volatile State directly during the Tick.</li>
         <li>An implementation may avoid copying the complete Object State and instead use Dirty Member + Volatile Value with lazy copy.</li>
+        <li>The current C# reference-VM prototype stores Committed fields plus a dirty per-field Volatile overlay on each Object-table entry. Self/internal field reads in async methods prefer the dirty Volatile value, while an external <code>public property</code> query reads Committed State even during the same Tick.</li>
+        <li>When an Object Reference field changes during a Tick, both the old Committed Reference and the new Volatile Reference remain strong edges until Tick Commit, aligning Query visibility with GC liveness.</li>
+        <li>After the Instance CallBuffer reaches quiescence, <code>tick()</code> promotes dirty Volatile fields to Committed State, updates the Reference Graph, and only then returns to main.</li>
         <li>After Tick Commit, Volatile State is discarded or reset.</li>
         <li><strong>The TaskChangeBuffer / Change Record model for field-change history is removed.</strong></li>
       </ul>
 
 
-      <h3>8.4 Instance CallBuffer</h3>
+      <h3>8.4 Instance CallBuffer (removed by decision 0088)</h3>
+      <p>Decision 0065: the VM has a single CallBuffer. "Instance CallBuffer" (this section) and "Static CallBuffer" (8.7) describe its two ordering guarantees, per target Object and per type, not separate buffers.</p>
       <ul>
         <li>Each Object has a CallBuffer.</li>
+        <li>The C# reference VM stores each public async instance-method invocation as a pending entry containing the target Object, function index, and arguments. Calls for one target Object run FIFO and never overlap; calls for different Objects may run on separate VMThread-pool workers. Calls enqueued during execution are included, and <code>tick()</code> waits until queues and workers reach quiescence.</li>
+        <li>The target Object and Object Reference arguments of an unprocessed pending entry are protected from GC as Runtime Temporary Roots. This has the same liveness meaning as the future per-Object CallBuffer strong-reference metadata implementation.</li>
         <li>A public async method call from another Object is enqueued instead of being executed immediately.</li>
         <li>CallBuffer append is mutually exclusive and entries execute in recorded order.</li>
         <li>A CallBuffer entry holds its target Object and Object Reference arguments as Strong References until Call completion.</li>
       </ul>
+      <p id="lock-step5a-vm"><strong>Migration step 5a (decision 0088, implemented 2026-12-08).</strong> Synchronous public methods are entered at once, like the <code>CALL</code> instruction. A call that needs the runtime class (<code>virtual</code> methods and interface operations) uses <code>Syscall InstanceDispatchCall</code> (87): the compiler pushes the receiver, the arguments, the constant index of a descriptor string <code>Class=index;Class=@index</code> (<code>@</code> marks an <code>async</code> implementation) and the argument count. The VM looks up the runtime class of the receiver, then enters a synchronous implementation at once or enqueues an <code>async</code> one in the CallBuffer as before. The CallBuffer is removed in step 5b.</p>
 
 
-      <h3>8.5 CallBuffer ordering and determinism</h3>
+      <h3>8.5 CallBuffer ordering and determinism (removed by decision 0088)</h3>
       <ul>
         <li>CallBuffer locking establishes a call order for one execution and avoids data races.</li>
         <li>If multiple VMThreads compete for the lock simultaneously, OS scheduling may change lock-acquisition order.</li>
-        <li>The current specification therefore guarantees <strong>Race Freedom</strong>, but not complete Replay Determinism for identical input.</li>
+        <li>The C# reference VM synchronizes CallBuffer and Heap operations and serializes calls with the same target Object. Code that concurrently accesses another shared Object through references still needs an ownership discipline; the prototype does not enforce transitive Object ownership. Scheduling across different Objects is not deterministic.</li>
         <li>Sender Object ID / Sender Sequence / Logical Call Order or similar rules for complete determinism are future work.</li>
       </ul>
 
@@ -1228,15 +1418,15 @@ A | filter(F) | B;
       </ul>
 
 
-      <h3>8.7 Static CallBuffer</h3>
+      <h3>8.7 Static CallBuffer (removed by decision 0088)</h3>
       <ul>
         <li>A public static async method uses a Static CallBuffer owned by its class / type.</li>
-        <li>Static async calls are also processed before the current Tick ends.</li>
-        <li>Which VMThread executes a Static CallBuffer and whether one type is always serialized remain open issues.</li>
+        <li>Static async calls are also processed before the current Tick ends, including calls enqueued while draining.</li>
+        <li>The C# reference VM processes each type's queue FIFO and runs at most one Static CallBuffer call for a type at a time. Calls for different types may run in parallel. Calls enqueued while a type is running are processed in the same Tick.</li>
       </ul>
 
 
-      <h3>8.8 async CallGraph</h3>
+      <h3>8.8 async CallGraph (removed by decision 0088)</h3>
       <ul>
         <li>Public async instance methods and public static async methods participate in CallGraph analysis.</li>
         <li>An async-to-async call adds an edge, and every cycle including a self cycle is a Compile Error.</li>
@@ -1245,14 +1435,14 @@ A | filter(F) | B;
       </ul>
 
 
-      <h3>8.9 Calls generated during a Tick</h3>
+      <h3>8.9 Calls generated during a Tick (removed by decision 0088)</h3>
       <ul>
         <li>Calls present at Tick start and new async Calls enqueued while processing the Tick are all executed in the same Tick.</li>
         <li>Ordinary CallBuffer entries are not carried into the next Tick.</li>
       </ul>
 
 
-      <h3>8.10 Tick Quiescence</h3>
+      <h3>8.10 Tick Quiescence (removed by decision 0088)</h3>
 <pre><code>Running async method count == 0
 AND
 all Instance CallBuffers == empty
@@ -1269,19 +1459,22 @@ Scheduler pending work == 0
         <li><code>main()</code> is the one-time Root Scope / Tick Driver and is outside CallBuffer execution and Quiescence checks.</li>
         <li>The set of Object References reachable directly or indirectly from main scope is the semantic Root.</li>
         <li><code>tick()</code> is callable only from main and may be implemented as a Runtime intrinsic or dedicated statement.</li>
-        <li><code>tick()</code> is a synchronous Barrier; when it returns, async work, Volatile Commit, reference processing, and GC have completed.</li>
+        <li><code>tick()</code> is a synchronous Barrier; when it returns, async work, Volatile Commit, Reference Graph / Reference Group / Reference Count updates, and Destruction Candidate evaluation have completed. GC Plan / Sweep / Move / FreeBlock are separated from <code>tick()</code>.</li>
         <li>When main returns, the program terminates and remaining Object Graph / Reference Group / CallBuffer state may be destroyed.</li>
+      </ul>
+
+      <h3>8.11.1 Embedding host (decision 0085)</h3>
+      <ul>
+        <li><code>AloeExternRegistry</code> holds the host implementations of extern static methods by qualified name (.NET delegates; int maps to long or int, float to double or float, enum to a .NET enum, long or int).</li>
+        <li><code>new AloeVm(module, settings, externs)</code> checks the module when the VM is created: every extern method the program calls must be registered with a matching signature, or a <code>VmException</code> lists them all. Syscall 86 <code>HostCall</code> (operands: the name and signature string constants) calls the implementation with the frame's arguments; the AloeBC container and existing opcodes are unchanged.</li>
+        <li><code>AloeHost.Load(module, settings, externs)</code> creates the VM and runs <code>main</code> once as initialization (<code>InitResult</code>). <code>host.Call("update", AloeValue.FromFloat(dt))</code> then calls a top-level function or a public static synchronous method by name and returns its result. The heap, objects and static state stay between calls. <code>Call</code> does not run <code>tick()</code>; a called function that uses async methods calls <code>tick()</code> itself. An Aloe exception that escapes becomes <code>AloeScriptException</code> (TypeName, ScriptMessage) and the VM stays usable. Calls on one host must not overlap; an overlapping call is an error.</li>
       </ul>
 
 
       <h3>8.12 VM Tick pipeline</h3>
 <pre><code>tick()
   ↓
-Instance / Static CallBuffer execution
-  ↓
-newly generated Calls
-  ↓
-Tick Quiescence
+run() of each running Task, in source order (decision 0088)
   ↓
 Volatile → Committed
   ↓
@@ -1293,17 +1486,32 @@ Reference Count update
   ↓
 Destruction Candidate processing
   ↓
-GC
-  ↓
 tick() return
 </code></pre>
 
-
-      <h3>8.13 VMThread Pool and scheduling</h3>
+      <h3>8.12.1 Explicit GC Runtime intrinsics</h3>
       <ul>
-        <li>The VM may use multiple VMThreads / OS threads to execute async methods on different Objects in parallel.</li>
-        <li>Mutable State of one Object is modified only by methods executing as that Object's owner.</li>
-        <li>The Scheduler assigns pending CallBuffer work to the VMThread Pool and includes pending work in Tick Quiescence.</li>
+        <li><code>GC.debug</code> is a runtime-provided read/write <code>public static property&lt;bool&gt;</code> that may be read or changed from main. While true, the runtime emits GC diagnostics for Reference Graph / Plan / Sweep / Move / FreeBlock processing; false disables them. It is independent of VM instruction tracing and does not change liveness or GC budgets.</li>
+        <li>Where measurable, a GC work completion log includes <code>elapsedMs</code>, <code>heapUsedBytes</code>, and <code>heapReservedBytes</code>. The C# reference VM also reports <code>managedBytes</code> from <code>System.GC.GetTotalMemory(false)</code> as a host-memory reference value.</li>
+        <li><code>heapUsedBytes</code> is the total byte size of fixed Aloe Heap slots occupied by live Objects; <code>heapReservedBytes</code> is the total capacity of all currently allocated Banks.</li>
+        <li>If GC debug became true at least once during a program run, the C# reference VM emits <code>[PERF] Program end</code> when execution completes. Program <code>elapsedMs</code> covers entry-point execution only and excludes compilation; <code>gcElapsedMs</code> is cumulative GC work time during the same run.</li>
+        <li>For Host managed-heap diagnosis, the <code>[PERF]</code> summary may report <code>managedStartBytes</code> / <code>managedBytes</code> / <code>managedDeltaBytes</code>, the Host managed allocation delta <code>allocatedDeltaBytes</code> for the same program run, and .NET GC collection-count deltas <code>hostGcGen0</code> / <code>hostGcGen1</code> / <code>hostGcGen2</code>. These are Host diagnostics independent of Aloe Heap liveness, and diagnostics must not force a Host GC collection.</li>
+        <li>A REPL implementation may route GC diagnostic output to the current REPL session output.</li>
+        <li><code>GC.require()</code> is a Runtime intrinsic callable only from main. The VM refreshes Runtime Temporary References from the current stack / frame locals / CallBuffer state and advances one Plan / Sweep / Move / FreeBlock unit within the normal GC budget.</li>
+        <li>If <code>GC.require()</code> does not complete the Plan, the active Plan may continue in later GC work.</li>
+        <li><code>GC.finish()</code> is a blocking Runtime intrinsic callable only from main. If an active GC Plan exists, it runs synchronously until that currently requested GC cycle reaches PlanCompleted. If no active GC Plan exists, it is a no-op and must not start a new Plan or GC cycle.</li>
+        <li><code>GC.finish()</code> does not change Object / Reference Group liveness rules. To guarantee completion, an implementation may temporarily relax the normal moved-object / moved-byte budget only while this explicit operation is active.</li>
+        <li>The VM may initiate automatic GC equivalent to <code>GC.require()</code> at safe execution points in response to memory pressure or similar policy. The explicit API does not disable normal automatic reclamation.</li>
+      </ul>
+
+      <h3>8.13 VMThread Pool and scheduling (removed by decision 0088)</h3>
+      <ul>
+        <li>The C# reference VM uses isolated operand and call stacks per worker. <code>AloeVm.MaxVmThreads</code> bounds concurrent workers and defaults to the processor count.</li>
+        <li>At most one instance CallBuffer worker runs for a target Object, and at most one Static CallBuffer worker runs for a type. Different Objects and different types may run in parallel.</li>
+        <li>Heap operations are synchronized. This protects Heap structures and individual field operations; it does not provide a transaction across multiple Objects or enforce ownership of Objects reachable through arguments.</li>
+        <li>Host syscall callbacks are serialized per VM. Pipe state changes are synchronized; a blocking pipe operation from a VMThread-pool worker fails with a VM error rather than suspending.</li>
+        <li>GC cannot run while <code>tick()</code> is draining worker queues. <code>tick()</code> waits for active workers and newly enqueued calls before committing Volatile State.</li>
+        <li>The synchronous Browser host drains CallBuffers inline on the current thread without blocking monitor waits. Calls remain deferred until tick(), per-object/type FIFO and final commit semantics are preserved, and newly enqueued calls drain before return. MaxVmThreads does not create parallel Browser workers.</li>
       </ul>
 
 
@@ -1318,16 +1526,65 @@ tick() return
       <h3>8.15 Host synchronous Queries</h3>
       <ul>
         <li>Static methods such as Keyboard.isDown / isPressed may synchronously query Host state.</li>
-        <li>Because they may be called from multiple VMThreads, Host Thread Safety requirements must be specified separately.</li>
+        <li>The C# reference VM serializes registered Host syscall callbacks. Other Host state accessed outside that callback path remains the Host's responsibility.</li>
       </ul>
 
 
-      <h3>8.16 async failure and Tick atomicity</h3>
+      <h3>8.16 async failure and Tick atomicity (replaced by decision 0088)</h3>
+      <p><strong>Step 5b (2026-12-08).</strong> The three <code>on error</code> forms and <code>CallBuffer.onError</code> are removed. An exception propagates to the caller of the method, as in C#. An exception that escapes a Task's <code>run()</code> fails the <code>tick()</code>: the VM records the failure in <code>LastTaskFailure</code>, throws it from <code>tick()</code> and accepts the next <code>tick()</code>. Host side effects are not rolled back. Syscall 67 CallBufferSetErrorHandler is removed and its number stays reserved; 68 ExceptionTypeTest, 69 ExceptionCast and 70 ErrorHandlerRethrow stay (filter <code>on error</code> and catch use them). The text below records the earlier model.</p>
       <p>
-        A candidate rule is that an unhandled exception in an async method causes Tick Failure, joins running VMThreads,
-        does not Commit Volatile State, discards unprocessed Calls, and throws from <code>tick()</code> to main.
-        This remains open, including treatment of irreversible Host side effects.
+        Decision 0065 (implemented 2026-11-29). An exception that escapes a public async instance method, a public static async method
+        or a Task notification is escalated in three steps: (1) the first matching <code>on error</code> handler of the target's class
+        (derived class before base class), of its type for <code>static on error</code>, or of the Task declaration; it runs in the
+        target's serial context, and for a Task as a Task entry with <code>this</code> as the Task; (2) the free function set by
+        <code>CallBuffer.onError</code>; (3) whole-Tick failure. A step that completes normally handles the failure, the failed call's
+        completed changes remain and the Tick continues. <code>throw;</code> passes the same exception to the next step and a new
+        exception replaces it. <code>CallBuffer.onError</code> calls are serialized inside the VM even when failures happen on parallel
+        workers. Setting <code>CallBuffer.onError</code> while <code>tick()</code> is processing the CallBuffer is a VM error that fails the Tick.
       </p>
+      <p>
+        On whole-Tick failure the scheduler joins workers already running, discards calls and notifications that have not started or were
+        queued during the Tick, discards all Volatile State and the Task field changes of that Tick, and throws the first recorded
+        exception from <code>tick()</code>; when several failures were recorded its message includes the count. The VM then accepts the
+        next <code>tick()</code>. New Objects created in the failed Tick are not removed, and Host side effects that completed before the
+        failure are not rolled back (H12). Handler tables are stored in a module constant; syscalls 67 CallBufferSetErrorHandler,
+        68 ExceptionTypeTest, 69 ExceptionCast and 70 ErrorHandlerRethrow are appended, and opcodes, existing syscall numbers and the
+        AloeBC container are unchanged.
+      </p>
+<h3 id="lock-execution">8.17 lock execution (decision 0083, target)</h3>
+<ul>
+<li><code>lock(x)</code> gives mutual exclusion per object, with the same meaning as in C#. The VM keeps only the lock bookkeeping: owner context and re-entry count. It is created the first time the object is locked.</li>
+<li>Re-entry from the same context increments the count and does not wait.</li>
+<li>Leaving a lock block, including by an exception, releases one level. Writes are not undone.</li>
+<li><code>guarded</code>, <code>own</code> and <code>owners</code> are compile-time rules (language spec 19.17–19.19). The VM does not check them at run time and does nothing for an own block.</li>
+<li>Reads and writes without a lock access the current value. Values of 64 bits or less and references are not torn; <code>decimal</code> and struct values may be torn (as in C#).</li>
+<li>Method calls execute immediately on the caller's stack. There is no queued call.</li>
+</ul>
+<div class="note" id="lock-step3a-vm">Implementation status (decision 0084, step 3a, 2026-12-06): syscalls <code>LockEnter</code> (84) and <code>LockExit</code> (85) take the target reference from the stack. The owner is the OS thread together with the scheduler context; re-entry by the same owner increments the count, another VMThread waits, and a different context on the same OS thread is a VM error instead of a deadlock. Each call frame records the locks it holds; an exception releases the locks of every frame it unwinds and, in the catching frame, the locks taken after its handler was installed. The compiler emits <code>LockExit</code> on normal exits and before <code>return</code> / <code>break</code> / <code>continue</code>.</div>
+<h3 id="lock-tasks-safepoints">8.18 Tasks and safepoints</h3>
+<ul>
+<li>A Task can keep running across Ticks, like a C# thread or Task.</li>
+<li><code>tick()</code> is a safepoint. It frees objects that are no longer needed (4.11) and does no Volatile commit. Since migration step 4 (decision 0087) the end of <code>tick()</code>, after the Task <code>run()</code> entries finish, frees unreachable objects. Step 5c (decision 0088) removed the Volatile commit of 8.12.</li>
+<li><code>GC.require()</code> is also a safepoint. It frees objects and, within its budget, moves objects and releases Banks as in 8.12.1; <code>GC.finish()</code> completes that work.</li>
+<li>The compiler inserts safepoint checks at loop heads and function calls. These checks are added in migration step 5, when VMThreads start running across Ticks.</li>
+<li>A parallel <code>map</code> does not lock elements automatically.</li>
+</ul>
+<h3 id="lock-removed">8.19 Removed in migration step 5</h3>
+<ul>
+<li>Volatile State and Committed State (8.1–8.3), the Instance and Static CallBuffer (8.4, 8.5, 8.7), the async CallGraph (8.8), calls generated during a Tick and Tick Quiescence (8.9, 8.10), and the Tick pipeline steps for Volatile commit (8.12).</li>
+<li>Step 5b (2026-12-08) removed the CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool and the Task notification queue (8.4–8.10, 8.13), and the <code>on error</code> forms (8.16). Syscalls 10 InstanceAsyncEnqueue, 19 StaticAsyncEnqueue, 20 InstanceVirtualAsyncEnqueue and 67 CallBufferSetErrorHandler are removed; their numbers stay reserved.</li>
+<li>Step 5c (2026-12-08) removed Volatile State, Committed State and the Tick Commit (8.1–8.3, 8.12). No syscall or opcode changed.</li>
+</ul>
+<h3 id="lock-direct-wasm">8.20 Direct WASM under the lock model</h3>
+<ul>
+<li>Direct WASM uses the same compile-time checks.</li>
+<li>Direct WASM runs one thread, so lock only checks that its target is valid; it keeps no owner or re-entry count (decision 0089, refining the re-entry count planned here). Memory safety is left to WasmGC.</li>
+</ul>
+<h3 id="lock-vm-open">8.21 Open issues</h3>
+<ol>
+<li>How <code>GC.require()</code> / <code>GC.finish()</code> (8.12.1) relate to safepoints: decided by decision 0087 (8.18). <code>tick()</code> frees without moving; <code>GC.require()</code> frees and moves within its budget; <code>GC.finish()</code> completes the work.</li>
+<li>Task notifications and <code>on error</code> without the CallBuffer: decided by decision 0088. A notification runs at the call site; every <code>on error</code> form except the filter one is removed.</li>
+</ol>
     </section>
 
 
@@ -1339,12 +1596,11 @@ tick() return
       <h3>9.1 Undecided items</h3>
       <ol>
         <li>Whether public property getters are restricted to side-effect-free read-only Queries.</li>
-        <li>Whether mutable global variables / mutable static fields are prohibited so synchronous functions / static methods remain stateless.</li>
-        <li>Thread Safety requirements for Host synchronous functions / Queries.</li>
-        <li>Final constructor execution rules and prohibition of <code>this</code> escaping asynchronously before construction completes.</li>
-        <li>Tick Failure / Volatile rollback / <code>tick()</code> exception propagation for unhandled async-method exceptions.</li>
-        <li>Handling of unprocessed CallBuffer entries and irreversible Host side effects on Tick Failure.</li>
-        <li>VMThread ownership and serialization rules for Static CallBuffer.</li>
+        <li>How shared state behind mutable globals / static fields and settable public static properties is synchronized across VMThreads.</li>
+        <li>Resolved by decision 0083: an Object shared through a reference is protected with <code>lock</code>.</li>
+        <li>Resolved by decision 0088: a constructor calls other Objects at the call site, so <code>this</code> does not escape asynchronously.</li>
+        <li>Resolved by decisions 0065, 0067 and 0088: Tick failure does not roll back Host side effects; an exception propagates to the caller, and one that escapes a Task's <code>run()</code> fails the <code>tick()</code> (8.16).</li>
+        <li>Resolved by decision 0088: there is no Static CallBuffer.</li>
         <li>Logical ordering for complete Replay Determinism.</li>
         <li>One-Tick latency from same-Tick Property visibility and whether Phase semantics are needed.</li>
         <li>Graph-edge rules for Object Reference properties and Object References stored in Collections.</li>
@@ -1419,5 +1675,24 @@ tick() return
 
   </main>
 </div>
+<div class="note" id="reference-cast-runtime">Reference-cast runtime prototype (2026-10-13): Syscall 25 ObjectCast pops a String descriptor then a value, returning the original live Object reference or throwing InvalidCastException for incompatible kinds, Null, dead handles or runtime types. Syscall 26 ObjectTryCast takes the same inputs and pushes the reference (Null on failure), then a Bool success flag. Malformed descriptors raise VmException in either call. Descriptor object accepts any live heap Object; class:Base|Derived uses unique identifier names and exact runtime TypeName membership; array:int[] and other supported array descriptors require exact runtime names, including nominal leaf names and rank. Class target lists reuse the compiler closed allowlist and do not add independent inheritance/authenticity metadata. Checks do not allocate, mutate the heap, copy objects or consume references. The compiler branches on the try flag for lazy ifnot fallback and validates that fallback with ObjectCast. Getter-query checks are read-only; reference roots and subsequent state reads use existing VM rules. Scalar conversion and direct WASM remain unsupported; boxing/nonconsuming extraction are described below. See <a href="../decisions/0003-checked-reference-casts.md">the reference-cast decision</a>.</div>
+<div class="note" id="primitive-cast-runtime">Primitive identity-cast runtime prototype (2026-10-13): Syscall 27 PrimitiveCast and 28 PrimitiveTryCast pop a String descriptor then a value. Canonical descriptors are int, byte, char, float, decimal, string and bool (source boolean is normalized to bool). Exact value-kind matching is required; int also requires signed-int32 range and float finite binary32. Cast returns the original value or raises InvalidCastException; TryCast pushes value/Null then Bool success. Malformed or non-String descriptors raise VmException. Scalar identity checks do not convert or parse; matching box extraction and boxing are described below. Compiler branches implement lazy ifnot and recheck the fallback. Source enum/struct/pipe guards preserve nominal boundaries; arbitrary bytecode Int values have no enum tag. Direct WASM is unsupported. See <a href="../decisions/0004-primitive-identity-casts.md">the primitive-cast decision</a>.</div>
+<div class="note" id="boxing-runtime">Primitive boxing runtime prototype (2026-10-13): Syscall29 PrimitiveBox pops a valid primitive, allocates a fresh one-field box:<canonical-name> heap object, initializes its Committed payload and pushes its handle under the existing heap lock. Supported names are int/byte/char/float/decimal/string/bool; int32 and finite-float domain checks precede allocation and invalid raw inputs raise VmException. Syscalls27/28 additionally extract a live matching one-field box payload before exact-kind/domain validation. They do not consume the handle. Dead, uninitialized, wrong-shape/kind or corrupt payloads fail InvalidCastException or Null/false for try. Getter extraction reads Committed state and other extraction reads current state; no source box writes are exposed. Raw hosts can modify heap fields and are responsible for descriptors/shape/payload; source enum identity is not recoverable from arbitrary Int bytecode. Existing roots and counted heap edges retain boxes; primitive/String payloads add no outgoing Object edges. No codec or opcode change; direct WASM remains pending; named box APIs are described below. See <a href="../decisions/0005-primitive-boxing.md">the boxing decision</a>.</div>
+<div class="note" id="named-box-runtime">Named box runtime prototype (2026-10-13): ObjectCast/ObjectTryCast additionally accept canonical box:int/byte/char/float/decimal/string/bool targets, checking a live exact descriptor, one-field layout and exact primitive payload/domain. Invalid descriptors raise VmException; incompatible/dead/corrupt boxes raise InvalidCastException or return Null/false for try. Source named constructors/ToXxx reuse existing PrimitiveBox/PrimitiveCast and reference casts, preserving layout and IDs. Box leaf array descriptors box:int[] etc validate the same live box payload and nested ranks match exactly. Existing reference edges/roots and Committed/current reads apply; no new opcode, syscall ID, codec format or source payload mutation API. Raw callers remain responsible for descriptor/shape/payload consistency. See <a href="../decisions/0006-named-box-types.md">the named-box decision</a>.</div>
+<div class="note" id="local-reference-runtime">Local-reference validity runtime prototype (2026-10-13): Syscall30 PrimitiveUnbox pops a canonical primitive String descriptor then a reference, requires a live Object, validates the matching box payload and pushes the primitive. Invalid references raise InvalidReferenceException, incompatible/corrupt boxes InvalidCastException and malformed descriptors VmException. It does not mutate locals/heap itself; compiler-generated invalid-marker/store instructions clear the source local only after success. Syscall31 ReferenceRequireLive takes and preserves a live heap handle or throws InvalidReferenceException. Syscall32 ReferenceInvalid pushes existing AloeValue.Null as the source invalid marker, preserving the AloeBC constant format (Null constants remain unsupported). Existing StoreLocal and comparison rules implement idempotent delete and ==/!= invalid checks. Existing roots/strong edges/GC remain; raw callers must not confuse marker generation with a source assignment permission. Older VMs cannot execute these new syscall IDs. See <a href="../decisions/0007-local-reference-validity.md">the local-validity decision</a>.</div>
+<div class="note" id="reference-slot-runtime">Reference-slot runtime prototype (2026-10-13): Syscall33 ReferenceArrayInvalidate and34 ReferenceFieldInvalidate pop index then owner, require a live owner/in-range reference slot, reject query writes and clear the slot using existing Volatile/Committed heap setters. Syscall35 ReferenceFieldGet reads Object-or-Null reference fields using current/Committed state, leaving primitive raw field-read contracts unchanged. Reference-array ArrayGet permits an invalid Null marker while ArrayCreate/ArraySet continue rejecting Null reference elements. Compiler captures/root-retains owner/index, extracts using Syscall30 and invokes clear only after success; delete omits the element read. Existing edge accounting retains old Committed references until Tick commit. No physical destruction, new GC algorithm, value kind or codec/opcode layout is added; older VMs cannot execute new IDs33/34/35. Raw field helpers trust supplied field/value consistency because no independent field type table is introduced. See <a href="../decisions/0008-reference-slot-consumption.md">the reference-slot decision</a>.</div>
+<div class="note" id="list-mutation-runtime">Resizable List runtime (2026-10-14): Syscall36 ListAdd pops value then List handle, validates the exact element kind, and appends to the same List ObjectId. Syscall37 ListRemoveAt pops int index then handle, requires an existing index, removes that element and shifts later values left. Aliases keep the same runtime object and observe Length/element changes. During Tick the complete Volatile snapshot is visible to normal execution while property queries read the previous Committed snapshot. Old and new reference edges remain until commit, which discards the old edges. Both syscalls are forbidden in property queries. Heap field capacity may be relocated while preserving stable ObjectId. Opcode/AloeBC encoding is unchanged; older runtimes do not recognize Syscalls36/37. See <a href="../decisions/0014-resizable-list-operations.md">the design decision</a>.</div>
+<div class="note" id="set-runtime">Basic Set runtime (2026-10-14): descriptors use set:&lt;element-array-descriptor&gt;. ArrayCreate validates elements and removes equal duplicates while preserving first insertion order. Syscall38 SetAdd and 39 SetRemove pop value then a live Set handle, validate the exact descriptor element type, and resize the same object; adding an existing value and removing a missing value are no-ops. Syscall40 SetContains pops value then handle and pushes Bool, reading Committed fields during property queries and current fields otherwise. Syscall48 SetClear pops a live Set handle, removes every element, and preserves the Set ObjectId; clearing an empty Set is a no-op. Syscalls49-51 SetUnionWith, SetIntersectWith and SetExceptWith pop source then destination handles, require exact matching Set descriptors, and mutate the destination while preserving its ObjectId and insertion order (union appends only new source values). Self-operations are safe. ArrayLength returns Set Count and ArrayGet supports foreach iteration; ArraySet rejects Set handles. Mutation preserves ObjectId, aliases, heap edges and Volatile/Committed Tick snapshots, and is rejected during committed property queries. Source supports primitive scalars, strings, enums and statically named class references, with class references compared by ObjectId identity; structs, generic object references and other references remain unsupported. No opcode/AloeBC encoding changes; older VMs do not recognize Syscalls38-40 and 48-51. Direct WASM remains unsupported. See <a href="../decisions/0015-basic-set-subset.md">the basic Set decision</a>.</div>
+<div class="note" id="map-runtime">Basic Map runtime (2026-10-14): map:&lt;key-array-descriptor&gt;|&lt;value-array-descriptor&gt; stores key/value pairs in alternating heap fields. Class key and value descriptors may each contain internal | separators, so the Map delimiter is resolved by validating candidate key/value descriptors. Keys support primitive scalar, enum and class-array descriptors; values also support object[], class arrays and named-box arrays. Syscall41 MapCreate pops pair count, descriptor, then key/value pairs in reverse, validates both descriptors and values, and pushes a live Map handle. Duplicate keys keep their first position and last value. Syscall42 MapGet pops key then handle and pushes the associated value or raises VmException. Syscall43 MapSet pops value, key and handle and inserts/replaces. Syscall44 MapRemove pops key and handle; a missing key is a no-op. Syscall45 MapContainsKey pops key and handle and pushes Bool. Syscall46 MapCount pops handle and pushes pair count. Syscall47 MapKeyAt pops int index then handle and pushes the key at that insertion-order position; it validates live handles, pair layout and index range and reads Committed fields during property queries or current fields otherwise. Map reference values use the heap’s existing strong-reference accounting and Volatile/Committed snapshots. Mutations preserve ObjectId/aliases and fail during committed property queries. Exact Map descriptor casts are supported. Lookups are linear, with no hashing/performance guarantee. Older VMs do not recognize Syscalls41-47; opcode/AloeBC encoding is unchanged. Direct WASM remains unsupported. See <a href="../decisions/0016-basic-map-subset.md">the basic Map decision</a>.</div>
+<div class="note" id="catch-exception-info-bindings">Syscall52 CaughtExceptionInfo has no inputs and pushes ExceptionInfo with Message and TypeName string fields from the current frame's innermost caught ExceptionDispatchInfo. No active caught exception in that frame raises VmException; a caller's handler is not inherited. Snapshot edits do not change rethrow identity. No host callback, stack trace, opcode renumbering or AloeBC format change. Existing bytecode retains its behavior; new bytecode requires an updated VM. See decision0049.</div>
+<div class="note" id="task-pool-foundation">Pool-foundation milestone (superseded for scheduling by the next note): Internal Task pool/root integration: Task instances use separate typed chunks and monotonically increasing identities, not ordinary heap Object allocations. Scalar-kind/domain checks and live ordinary Object-reference checks guard pooled fields; compiler-side nominal class binding is still pending. Deleting an inactive Task clears its fields and pushes the slot onto its type LIFO stack; active entries defer release until all entries exit. Deleted identities cannot operate on replacement slots. Retain duplicate ordinary Object roots, including deleted-but-active fields, until cleanup. Existing Object/Reference Group/Volatile rules and physical GC scheduling remain unchanged. No executable source Task, Task notification dispatch, constructor callback, Scheduler, new wire value or syscall is introduced.</div>
+<div class="note" id="task-scheduler-foundation">Internal Task phase is sequential on the Tick caller, before existing Object CallBuffers drain to quiescence and Volatile commit/reference refresh. Pending/snapshotted/active notification Object arguments are strong roots; deletion releases queued arguments while retaining active entry arguments until cleanup. A Task entry failure stops dispatch, discards Task/Object queues, skips commit and rethrows the original failure at Tick; subsequent Tick remains faulted until runtime reset. LastTaskFailure exposes TaskId, TaskType, MethodName, ExceptionType and Message without publishing an exception object or stack trace. Preserving submissions retain queues/state; reset clears queues/failure/instances and retains bindings and identity monotonicity. Existing Object worker ordering, ownership, bytecode IDs and physical GC scheduling are unchanged. No per-Task OS thread, source Task bytecode, automatic rollback, Object pooling or CallBuffer batching is introduced.</div>
+<div class="note" id="task-value-bridge">Append EnumValueKind.Task=11 and syscalls TaskAllocate53, TaskFieldGet54, TaskFieldSet55, TaskStart56, TaskStop57, TaskDelete58 and TaskRequireLive59; prior IDs/opcodes stay fixed. TaskAllocate pops a registered type-name string and returns a Task identity, without running a constructor. Get pops index/Task and returns a value; Set pops value/index/Task. Lifecycle/live operations pop a Task; RequireLive pushes it unchanged. Delete accepts an invalid null marker/repeated deleted identity as a no-op and does not implement source self-delete unwinding. Kind/domain, field-index and live-identity checks precede pool access; worker operations use the existing CallBuffer gate. Task identities cannot be module constants or serialized constant payloads; kind11 local metadata and these new syscalls use the existing section layout. Older runtimes are not promised to accept them. Ordinary Object roots, Task scheduling, GC, CallBuffer/Volatile semantics and physical collection timing retain their current contracts.</div>
+<div class="note" id="task-bytecode-entries">Earlier bytecode milestone: Optional core section0x05 stores ordered Task names, field-kind vectors, constructor index (-1 for absent), constructor kinds and named method function-index/parameter-kind bindings. Existing modules without Task definitions omit the section and retain their serialization. Load verification checks unique types/methods, required zero-argument run, reserved lifecycle names, supported scalar/Object signatures, function ranges/names/arity and typed implicit Task receivers/void returns. Add TaskConstruct60 (arguments, type name, count -> Task) and TaskInvoke61 (Task, arguments, method name, count -> void) without renumbering earlier IDs. Runtime entry bindings are module-specific; replacing a module with old or new Task metadata is explicitly deferred. Constructors and self calls run in isolated VM frame states, with parent roots retained and exception identity preserved through context restoration. Scheduler notifications/run keep the existing Tick-fault policy. Direct WASM rejects Task metadata. No source Task emission or self-delete control unwind is enabled.</div>
+<div class="note" id="task-source-subset">Earlier implementation milestone: Initial Task source lowering is enabled: task declarations emit ordered module layouts and constructor/method bindings; new, scalar/ordinary Object fields, synchronous construction, local handle copies, start/stop, notifications and scheduler-only run use Task VM operations. Task handles remain distinct from Objects and cannot be passed to declared parameters/returns/fields/collections or boxed as Object; different Task types are not assignable. Direct this self calls and runtime-identical local aliases execute synchronously. Direct external Task/Object async calls in Task try/catch/finally are rejected; protected alias receivers without a proof of self identity are conservatively rejected (use this). Transitive effects are not checked. Self-delete control unwinding, Task module replacement and direct-WASM Tasks remain unsupported; explicit delete this is a compile error and runtime self aliases are rejected before invalidation. This is an initial source subset, not complete Task-language acceptance.</div>
+<div class="note" id="task-stable-self-alias">Earlier implementation milestone: Task protected blocks now permit local aliases proven to retain self identity: an initializer must load this or another proven alias, and the binding must have no later assignment in the function. Typed locals, parentheses and alias chains are supported. Unproven or reassigned receivers remain rejected. This conservative lexical proof may reject safe code with later writes or same-name shadowing; runtime identity dispatch and Task lifetime rules are unchanged. Transitive effect checks and self-delete unwind remain deferred.</div>
+<div class="note" id="task-cleanup-descriptor">Earlier implementation milestone: Task modules distinguish generated finally cleanup from source catches using a sole TRY_CATCH entry with Operand1=-1. This requires Task metadata and an updated supporting runtime; other negative descriptors and mixed cleanup/catch tables are rejected. Source catch-all remains0, typed catches remain positive constant-index-plus-one. Modules without Tasks retain the existing finally encoding. Ordinary exception dispatch, return and nested finally behavior are preserved. This is preparation for self-delete unwinding; self-delete is still unsupported. No opcode IDs or section layout are changed.</div>
+<div class="note" id="task-self-delete-unwind">Task source delete now emits TaskDeleteAndUnwind62. Self deletion invalidates the handle immediately, bypasses user catches and visits tagged finally handlers through synchronous self entries. The Task body never resumes. Ordinary nested error handling inside cleanup is allowed; an escaping cleanup error overrides earlier failures and still visits outer cleanup before the Tick fails. An already uncaught error in a finally remains a failure when that finally deletes the Task; a handled user catch does not become a failure. Copied Object locals remain usable, and the active slot is withheld until all entries finish. Constructor self deletion returns a deleted Task handle after cleanup; a cleanup error instead fails new. Legacy TaskDelete58 retains its self-delete rejection before invalidation; recompile to opt into62 and cleanup descriptors. Direct WASM and Task module replacement remain deferred.</div>
+<div class="note" id="task-entry-state-cache">Task entry execution reuses at most16 private VM execution states. Value/call stacks, contexts, flags, identity and deletion state are cleared before return. Deletion/failure outcome is copied before recycling; active self-call parents keep separate leased states. Public CallFrame objects and local arrays are not reused. Stack capacity may be retained to reduce allocations. This is an internal execution-buffer optimization, separate from Object pooling and CallBuffer batching; source semantics and bytecode are unchanged. Allocation/time comparisons require the separate benchmark report.</div>
 </body>
 </html>

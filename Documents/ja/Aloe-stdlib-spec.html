@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 標準ライブラリ仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="5">
-  <meta name="edit-date" content="2026-10-06T08:33:38+09:00">
+  <meta name="edit-version" content="8">
+  <meta name="edit-date" content="2026-10-19T05:23:00+09:00">
   <style>
     :root {
       color-scheme: light dark;
@@ -280,6 +280,8 @@ function main(args: string[]): int {
 
 
     <h2 id="ch3">3. グローバル定数（<code>aloe</code> 名前空間）</h2>
+      <p>決定0060（実装済み）：コンパイル時の定数（コンパイラーの版、コンパイル設定による <code>ALOE_DEBUG</code>、int32とbinary32の範囲、<code>ALOE_EOL</code> = "
+"、位置の定数）は値として埋め込みます。<code>ALOE_OS</code>、<code>ALOE_TARGET</code>、<code>ALOE_BINDIR</code>、<code>ALOE_PLUGINDIR</code>、<code>ALOE_DIR_SEPARATOR</code>、<code>ALOE_MAX_PATHLEN</code> は実行時に実行中のVMから取得します（ブラウザーではtargetが"wasm"、パス系は空、MAX_PATHLENは0）。<code>__FILE__</code> はソースのルートからの論理パスで区切りは常に"/"です（ファイルがない場合は <code>&lt;stdin&gt;</code> または <code>&lt;repl&gt;</code>）。絶対パスは埋め込みません。<code>__FUNCTION__</code>、<code>__METHOD__</code>、<code>__CLASS__</code> は対応する宣言の外ではコンパイルエラー、<code>__TRAIT__</code> はtraitの実装まで使用できません。<code>ALOE_</code> で始まる名前と <code>__名前__</code> の形の名前は予約されています。</p>
 
 
     <p>
@@ -529,6 +531,33 @@ function main(args: string[]): int {
         </ul>
       </li>
     </ul>
+    <p>決定0076（実装済み）：</p>
+    <ul>
+      <li>呼べるのは <code>main</code> と、mainから同期的に呼ばれた自由関数（Tickの外）だけです。classのメソッド内はコンパイルエラー、Object・Taskのコード、フィルター、Tickの処理中、エラーハンドラからの呼び出しはVMエラーです。</li>
+      <li><code>exit</code> は例外ではなく、<code>catch</code> で捕捉できず、<code>finally</code> も実行しません。VMはその場で停止します。</li>
+      <li>未処理のCallBufferと待機中のパイプ・フィルターは破棄し、デッドロックとして扱いません。標準出力・標準エラー出力はflushします。<code>set_error_handler</code> は呼ばれません。</li>
+      <li>終了コードはそのまま使います（int32、範囲検査なし）。<code>aloec run</code> と <code>aloevm</code> は、<code>exit</code> が呼ばれればそのコードを、呼ばれなければ <code>main</code> の戻り値を返します。実行時エラーは1です。</li>
+      <li>REPLでは、その入力の実行を止めて <code>exit code N</code> を表示し、セッションを <code>:reset</code> と同じ状態に初期化します。REPL自体は終了しません。</li>
+      <li>importは不要です。利用者が同名の関数 <code>exit</code> を宣言した場合は利用者の宣言が優先され、その場合 <code>aloe.system.exit</code> は他の <code>aloe.system</code> の名前と同じくコンパイルエラー（宣言に隠される）です。直接WASMではコンパイル時に拒否します。</li>
+    </ul>
+
+
+    <h3>4.3 数値の変換</h3>
+<pre><code>namespace aloe.system {
+    function to_int(value): int;         // int, byte, char, float, decimal
+    function to_float(value): float;     // int, byte, float, decimal
+    function to_byte(value): byte;       // int, byte, char, float, decimal
+    function to_char(value): char;       // int, byte, char
+    function to_decimal(value): decimal; // int, byte, float, decimal
+}
+</code></pre>
+    <p>決定0080（実装済み）：</p>
+    <ul>
+      <li>数値の型を変える方法はこれらの関数だけです。<code>as</code> は変換をしないままで、暗黙の変換も追加しません。それ以外の引数の型（bool、string、enum、struct、object など）はコンパイルエラーです。文字列の解析は別の機能とします。</li>
+      <li>int・byte・char への変換は0方向へ切り捨てます。<code>char</code> はUTF-16のコード単位の値と相互に変換します。float への変換は最も近いbinary32に丸めます（同じ距離なら偶数側）。float の <code>to_decimal</code> は、元に戻せる最短の10進表記の値にします（0.1は0.1）。int と byte は正確に変換します。</li>
+      <li>結果が変換先の範囲（int32、0〜255、0〜65535、decimal の範囲）の外になる場合と、0でない値が0に丸められる場合は、実行時に <code>OverflowException</code> になります。引数が定数でも同じです。</li>
+      <li>import は不要で、同じ名前のユーザー定義関数が優先されます。直接WASMは、decimal を使わないすべての変換を同じ結果で実装し、失敗はtrapになります。decimal を使う呼び出しは、直接WASMではコンパイルエラーです。</li>
+    </ul>
 
 
     <hr>
@@ -578,18 +607,24 @@ function main(args: string[]): int {
     function log_ex(level: LogLevel, message: string, ex: Exception): void;
 }
 </code></pre>
+<pre><code>import aloe.log.*;
+
+function main(args: string[]): int {
+    log(LogLevel.Warn, "disk low");
+    try { save(); } catch (e: Exception) { log_ex(LogLevel.Error, "save failed", e); }
+    return 0;
+}
+// [2026-12-01 10:00:00.000 +09:00] [WARNING] disk low
+// [2026-12-01 10:00:00.001 +09:00] [ERROR] save failed (IOException: denied)
+</code></pre>
+    <p>決定0074。2026-12-01に実装しました。</p>
     <ul>
-      <li><code>log(level, message)</code>
-        <ul>
-          <li>指定された <code>level</code> と <code>message</code> をログとして出力する。</li>
-          <li>出力先（標準エラー／ファイル／外部システムなど）は VM / ランタイム実装に依存する。</li>
-        </ul>
-      </li>
-      <li><code>log_ex(level, message, ex)</code>
-        <ul>
-          <li><code>log</code> と同様だが、例外オブジェクト <code>ex</code> の情報（型名・メッセージ・スタックトレース等）も併せて記録する。</li>
-        </ul>
-      </li>
+      <li>どちらもVMのロガーを通して1行を出力します。出力先（コンソール・ファイル）、時刻の付加、絞り込みは <code>aloevm.json</code> の <code>logging</code>（<code>enabled</code>、<code>consoleEnabled</code>、<code>fileEnabled</code>、<code>includeTimestamp</code>、<code>minimumLevel</code>）に従います。新しい設定項目は追加しません。</li>
+      <li>レベルの表示: <code>Fatal</code> &rarr; FATAL、<code>Error</code> &rarr; ERROR、<code>Warn</code> &rarr; WARNING、<code>Info</code> &rarr; INFO、<code>Debug</code> &rarr; DEBUG、<code>Trace</code> &rarr; TRACE。VMの <code>minimumLevel</code> に <code>Trace</code>（Debugより下）と <code>Fatal</code>（Errorより上）を追加しました。既定の <code>minimumLevel</code> はDebugのままなので、Traceは既定では出力されません。</li>
+      <li><code>log_ex</code> は例外の <code>(TypeName: Message)</code> を末尾に付けます。<code>ex</code> は例外の値（組み込み・宣言された例外型、または <code>ExceptionInfo</code>）です。</li>
+      <li><code>level</code> は1つのレベルだけを持つ値でなければなりません。複数のビットを持つ値（<code>All</code> を含む）や <code>None</code> は実行時のVMエラーです。</li>
+      <li>引数の型はコンパイル時に検査します。どちらも値を返さない文です。importするか完全修飾名を使います（決定0058）。同名の利用者の関数は、importした関数より優先されます。</li>
+      <li>Tick中のObject・Taskのコードを含め、どこからでも呼べます。<code>set_error_handler</code> で登録したハンドラーは呼ばれません。</li>
     </ul>
 
 
@@ -597,78 +632,52 @@ function main(args: string[]): int {
 
 
     <h2 id="ch6">6. エラーハンドラと LogLevel の扱い</h2>
-
-
-    <p>
-      Aloe では、未処理例外や致命的エラーの発生時に、ユーザー定義の
-      <strong>グローバルエラーハンドラ</strong> を呼び出すことができる。
-      この仕組みは <code>aloe.system</code> と <code>aloe.log</code> の連携によって実現される。
-    </p>
-
+    <p>決定0066。2026-12-01に実装しました。<code>set_error_handler</code> は<strong>報告専用の最終ハンドラー</strong>を登録します。プログラムを終わらせる失敗の報告を受けますが、終了を止めたり処理を続行させたりはできません。</p>
+    <ul>
+      <li>その場で処理する: <code>try</code>/<code>catch</code>。クラス内の <code>on error</code> と <code>CallBuffer.onError</code> は決定0088で削除しました。</li>
+      <li>最後に報告を受ける: <code>set_error_handler</code>（本章）。</li>
+    </ul>
 
     <h3>6.1 エラーハンドラ登録 API</h3>
-<pre><code>namespace aloe.system {
-    function set_error_handler(
-        handler: function(aloe.log.LogLevel, string, Exception?): void,
-        levels:  aloe.log.LogLevel = aloe.log.LogLevel.All
-    ): void;
+<pre><code>import aloe.log.LogLevel;
 
+function onFatal(level: LogLevel, message: string, ex: ExceptionInfo): void {
+    print(ex.TypeName);
+    print(message);
+}
 
-    function clear_error_handler(): void;
+function main(args: string[]): int {
+    set_error_handler(onFatal, LogLevel.Error | LogLevel.Fatal);
+    // ...
+    clear_error_handler();
+    return 0;
 }
 </code></pre>
     <ul>
-      <li><code>set_error_handler(handler, levels)</code>
-        <ul>
-          <li>グローバルエラーハンドラを登録する。</li>
-          <li><code>handler</code> 引数は次のシグネチャを持つ関数である：
-<pre><code>function handler(level: aloe.log.LogLevel,
-                  message: string,
-                  ex: Exception?): void
-</code></pre>
-          </li>
-          <li><code>levels</code> には、このハンドラを呼び出す対象とするログレベルを <code>LogLevel</code> のビット OR で指定する。
-            <ul>
-              <li>省略時は <code>LogLevel.All</code>（全レベル対象）。</li>
-            </ul>
-          </li>
-          <li><code>set_error_handler</code> を複数回呼び出した場合、最後に登録したハンドラが有効になる。</li>
-        </ul>
-      </li>
-      <li><code>clear_error_handler()</code>
-        <ul>
-          <li>ユーザー定義のエラーハンドラを解除し、VM が持つデフォルトの処理（標準エラー出力、プロセス終了など）に戻す。</li>
-        </ul>
-      </li>
+      <li><code>set_error_handler(handler[, levels])</code> と <code>clear_error_handler()</code> は <code>aloe.system</code> にあり、importは不要です。<code>LogLevel</code> は <code>aloe.log</code> にあり、importするか完全修飾名 <code>aloe.log.LogLevel</code> を使います（決定0058）。</li>
+      <li><code>handler</code> は、シグネチャが <code>(level: LogLevel, message: string, ex: ExceptionInfo): void</code> の自由関数の名前です。一般的な関数値は導入しません。それ以外の引数はコンパイルエラーです。</li>
+      <li><code>levels</code> は <code>LogLevel</code> の値（レベルのビットOR）で、省略時は <code>LogLevel.All</code> です。それ以外の型はコンパイルエラーです。</li>
+      <li>最後に登録したものが有効です。<code>clear_error_handler()</code> は登録を解除し、VMの既定の動作に戻します。</li>
+      <li>設定・解除できるのはObjectの外のコード（<code>main</code> と自由関数）だけです。classのメソッド・コンストラクター・Taskの中ではコンパイルエラー、<code>tick()</code> がTaskのエントリを実行している間はVMエラーです。</li>
     </ul>
 
-
-    <h3>6.2 呼び出しタイミングの概略</h3>
-    <p>
-      正確なマッピング（どの例外がどの <code>LogLevel</code> に対応するか）は VM / ランタイム仕様で決定されるが、
-      概略として次のようなルールが想定される：
-    </p>
+    <h3>6.2 呼ばれる場面</h3>
     <ul>
-      <li>未処理例外によりスレッド／プロセスが終了する場合：
-        <ul>
-          <li><code>level = LogLevel.Fatal</code> または <code>LogLevel.Error</code></li>
-        </ul>
-      </li>
-      <li>リカバリ可能なランタイムエラー（例：非致命的な I/O エラー）の場合：
-        <ul>
-          <li><code>level = LogLevel.Error</code> または <code>LogLevel.Warn</code></li>
-        </ul>
-      </li>
-      <li>診断用の通知など：
-        <ul>
-          <li><code>level = LogLevel.Info</code>, <code>Debug</code>, <code>Trace</code> 等</li>
-        </ul>
-      </li>
+      <li><code>main</code> から例外が抜けたとき（Tick失敗を含む）: <code>level = LogLevel.Fatal</code>。</li>
+      <li>実行中のVMの致命的エラー（VM内部エラー等）: <code>level = LogLevel.Fatal</code>。</li>
+      <li>ハンドラーが戻った後は既定の動作をそのまま続けます。エラーを標準エラーへ出力し、VMは終了コード1で終了します。</li>
+      <li><code>message</code> は既定の動作が報告する文字列（送出された例外では <code>TypeName: Message</code>）、<code>ex</code> は例外の <code>Message</code> と <code>TypeName</code> です。</li>
+      <li>呼ばれない場面: <code>try</code>/<code>catch</code> で捕捉された例外（<code>main</code> で捕捉したTick失敗を含む）、<code>aloe.log</code> の関数の呼び出し、プログラムの通常の終了。</li>
+      <li><code>levels</code> に該当のレベルが含まれない場合は呼ばれず、既定の動作だけが行われます。</li>
+      <li>ホストAPIのエラーは通常の同期の例外です（決定0067）。<code>main</code> から抜けた場合だけハンドラーに届きます。</li>
     </ul>
-    <p>
-      エラーハンドラの中からさらに例外を送出した場合の扱い（ハンドラ内エラー）は、VM 実装仕様で定義される。
-      多くの実装では、「ハンドラ内エラーは最終的に Fatal として扱い、プロセスを終了する」ことが推奨される。
-    </p>
+
+    <h3>6.3 ハンドラー内のエラーとREPL</h3>
+    <ul>
+      <li>ハンドラーの中で起きた例外は無視します。ハンドラーを再度呼ばず、元のエラーで終了処理を続けます。</li>
+      <li>REPLではハンドラーを呼び、その出力をその入力のエラーと一緒に表示します。REPL自体は終了しません。従来どおり、実行時エラーの後はセッションのリセット（<code>:reset</code>）が必要です。</li>
+      <li>登録には末尾に追加したsyscall（71）を1つ使います。既存のsyscall番号・opcode・AloeBCコンテナ形式は変更しません。</li>
+    </ul>
     <hr>
 
 
@@ -677,6 +686,7 @@ function main(args: string[]): int {
       本章は、標準ライブラリと Aloe Runtime の Object / Tick / CallBuffer 実行モデルの境界を定義する。
       Object ownership、CallBuffer、Volatile / Committed State、Reference Group の意味論そのものは言語仕様・VM仕様で定義する。
     </p>
+    <div class="note" id="stdlib-step5b">決定0088の段階5b（2026-12-08）で、<code>async</code>、CallBuffer、Tick Quiescence を削除しました。Host API を含むメソッドは呼んだ場所で実行し、<code>tick()</code> は Running の Task の <code>run()</code> を1回ずつ呼びます。本章の async メソッド・CallBuffer の entry・Static CallBuffer についての記述（7.1、7.4）は、以前のモデルの記録です。段階5c（2026-12-08）で Volatile / Committed State と Tick Commit を削除しました。これらについての記述（7.2、7.5）も以前のモデルの記録です。</div>
 
 
     <h3>7.1 Object state access</h3>
@@ -691,11 +701,12 @@ function main(args: string[]): int {
     <ul>
       <li><code>tick()</code> は main から VM Tick を同期実行する Runtime intrinsic または専用 statement とする。</li>
       <li><code>tick()</code> は <code>aloe.system</code> の通常ライブラリ関数として固定しない。</li>
-      <li>return 時には現在 Tick の async Call、Volatile Commit、参照処理、GC が完了している。</li>
+      <li>return 時には現在 Tick の async Call、Volatile Commit、Runtime Temporary Root と Reference Graph の更新が完了している。物理 GC の Plan / Sweep / Move / FreeBlock は実行しない。</li>
     </ul>
 
 
     <h3>7.3 Host synchronous Query</h3>
+      <p>決定0067により7.3〜7.5を解消します。ホストAPIはstatic同期メソッドで、CallBufferを使わず呼び出した場所でその場で実行されます。asyncのコードから呼べばTickの中で、mainから呼べばTickの外で実行されます。例外は通常の同期の例外で、呼び出した場所で捕捉できます。捕捉されなかった場合は、asyncのコードでは決定0065の順序に従い、mainではmainの外へ伝わります。ホストAPIの副作用はTickが失敗しても巻き戻されません（<code>print</code> と同じ）。避けたい場合は、Tickの中ではObjectの状態だけを変え、<code>tick()</code> が戻った後でmainからホストAPIを呼びます。同時に呼ばれた場合の安全性は各ホストAPIの実装の性質で、APIごとに記載し、言語仕様の対象外です。旧7.4の「ホストへの命令をpublic static asyncメソッドとして表す」記述は取り下げます。</p>
     <p>
       Keyboard.isDown / isPressed 等、Host 状態を同期的に問い合わせる static method を提供できる。
       これらは呼び出した VMThread 上でその場で値を返す。
@@ -727,6 +738,19 @@ function main(args: string[]): int {
       <li>CallBuffer の lock / scheduling / Tick Quiescence 判定は AloeVM / Runtime の責務である。</li>
       <li>Reference Counting、Reference Group、Destruction Candidate、Runtime Temporary Reference は VM の寿命管理仕様である。</li>
       <li>標準ライブラリはこれらの内部構造を public API として露出させない。</li>
+    </ul>
+
+
+    <h3>7.7 現行VMのHost intrinsic</h3>
+    <p>
+      現行VMは <code>readLine()</code> と <code>sleep(ms)</code> をグローバルな Host intrinsic として公開する。
+      これらは <code>aloe.system</code> の通常関数ではなく、import も不要である。
+    </p>
+    <ul>
+      <li><code>readLine(): string</code> は設定された Host 入力プロバイダー（既定値: <code>Console.ReadLine</code>）から1行を同期的に取得する。入力終端でプロバイダーが行を返さない場合は空文字列を返す。</li>
+      <li><code>sleep(ms: int): void</code> はミリ秒単位の非負 signed int32 値を受け取り、設定された Host タイマーハンドラー（既定値: <code>Thread.Sleep</code>）を呼び出し元のVM thread 上で同期実行する。</li>
+      <li><code>readLine</code> は <code>AloeHostCapability.ConsoleInput</code>、<code>sleep</code> は <code>AloeHostCapability.Timer</code> を必要とする。<code>AloeVmSettings.AllowedHostCapabilities</code> でアクセスを制御し、既定値は <code>AloeHostCapability.All</code> とする。必要な capability が許可されていない場合、Host handler の呼び出し前にVM例外を送出する。</li>
+      <li>Browser REPL では Host capability を無効化するため、両 intrinsic は拒否される。<a href="../decisions/0019-browser-repl-host-capabilities.md">Browser REPL のHost capability決定</a>を参照。</li>
     </ul>
 
 
