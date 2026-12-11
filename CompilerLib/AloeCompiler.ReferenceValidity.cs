@@ -93,7 +93,6 @@ public sealed partial class AloeCompiler
         private void ParseDeleteLocal()
         {
             var token = Advance();
-            if (_forWasm) throw Error(token, "Reference invalidation is unsupported by direct WASM.");
             var target = ParseReferenceTarget(token);
             Expect(TokenKind.Semicolon);
             EmitReferenceTargetClear(target);
@@ -102,7 +101,6 @@ public sealed partial class AloeCompiler
         private ExprType ParseConsumingUnbox()
         {
             var token = Advance();
-            if (_forWasm) throw Error(token, "Consuming unbox is unsupported by direct WASM.");
             if (_expectedUnboxPrimitive is not ExprType target)
                 throw Error(token, "Consuming unbox requires an expected primitive type; use a typed assignment, argument or return.");
             var destination = ParseReferenceTarget(token);
@@ -117,7 +115,6 @@ public sealed partial class AloeCompiler
         private ExprType ParseInvalidReferenceComparison()
         {
             var token = Advance(); // invalid on the left
-            if (_forWasm) throw Error(token, "Reference validity checks are unsupported by direct WASM.");
             var op = Advance();
             if (op.Kind is not (TokenKind.EqualEqual or TokenKind.BangEqual))
                 throw Error(token, "invalid is allowed only in reference ==/!= validity checks.");

@@ -44,7 +44,6 @@ public sealed partial class WasmPrintTests
     }
 
     [TestCase("class P { field v: int; construct() { this.v = 1; } public property V: int { get { return this.v; } set { this.v = value; } } } function main(args: string[]): int { return 0; }")]
-    [TestCase("struct Pt { field x: int; } function main(args: string[]): int { return 0; }")]
     public void UnsupportedObjectFeaturesAreRejectedForDirectWasm(string source)
         => Assert.That(() => new AloeCompiler().CompileForWasm(source), Throws.InstanceOf<AloeCompileException>());
 

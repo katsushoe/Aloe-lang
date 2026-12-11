@@ -154,7 +154,7 @@ function main(args: string[]): int {
         ];
         foreach (var statement in statements)
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function main(args: string[]): int { " + statement + " return 0; }"), statement);
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("class Box {} function main(args: string[]): int { var value = new Box() as object; return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("class Box {} function main(args: string[]): int { var value = new Box() as object; return 0; }")); // decision 0091 (13c-1)
     }
 
     [Test]

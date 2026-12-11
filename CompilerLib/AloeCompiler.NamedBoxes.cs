@@ -21,7 +21,6 @@ public sealed partial class AloeCompiler
 
         private ExprType ParseNamedBoxConstructor(AloeToken name, ExprType primitive)
         {
-            if (_forWasm) throw Error(name, "Named boxes are unsupported by the direct WASM backend.");
             Expect(TokenKind.LParen);
             var argument = Current;
             var start = _code.Count;

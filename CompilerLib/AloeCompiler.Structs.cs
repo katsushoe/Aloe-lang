@@ -487,7 +487,6 @@ public sealed partial class AloeCompiler
 
         private ExprType ParseNewStruct()
         {
-            if (_forWasm) throw Error(Current, "Direct WASM does not support struct values.");
             Advance();
             var name = Expect(TokenKind.Identifier);
             var signature = _structs[name.Lexeme];
@@ -617,7 +616,6 @@ public sealed partial class AloeCompiler
         private ExprType ParseStructLiteral()
         {
             var token = Advance();
-            RequireWasmStruct(token, token.Lexeme);
             var signature = _structs[token.Lexeme];
             var isException = IsExceptionType(signature.Name);
             Expect(TokenKind.LBrace);

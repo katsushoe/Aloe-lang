@@ -42,6 +42,10 @@ public sealed partial class AloeWasmCompiler
                 : new Layout(0, Array.Empty<(int[], int?, Action<Stream>)>(), null);
             if (UsesObjects(module)) // decision 0089: objects use the exception layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateObjectHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesObjectArrays(module)) // decision 0091: object arrays use the object layout
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateObjectArrayHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesBoxes(module)) // decision 0091: boxes use the object layout
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateBoxHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesTasks(module)) // decision 0090: Tasks use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateTaskHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (!NeedsStringBuilders(module, layout)) return layout;
@@ -86,6 +90,12 @@ public sealed partial class AloeWasmCompiler
 
         /// <summary>The Task runtime (decision 0090), or null.</summary>
         public TaskContext? Tasks { get; set; }
+
+        /// <summary>The box helpers (decision 0091), or null.</summary>
+        public BoxContext? Boxes { get; set; }
+
+        /// <summary>The element get and set helpers of object arrays (decision 0091), relative to the first helper, or -1.</summary>
+        public int ObjectArrays { get; set; } = -1;
 
         /// <summary>Set once the print imports are known.</summary>
         public int FirstHelper { get; set; }
@@ -316,7 +326,7 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Int: EmitGc(s, 0x00, IntBoxType); break; // struct.new
             case EnumValueKind.Float: EmitGc(s, 0x00, FloatBoxType); break;
             case EnumValueKind.Bool or EnumValueKind.Byte or EnumValueKind.Char: EmitGc(s, 0x1C); break; // ref.i31
-            case EnumValueKind.String or EnumValueKind.Object or EnumValueKind.Struct or EnumValueKind.Task: break;
+            case EnumValueKind.String or EnumValueKind.Object or EnumValueKind.Struct or EnumValueKind.Task or EnumValueKind.Null: break;
             case var array when IsArray(array): break;
             default: throw new NotSupportedException($"Direct WASM does not support {kind} exception fields.");
         }
@@ -333,7 +343,7 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Bool or EnumValueKind.Byte or EnumValueKind.Char:
                 s.Write(new byte[] { 0xFB, 0x16, I31 }); EmitGc(s, 0x1E); break; // ref.cast i31, i31.get_u
             case EnumValueKind.String: EmitGc(s, 0x17, StringType); break; // ref.cast null
-            default: throw new NotSupportedException($"Direct WASM does not support {kind} exception fields.");
+            default: EmitUnbox(s, kind); break; // struct, object and array fields (decision 0091)
         }
     }
 

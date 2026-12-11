@@ -20,7 +20,7 @@ public sealed partial class AloeWasmCompiler
     private const int ExternRef = 0x6F, I32 = 0x7F, I64 = 0x7E;
     private const int ConcatHelper = 0, EqualHelper = 1, LengthHelper = 2, CharHelper = 3, CheckIntsHelper = 4, FirstAccessHelper = 5;
 
-    private static bool IsArray(EnumValueKind kind) => kind is >= EnumValueKind.IntArray and <= EnumValueKind.StringArray;
+    private static bool IsArray(EnumValueKind kind) => kind is >= EnumValueKind.IntArray and <= EnumValueKind.ObjectArray;
 
     private static bool IsReference(EnumValueKind kind) => kind is EnumValueKind.String or EnumValueKind.Struct or EnumValueKind.Object or EnumValueKind.Task || IsArray(kind);
 
@@ -38,6 +38,7 @@ public sealed partial class AloeWasmCompiler
         EnumValueKind.FloatArray => Float32ArrayType,
         EnumValueKind.BoolArray or EnumValueKind.ByteArray or EnumValueKind.CharArray => Int32ArrayType,
         EnumValueKind.StringArray => StringArrayType,
+        EnumValueKind.ObjectArray => RecordType, // decision 0091: (array (mut anyref)) of records
         _ => throw new InvalidOperationException($"{array} is not an array type.")
     };
 
@@ -49,6 +50,7 @@ public sealed partial class AloeWasmCompiler
         EnumValueKind.ByteArray => EnumValueKind.Byte,
         EnumValueKind.CharArray => EnumValueKind.Char,
         EnumValueKind.StringArray => EnumValueKind.String,
+        EnumValueKind.ObjectArray => EnumValueKind.Object,
         _ => throw new InvalidOperationException($"{array} is not an array type.")
     };
 
@@ -60,6 +62,10 @@ public sealed partial class AloeWasmCompiler
         "byte[]" => EnumValueKind.ByteArray,
         "char[]" => EnumValueKind.CharArray,
         "string[]" => EnumValueKind.StringArray,
+        "object[]" => EnumValueKind.ObjectArray,
+        _ when runtimeName.EndsWith("[]", StringComparison.Ordinal) && !runtimeName[..^2].Contains('[') &&
+            (runtimeName.StartsWith("class:", StringComparison.Ordinal) || runtimeName.StartsWith("box:", StringComparison.Ordinal))
+            => EnumValueKind.ObjectArray, // decision 0091
         _ when runtimeName.StartsWith("enum:", StringComparison.Ordinal) && !runtimeName.EndsWith("[][]", StringComparison.Ordinal)
             => EnumValueKind.IntArray,
         _ => throw new NotSupportedException($"Direct WASM does not support arrays of type '{runtimeName}'.")
@@ -272,6 +278,7 @@ public sealed partial class AloeWasmCompiler
             throw new NotSupportedException($"Direct WASM supports array literals of at most {MaxArrayLiteralLength} elements.");
         var array = ArrayKind(name.AsString);
         for (var i = 0; i < count.AsInt; i++) RequirePop(stack, ElementKind(array), "ArrayCreate");
+        if (array == EnumValueKind.ObjectArray) RequireExceptions(s); // object arrays use the object layout
         EmitGc(s, 0x08, ArrayType(array), (int)count.AsInt); // array.new_fixed
         if (array == EnumValueKind.IntArray) EmitHelperCall(s, firstHelper, CheckIntsHelper);
         stack.Push(array);
@@ -298,7 +305,8 @@ public sealed partial class AloeWasmCompiler
             {
                 RequirePop(stack, EnumValueKind.Int, "ArrayGet index");
                 var array = PopArray(stack, syscall);
-                EmitHelperCall(s, firstHelper, FirstAccessHelper + 2 * (ArrayType(array) - Int64ArrayType));
+                if (array == EnumValueKind.ObjectArray) EmitCallHelper(s, RequireExceptions(s).ObjectArrays); // decision 0091
+                else EmitHelperCall(s, firstHelper, FirstAccessHelper + 2 * (ArrayType(array) - Int64ArrayType));
                 stack.Push(ElementKind(array));
                 return true;
             }
@@ -308,8 +316,10 @@ public sealed partial class AloeWasmCompiler
                 var value = stack.Pop();
                 RequirePop(stack, EnumValueKind.Int, "ArraySet index");
                 var array = PopArray(stack, syscall);
-                if (value != ElementKind(array)) throw new InvalidOperationException($"ArraySet expected {ElementKind(array)}, got {value}.");
-                EmitHelperCall(s, firstHelper, FirstAccessHelper + 2 * (ArrayType(array) - Int64ArrayType) + 1);
+                if (value != ElementKind(array) && !(value == EnumValueKind.Null && IsReference(ElementKind(array))))
+                    throw new InvalidOperationException($"ArraySet expected {ElementKind(array)}, got {value}.");
+                if (array == EnumValueKind.ObjectArray) EmitCallHelper(s, RequireExceptions(s).ObjectArrays + 1); // decision 0091
+                else EmitHelperCall(s, firstHelper, FirstAccessHelper + 2 * (ArrayType(array) - Int64ArrayType) + 1);
                 return true;
             }
             default:
@@ -326,9 +336,11 @@ public sealed partial class AloeWasmCompiler
     /// <summary>String + and ==/!= compare or combine UTF-16 code units; arrays compare by identity.</summary>
     private static bool TryEmitReferenceBinary(Stream s, EnumOpcode opcode, Stack<EnumValueKind> stack, int firstHelper)
     {
-        if (stack.Count < 2 || !IsReference(stack.Peek()) || stack.Peek() == EnumValueKind.Struct || stack.ElementAt(1) != stack.Peek()) return false;
-        var kind = stack.Peek();
-        if (opcode == EnumOpcode.Add && kind == EnumValueKind.String)
+        if (stack.Count < 2) return false;
+        var kind = stack.Peek() == EnumValueKind.Null ? stack.ElementAt(1) : stack.Peek(); // decision 0091: x == invalid
+        var other = stack.Peek() == EnumValueKind.Null ? stack.Peek() : stack.ElementAt(1);
+        if (!IsReference(kind) || kind == EnumValueKind.Struct || other != kind && other != EnumValueKind.Null) return false;
+        if (opcode == EnumOpcode.Add && kind == EnumValueKind.String && other == kind)
         {
             stack.Pop(); // both operands become one string
             EmitHelperCall(s, firstHelper, ConcatHelper);
@@ -336,7 +348,7 @@ public sealed partial class AloeWasmCompiler
         }
         if (opcode is not (EnumOpcode.CmpEq or EnumOpcode.CmpNe)) return false;
         stack.Pop(); stack.Pop();
-        if (kind == EnumValueKind.String) EmitHelperCall(s, firstHelper, EqualHelper);
+        if (kind == EnumValueKind.String && other != EnumValueKind.Null) EmitHelperCall(s, firstHelper, EqualHelper);
         else s.WriteByte(0xD3); // ref.eq
         if (opcode == EnumOpcode.CmpNe) s.WriteByte(0x45); // i32.eqz
         stack.Push(EnumValueKind.Bool);

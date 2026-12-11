@@ -118,7 +118,7 @@ function main(args:string[]):int {var store=new Store(1);store.update(42,store);
             Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(declaration+" function main(args:string[]):int{return 0;}"),declaration);
         foreach (var statement in new[] {"var value=new Integer();","var value=new Integer(1,2);","var value=new Float(1);","var value=new Integer(true);","var value=new Byte(256);","let value:Byte=255;","let value:Integer=1.5;","let erased:object=42;let value:Integer=erased;","var value=new Integer(42).Value;","var value=new Integer(42).ToFloat();","var value=new Integer(42).ToInt(1);","let values:Integer[]=[1.5];","let values:object[]=[];let named:Integer[]=values;","let values:Integer[]=[];let other:Float[]=values;","let values:Integer[]=[];let objects:object[]=values;"})
             Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args:string[]):int {"+statement+"return 0;}"),statement);
-        Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {var value=new Integer(42);return value.ToInt();}"));
+        Assert.DoesNotThrow(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {var value=new Integer(42);return value.ToInt();}")); // decision 0091 (13c-1)
     }
 
     [Test]

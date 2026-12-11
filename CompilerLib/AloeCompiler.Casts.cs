@@ -16,8 +16,10 @@ public sealed partial class AloeCompiler
                 var token = Advance();
                 var sourceName = _lastExpressionClassName;
                 var targetType = ParseTypeName(out var targetName);
+                // Decision 0091 (13c-1): casts from object and boxes, and boxing casts, take the VM's path.
                 if (_forWasm && !(type == ExprType.Struct && targetType == ExprType.Struct) &&
-                    !(type == ExprType.Object && targetType == ExprType.Object && IsWasmObjectType(sourceName)))
+                    !(type == ExprType.Object && IsWasmRecordType(sourceName)) &&
+                    !(targetType == ExprType.Object && IsPrimitiveCastType(type) && IsWasmRecordType(targetName)))
                 {
                     if (targetType != type || targetType is not (ExprType.Int or ExprType.Float or
                         ExprType.Bool or ExprType.Byte or ExprType.Char))

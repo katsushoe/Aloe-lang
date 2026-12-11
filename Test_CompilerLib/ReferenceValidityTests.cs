@@ -155,7 +155,7 @@ function main(args:string[]):int {var box=new Box();return box.Value;}
     {
         foreach(var body in new[]{"let value:object=42;var n=unbox value;","let value:object=42;let n:object=unbox value;","var values=[42];delete values[0];","let value:int=42;delete value;","var value=new Integer(42);delete value.ToInt();","var value=new Integer(42);value=invalid;","var value=invalid;","var value=1;return value==invalid;","var value=new Integer(42);return value<invalid;","var value=new Integer(42);let n:int=unbox new Integer(42);"})
             Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args:string[]):int {"+body+"return 0;}"),body);
-        Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {let value:object=42;delete value;return 0;}"));
+        Assert.DoesNotThrow(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {let value:object=42;delete value;return 0;}")); // decision 0091 (13c-1)
     }
 
     [Test]

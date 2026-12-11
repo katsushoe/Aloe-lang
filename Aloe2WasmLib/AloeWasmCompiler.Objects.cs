@@ -28,7 +28,7 @@ public sealed partial class AloeWasmCompiler
 
     // ReferenceRequireLive also checks arrays, which need no object support; an object always appears in some function type.
     private static bool UsesObjects(Module module)
-        => UsesTasks(module) || module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
+        => UsesTasks(module) || UsesBoxes(module) || UsesObjectArrays(module) || module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
            module.Code.Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 != (int)EnumSyscall.ReferenceRequireLive && ObjectSyscalls.Contains(i.Operand0));
 
     /// <summary>The object syscalls that can produce a float, so their functions need the float scratch locals.</summary>
@@ -213,6 +213,7 @@ public sealed partial class AloeWasmCompiler
         var descriptor = module.Constants[module.Code[ip].Operand0].AsString;
         var names = descriptor == "object" ? null
             : descriptor.StartsWith("class:", StringComparison.Ordinal) ? descriptor[6..].Split('|')
+            : descriptor.StartsWith("box:", StringComparison.Ordinal) ? new[] { descriptor } // decision 0091
             : throw new NotSupportedException($"Direct WASM does not support the cast target '{descriptor}'.");
         stack.Pop();
         EmitLocal(s, 0x21, scratchRecord);

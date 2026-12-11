@@ -152,7 +152,7 @@ function main(args: string[]): int {
         ];
         foreach (var statement in statements)
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function main(args: string[]): int { " + statement + " return 0; }"), statement);
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(declarations + " function main(args: string[]): int { var values = [new Base()]; return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(declarations + " function main(args: string[]): int { var values = [new Base()]; return 0; }")); // decision 0091 (13c-1)
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " class Store { field values: Base[]; construct(values: Base[]) { this.values = values; } public property Value: int { get { this.values[0] = new Base(); return 0; } } } function main(args: string[]): int { return 0; }"));
         Assert.Throws<VmException>(() => Run(declarations + " function mutate(values: Base[]): int { values[0] = new Base(); return 0; } class Store { field values: Base[]; construct(values: Base[]) { this.values = values; } public property Value: int { get { return mutate(this.values); } } } function main(args: string[]): int { var store = new Store([new Base()]); return store.Value; }"));
     }

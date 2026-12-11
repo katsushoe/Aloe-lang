@@ -242,9 +242,7 @@ namespace Aloe.CompilerLib
                 CollectFunctionSignatures();
                 CollectTaskFunctions();
                 // Decision 0086: a class that only declares extern static methods is a group of host imports.
-                // Decision 0089 (13a): classes and interfaces compile to WasmGC records; other structs wait for 13c.
-                if (_forWasm && HasSourceStructTypes())
-                    throw new AloeCompileException("Direct WASM source compilation does not support struct types yet (decision 0089, part 13c).");
+                // Decision 0089 (13a): classes and interfaces compile to WasmGC records; structs follow in 13c-1 (decision 0091).
 
 
                 var main = _functions.SingleOrDefault(f => f.IsMain);
@@ -1471,7 +1469,6 @@ namespace Aloe.CompilerLib
                         }
                         if (_structs.ContainsKey(token.Lexeme))
                         {
-                            RequireWasmStruct(token, token.Lexeme);
                             className = token.Lexeme;
                             return ExprType.Struct;
                         }
@@ -2007,7 +2004,6 @@ namespace Aloe.CompilerLib
                     var referenceType = ParseTypeName(out var referenceName);
                     if (referenceType != ExprType.Object || IsPipeTypeName(referenceName))
                         throw Error(name, "Uninitialized typed var declarations support heap references only.");
-                    if (_forWasm) throw Error(name, "Reference validity is unsupported by direct WASM.");
                     Expect(TokenKind.Semicolon);
                     var reference = DeclareLocal(name, referenceType, referenceName);
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceInvalid);
@@ -3373,7 +3369,6 @@ namespace Aloe.CompilerLib
                 var op = Advance();
                 if (Current.Lexeme == "invalid")
                 {
-                    if (_forWasm) throw Error(Current, "Reference validity checks are unsupported by direct WASM.");
                     if (op.Kind is not (TokenKind.EqualEqual or TokenKind.BangEqual) || leftType != ExprType.Object || IsPipeTypeName(leftClassName))
                         throw Error(Current, "invalid is allowed only in heap-reference ==/!= validity checks.");
                     Advance();
@@ -4453,7 +4448,6 @@ namespace Aloe.CompilerLib
                         }
                         if (_structs.ContainsKey(token.Lexeme))
                         {
-                            RequireWasmStruct(token, token.Lexeme);
                             className = token.Lexeme;
                             return ExprType.Struct;
                         }
@@ -4502,6 +4496,7 @@ namespace Aloe.CompilerLib
                 ExprType.Struct when _forWasm => EnumValueKind.Struct, // exception values only (decision 0082)
                 ExprType.Task when _forWasm => EnumValueKind.Task, // decision 0090 (13b)
                 ExprType.Object when _forWasm && IsWasmObjectType(className) => EnumValueKind.Object, // decision 0089 (13a)
+                ExprType.Object when _forWasm && (className == null || TryGetNamedBoxType(className, out _)) => EnumValueKind.Object, // object and boxes (decision 0091)
                 ExprType.Object when _forWasm && className?.EndsWith("[]", StringComparison.Ordinal) == true &&
                     TryGetArrayElementType(className, out var element) => element switch
                 {
@@ -4511,6 +4506,7 @@ namespace Aloe.CompilerLib
                     ExprType.Byte => EnumValueKind.ByteArray,
                     ExprType.Char => EnumValueKind.CharArray,
                     ExprType.String => EnumValueKind.StringArray,
+                    ExprType.Object when className == "object[]" || IsWasmRecordType(className[..^2]) => EnumValueKind.ObjectArray, // decision 0091
                     _ => null
                 },
                 _ => null
@@ -4648,19 +4644,16 @@ namespace Aloe.CompilerLib
             {
                 if (expected == ExprType.Object && TryGetNamedBoxType(expectedClassName, out var boxPrimitive) && actual == boxPrimitive)
                 {
-                    if (_forWasm) throw Error(token, "Named boxes are unsupported by the direct WASM backend.");
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.PrimitiveBox);
                     return;
                 }
                 if (expected == ExprType.Object && expectedClassName == null && IsPrimitiveCastType(actual))
                 {
-                    if (_forWasm) throw Error(token, "Boxing is unsupported by the direct WASM backend.");
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.PrimitiveBox);
                     return;
                 }
                 if (IsPrimitiveCastType(expected) && actual == ExprType.Object && !IsPipeTypeName(actualClassName))
                 {
-                    if (_forWasm) throw Error(token, "Unboxing is unsupported by the direct WASM backend.");
                     Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(FormatType(expected))));
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.PrimitiveCast);
                     return;
@@ -4671,6 +4664,10 @@ namespace Aloe.CompilerLib
                 if (expected is ExprType.Enum or ExprType.Struct or ExprType.Task &&
                     !string.Equals(expectedClassName, actualClassName, StringComparison.Ordinal))
                     throw Error(token, $"Value type mismatch: expected {expectedClassName}, found {actualClassName ?? "unknown type"}.");
+
+                // Decision 0091 (13c-1): in direct WASM, object holds class objects and boxes, which are records.
+                if (_forWasm && expected == ExprType.Object && expectedClassName == null && !IsWasmRecordType(actualClassName))
+                    throw Error(token, $"Direct WASM cannot store {actualClassName} in object yet.");
 
                 if (expected == ExprType.Object && expectedClassName != null)
                 {

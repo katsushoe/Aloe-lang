@@ -245,7 +245,7 @@ function main(args: string[]): int {
         ];
         foreach (var statement in statements)
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(types + "function main(args: string[]): int { " + statement + " return 0; }"), statement);
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(types + "function main(args: string[]): int { return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(types + "function main(args: string[]): int { return 0; }")); // decision 0091 (13c-1)
     }
 
     [Test]
@@ -409,7 +409,7 @@ function main(args: string[]): int {
         foreach (var expression in new[] { "new S()", "new S(1, 2)", "new S(true)", "new S(256)", "new S(1,)", "new T(new U())", "new U(1)" })
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(types + " function main(args: string[]): int { var value = " + expression + "; return 0; }"), expression);
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("struct S { field x: int; } function main(args: string[]): int { var s = new S(); return 0; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("struct S { construct() { } } function main(args: string[]): int { var s = new S(); return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("struct S { construct() { } } function main(args: string[]): int { var s = new S(); return 0; }")); // decision 0091 (13c-1)
         Assert.Throws<VmException>(() => Run("struct S { field x: int; construct(x: int) { this.x = x; } } function main(args: string[]): int { var s = new S(2147483648); return 0; }"));
     }
 

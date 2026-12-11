@@ -500,6 +500,7 @@ public sealed partial class AloeWasmCompiler
                         break;
                     }
                     if (TryEmitTaskSyscall(s, module, ip, stack)) break;
+                    if (TryEmitBoxSyscall(s, module, ip, stack, firstRecord)) break;
                     if (TryEmitObjectSyscall(s, module, ip, stack, printImports.Count)) break;
                     throw new NotSupportedException("aloe2wasm v0.1 does not yet lower this Syscall; other runtime imports are pending.");
                 default:
@@ -983,6 +984,8 @@ public sealed partial class AloeWasmCompiler
     {
         if (stack.Count == 0) throw new InvalidOperationException($"Stack underflow at {op}.");
         var actual = stack.Pop();
+        if (actual == EnumValueKind.Null && IsReference(expected)) return; // decision 0091: the invalid reference
+        if (actual == EnumValueKind.ObjectArray && expected == EnumValueKind.Object) return; // the same WASM type
         if (actual != expected) throw new InvalidOperationException($"{op} expected {expected}, got {actual}.");
     }
 

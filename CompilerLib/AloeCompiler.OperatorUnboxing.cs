@@ -14,7 +14,6 @@ public sealed partial class AloeCompiler
         private ExprType EmitOperatorUnbox(AloeToken token, ExprType type, string? name, ExprType expected)
         {
             if (type != ExprType.Object || IsPipeTypeName(name) || !IsPrimitiveCastType(expected)) return type;
-            if (_forWasm) throw Error(token, "Operator unboxing is unsupported by direct WASM.");
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(FormatType(expected))));
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.PrimitiveCast);
             _lastExpressionClassName = null;

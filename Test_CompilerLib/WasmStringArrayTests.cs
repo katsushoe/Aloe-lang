@@ -82,8 +82,6 @@ result = { output, value, exports: Object.keys(instance.exports) };
     [TestCase("var v=[1.5:d];")]
     [TestCase("var v=(1,2);")]
     [TestCase("var v={1,2};")]
-    [TestCase("let v: object=\"a\";")]
-    [TestCase("let v: object[]=[];")]
     public void UnsupportedCollectionsRemainCompileErrors(string body)
         => Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(Program(body)));
 

@@ -180,7 +180,7 @@ function main(args:string[]):int {
         const string declarations = "enum Color {Red} struct Point {field x:int;construct(x:int){this.x=x;}} class Box {}";
         foreach (var statement in new[] { "let value:object = Color.Red;", "let value:object = new Point(1);", "let value:object[] = [Color.Red];", "let value:Box = 42;", "let value:object = 42; var extracted = value.ToInt();" })
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function main(args:string[]):int { " + statement + " return 0; }"), statement);
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args:string[]):int {let value:object = 42; return 0;}"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args:string[]):int {let value:object = 42; return 0;}")); // decision 0091 (13c-1)
     }
 
     private static AloeVm CreateVm(Module module)

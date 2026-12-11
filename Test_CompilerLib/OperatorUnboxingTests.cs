@@ -149,7 +149,7 @@ function main(args:string[]):int {
             Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args:string[]):int {"+statement+"return 0;}"),statement);
         Assert.Throws<OverflowException>(()=>Run("function main(args:string[]):int {var n=new Integer(2147483647);return n+1;}"));
         Assert.Throws<ZeroDivisionException>(()=>Run("function main(args:string[]):int {var n=new Integer(42);return n/new Integer(0);}"));
-        Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {var n=new Integer(42);return n+0;}"));
+        Assert.DoesNotThrow(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {var n=new Integer(42);return n+0;}")); // decision 0091 (13c-1)
     }
 
     private static (long ExitCode,string Output) Run(string source,Action<string>? onOutput=null)
