@@ -12,7 +12,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Installer/BuildMsi.ps1 -Prod
 
 各ホストをpublishし、`.local/installer/staging`に配置してMSIをビルドした後、スクリプトが識別用マーカーを確認して作業領域を削除します。MSIの出力先は`.local/installer/out/Aloe-lang-<version>-x64.msi`です。NuGet復元は既定で構成済みソースを使います。必要パッケージがすべてキャッシュ済みなら`-OfflineRestore`で現在のユーザーのNuGetキャッシュから復元できます。
 
-ランタイムの既定版は`10.0.13`です。インストール済みSDKが既定で選ぶパッチ版には依存しません。別の.NET 10パッチ版を使う場合は`-RuntimeFrameworkVersion <10.0.patch>`を指定します。復元とpublishに同じ版を指定し、各アプリの生成済みランタイム構成がその版と一致することを確認してからMSIへ収録します。
+ランタイムの既定版は`10.0.16`です。インストール済みSDKが既定で選ぶパッチ版には依存しません。別の.NET 10パッチ版を使う場合は`-RuntimeFrameworkVersion <10.0.patch>`を指定します。復元とpublishに同じ版を指定し、各アプリの生成済みランタイム構成がその版と一致することを確認してからMSIへ収録します。
 
 初版`0.1.0`のProductCodeは`{0FDC5E40-27FB-4891-997D-255CA29F47E6}`、UpgradeCodeは`{60A2445F-3183-4842-9170-3C9E72A75C93}`です。以降のmajor upgradeでは、より大きい3フィールド版数と新しいProductCodeが必要です。PackageCodeはビルドごとにWiXが生成します。
 

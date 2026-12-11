@@ -1,7 +1,7 @@
 param(
     [string]$ProductVersion = '0.1.0',
     [string]$ProductCode = '',
-    [string]$RuntimeFrameworkVersion = '10.0.13',
+    [string]$RuntimeFrameworkVersion = '10.0.16',
     [switch]$FrameworkDependent,
     [switch]$OfflineRestore,
     [switch]$SkipMsiValidation
@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if ($RuntimeFrameworkVersion -notmatch '^10\.0\.\d+$') {
-    throw 'RuntimeFrameworkVersion must be a .NET 10 servicing version, for example 10.0.13.'
+    throw 'RuntimeFrameworkVersion must be a .NET 10 servicing version, for example 10.0.16.'
 }
 
 if ($ProductVersion -notmatch '^\d+\.\d+\.\d+$') {

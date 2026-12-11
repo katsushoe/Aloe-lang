@@ -12,7 +12,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Installer/BuildMsi.ps1 -Prod
 
 The script publishes each host, stages the payload under `.local/installer/staging`, builds the MSI, and removes its marked staging directory. The MSI is written to `.local/installer/out/Aloe-lang-<version>-x64.msi`. NuGet restore uses the configured sources by default; `-OfflineRestore` uses the current user's NuGet package cache when all required packages are already cached.
 
-The runtime baseline defaults to `10.0.13`, independently of the installed SDK's default patch. Use `-RuntimeFrameworkVersion <10.0.patch>` to select another .NET 10 servicing patch. Restore and publish use the same version, and the script checks each application's generated runtime configuration before packaging.
+The runtime baseline defaults to `10.0.16`, independently of the installed SDK's default patch. Use `-RuntimeFrameworkVersion <10.0.patch>` to select another .NET 10 servicing patch. Restore and publish use the same version, and the script checks each application's generated runtime configuration before packaging.
 
 The initial version `0.1.0` uses ProductCode `{0FDC5E40-27FB-4891-997D-255CA29F47E6}` and UpgradeCode `{60A2445F-3183-4842-9170-3C9E72A75C93}`. Every later major-upgrade build must specify a higher three-field version and a new ProductCode. WiX generates a unique PackageCode for each build.
 

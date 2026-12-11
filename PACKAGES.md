@@ -8,8 +8,8 @@ This file records direct NuGet package references. Project-to-project references
 
 | Package | Version | Referencing project | Purpose / metadata |
 | :--- | :--- | :--- | :--- |
-| `Microsoft.AspNetCore.Components.WebAssembly` | `10.0.13` | `AloeRepl.Wasm` | Blazor WebAssembly runtime and build integration. |
-| `Microsoft.AspNetCore.Components.WebAssembly.DevServer` | `10.0.13` | `AloeRepl.Wasm` | Local development server; `PrivateAssets="all"`. |
+| `Microsoft.AspNetCore.Components.WebAssembly` | `10.0.16` | `AloeRepl.Wasm` | Blazor WebAssembly runtime and build integration. |
+| `Microsoft.AspNetCore.Components.WebAssembly.DevServer` | `10.0.16` | `AloeRepl.Wasm` | Local development server; `PrivateAssets="all"`. |
 | `coverlet.collector` | `6.0.4` | `Test_CompilerLib` | Test coverage collector; private to the test project. |
 | `Microsoft.NET.Test.Sdk` | `18.0.1` | `Test_CompilerLib` | .NET test execution infrastructure. |
 | `NUnit` | `4.4.0` | `Test_CompilerLib` | Unit test framework. |
@@ -43,5 +43,5 @@ Aloe also produces NuGet packages for applications that embed the compiler and V
 - Follow accepted [decision 0022](Documents/decisions/0022-package-and-dependency-management.md): exact central versions, no transitive pinning, and version-controlled `packages.lock.json` files for the test, Browser REPL, and installer projects. The WiX SDK version remains in its project declaration.
 - Run `./scripts/Test-Dependencies.ps1` for CI/release dependency validation. It checks locked restores and online audits for both the solution and WiX and saves JSON reports under `.local/dependency-audit`. Audit-source failures and high/critical findings fail validation; moderate findings require a recorded disposition before release. Low findings are reviewed during maintenance.
 - Review updates during .NET servicing and at least quarterly. Update central versions and lock files together, then build, test, and validate affected hosts/installers. CI provider integration and automatic update services remain deferred until ownership is selected.
-- The Browser project declares `RuntimeFrameworkVersion=10.0.13` so ordinary locked restore and release publish select the same SDK-managed dependencies. Its internal ASP.NET assets, ILLink tasks, and WebAssembly pack lock at 10.0.13; installed Emscripten workload tools are separate.
+- The Browser project declares `RuntimeFrameworkVersion=10.0.16` so ordinary locked restore and release publish select the same SDK-managed dependencies. Its internal ASP.NET assets, ILLink tasks, and WebAssembly pack lock at 10.0.16; installed Emscripten workload tools are separate.
 
