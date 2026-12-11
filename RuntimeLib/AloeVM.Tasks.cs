@@ -159,7 +159,7 @@ public sealed partial class AloeVm
         _taskEntryParents.EnsureCapacity(_taskEntryParents.Count + 1);
         TaskPool.BeginExecution(identity);
         _taskEntryParents.Add(parent);
-        _threadState.Value = state;
+        SetThreadState(state);
         ExceptionDispatchInfo? failure = null;
         TaskDeletionState? deletion = null;
         try
@@ -168,6 +168,7 @@ public sealed partial class AloeVm
             // A Task `on error` handler (decision 0065) rethrows this exception with a bare `throw;`.
             if (caught != null) PushCaughtContext(frame, caught, cleanup: false);
             _callStack.Push(frame);
+            using var fastState = EnterFastThreadState();
             while (!_haltRequested && !_callStack.IsEmpty) ExecuteOneInstruction();
             if (_valueStack.Count != 0) throw new VmException("Task entries must return void with a balanced operand stack.");
         }
@@ -179,7 +180,7 @@ public sealed partial class AloeVm
         finally
         {
             deletion = state.TaskDeletion;
-            _threadState.Value = previous;
+            SetThreadState(previous);
             _taskEntryParents.RemoveAt(_taskEntryParents.Count - 1);
             try { TaskPool.EndExecution(identity); }
             finally { ReturnTaskEntryState(state); }

@@ -61,13 +61,14 @@ public sealed partial class AloeVm
         var function = _module.Functions[index];
         var previousState = _threadState.Value;
         var previousHalt = _haltRequested;
-        _threadState.Value = new VmThreadState();
+        SetThreadState(new VmThreadState());
         _haltRequested = false;
         try
         {
             var locals = new AloeValue[Math.Max(function.LocalCount, function.ParameterCount)];
             Array.Copy(arguments, locals, arguments.Length);
             _callStack.Push(new CallFrame(module: _module, function: function, ip: function.EntryIp, locals: locals));
+            using var fastState = EnterFastThreadState();
             while (!_haltRequested && !_callStack.IsEmpty)
                 ExecuteOneInstruction();
         }
@@ -77,7 +78,7 @@ public sealed partial class AloeVm
         }
         finally
         {
-            _threadState.Value = previousState;
+            SetThreadState(previousState);
             _haltRequested = previousHalt;
         }
     }

@@ -35,6 +35,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aloe2WasmLib", "Aloe2WasmLi
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Aloe2WasmHost", "Aloe2WasmHost\Aloe2WasmHost.csproj", "{6D33A5D0-7B5F-4E2F-A811-9F44D3A8A104}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AloeBench", "AloeBench\AloeBench.csproj", "{6D33A5D0-7B5F-4E2F-A811-9F44D3A8A105}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -94,6 +96,10 @@ Global
 		{4D9CF9C4-60AB-433B-98C4-1324A58A3D4F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4D9CF9C4-60AB-433B-98C4-1324A58A3D4F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4D9CF9C4-60AB-433B-98C4-1324A58A3D4F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6D33A5D0-7B5F-4E2F-A811-9F44D3A8A105}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6D33A5D0-7B5F-4E2F-A811-9F44D3A8A105}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6D33A5D0-7B5F-4E2F-A811-9F44D3A8A105}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6D33A5D0-7B5F-4E2F-A811-9F44D3A8A105}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

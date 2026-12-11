@@ -31,7 +31,8 @@ namespace Aloe.RuntimeLib
 
 
         /// <summary>オペコード → コマンド実装 のディスパッチテーブル。</summary>
-        private readonly IReadOnlyDictionary<EnumOpcode, IOpcodeCommand> _opcodeCommands;
+        // Decision 0092 stage 1: indexed by the opcode value; null means an unknown opcode.
+        private readonly IOpcodeCommand?[] _opcodeCommands;
 
         private readonly HostSyscallRegistry _hostSyscalls;
 
@@ -52,7 +53,49 @@ namespace Aloe.RuntimeLib
 
         private readonly VmThreadState _mainThreadState = new();
         private readonly AsyncLocal<VmThreadState?> _threadState = new();
-        private VmThreadState CurrentThreadState => _threadState.Value ?? _mainThreadState;
+        // Decision 0092 stage 1: reading AsyncLocal on every stack access dominated the instruction cost.
+        // While a run loop executes on a thread, that thread keeps a copy of the resolved state here. Only
+        // SetThreadState changes the state inside a run loop, and it keeps the copy current. Outside run loops
+        // (or for another VM) the AsyncLocal is read as before, so a reused pool thread never sees a stale copy.
+        [ThreadStatic] private static AloeVm? t_fastStateOwner;
+        [ThreadStatic] private static VmThreadState? t_fastState;
+
+        private VmThreadState CurrentThreadState => ReferenceEquals(t_fastStateOwner, this)
+            ? t_fastState!
+            : _threadState.Value ?? _mainThreadState;
+
+        private void SetThreadState(VmThreadState? state)
+        {
+            _threadState.Value = state;
+            if (ReferenceEquals(t_fastStateOwner, this))
+                t_fastState = state ?? _mainThreadState;
+        }
+
+        private FastThreadStateScope EnterFastThreadState()
+        {
+            var scope = new FastThreadStateScope(t_fastStateOwner, t_fastState);
+            t_fastStateOwner = this;
+            t_fastState = _threadState.Value ?? _mainThreadState;
+            return scope;
+        }
+
+        private readonly struct FastThreadStateScope : IDisposable
+        {
+            private readonly AloeVm? _previousOwner;
+            private readonly VmThreadState? _previousState;
+
+            public FastThreadStateScope(AloeVm? previousOwner, VmThreadState? previousState)
+            {
+                _previousOwner = previousOwner;
+                _previousState = previousState;
+            }
+
+            public void Dispose()
+            {
+                t_fastStateOwner = _previousOwner;
+                t_fastState = _previousState;
+            }
+        }
         private Stack<AloeValue> _valueStack => CurrentThreadState.ValueStack;
         private CallStack _callStack => CurrentThreadState.CallStack;
 
@@ -309,7 +352,7 @@ namespace Aloe.RuntimeLib
             settings ??= new AloeVmSettings();
             AloeBytecodeVerifier.Verify(_module);
             BindExterns(externs);
-            _opcodeCommands = CreateDefaultOpcodeCommands();
+            _opcodeCommands = CreateOpcodeCommandTable(CreateDefaultOpcodeCommands());
             _hostSyscalls = HostSyscallRegistry.CreateDefault();
             Heap = new AloeHeap();
             TaskPool = new AloeTaskPool(Heap.ContainsObject);
@@ -325,6 +368,14 @@ namespace Aloe.RuntimeLib
             AllowedHostCapabilities = settings.AllowedHostCapabilities;
         }
 
+
+        private static IOpcodeCommand?[] CreateOpcodeCommandTable(IReadOnlyDictionary<EnumOpcode, IOpcodeCommand> commands)
+        {
+            var table = new IOpcodeCommand?[commands.Keys.Max(opcode => (int)opcode) + 1];
+            foreach (var (opcode, command) in commands)
+                table[(int)opcode] = command;
+            return table;
+        }
 
         private static IReadOnlyDictionary<EnumOpcode, IOpcodeCommand> CreateDefaultOpcodeCommands()
         {
@@ -389,6 +440,12 @@ namespace Aloe.RuntimeLib
         }
 
 
+        // Decision 0092 stage 1: END/ELSE positions of every opener, computed once per module.
+        // -1 means "not resolved by the one-pass match"; such openers fall back to the scan, which reports the error.
+        private Module? _controlBoundsModule;
+        private int[] _controlEndIps = Array.Empty<int>();
+        private int[] _controlElseIps = Array.Empty<int>();
+
         private (int EndIp, int ElseIp) FindControlBounds(int startIp)
         {
             var code = _module.Code;
@@ -399,6 +456,52 @@ namespace Aloe.RuntimeLib
             if (startOpcode is not (EnumOpcode.Block or EnumOpcode.Loop or EnumOpcode.If))
                 throw new VmException($"Instruction at {startIp} is not a structured-control opener.");
 
+            if (!ReferenceEquals(_controlBoundsModule, _module) || _controlEndIps.Length != code.Count)
+                BuildControlBounds();
+            var endIp = _controlEndIps[startIp];
+            if (endIp >= 0)
+                return (endIp, _controlElseIps[startIp]);
+            return ScanControlBounds(startIp, startOpcode);
+        }
+
+        // One pass with a stack of open openers. For well-formed and malformed code alike it matches what
+        // ScanControlBounds finds: an END closes the innermost open opener, an ELSE at depth 0 of an IF is its
+        // else (the last one wins), and an END with no open opener is ignored.
+        private void BuildControlBounds()
+        {
+            var code = _module.Code;
+            var endIps = new int[code.Count];
+            var elseIps = new int[code.Count];
+            Array.Fill(endIps, -1);
+            Array.Fill(elseIps, -1);
+            var open = new Stack<int>();
+            for (var ip = 0; ip < code.Count; ip++)
+            {
+                switch (code[ip].Opcode)
+                {
+                    case EnumOpcode.Block:
+                    case EnumOpcode.Loop:
+                    case EnumOpcode.If:
+                        open.Push(ip);
+                        break;
+                    case EnumOpcode.Else:
+                        if (open.Count > 0 && code[open.Peek()].Opcode == EnumOpcode.If)
+                            elseIps[open.Peek()] = ip;
+                        break;
+                    case EnumOpcode.End:
+                        if (open.Count > 0)
+                            endIps[open.Pop()] = ip;
+                        break;
+                }
+            }
+            _controlEndIps = endIps;
+            _controlElseIps = elseIps;
+            _controlBoundsModule = _module;
+        }
+
+        private (int EndIp, int ElseIp) ScanControlBounds(int startIp, EnumOpcode startOpcode)
+        {
+            var code = _module.Code;
             var depth = 0;
             var elseIp = -1;
 
@@ -484,23 +587,20 @@ namespace Aloe.RuntimeLib
                 throw new VmException(
                     $"Invalid branch depth {depth}; active labels={frame.ControlStack.Count}.");
 
-            var labels = frame.ControlStack.ToArray(); // innermost first
-            var target = labels[depth];
+            // Discard the labels nested inside the target; the target is then on top.
+            for (var i = 0; i < depth; i++)
+                frame.ControlStack.Pop();
+            var target = frame.ControlStack.Peek();
 
             if (target.Kind == ControlFrameKind.Loop)
             {
-                // Discard labels nested inside the loop, but keep the loop label active.
-                for (var i = 0; i < depth; i++)
-                    frame.ControlStack.Pop();
-
+                // Keep the loop label active.
                 frame.Ip = target.StartIp + 1;
                 return;
             }
 
-            // Branching to BLOCK/IF exits the target label as well as all inner labels.
-            for (var i = 0; i <= depth; i++)
-                frame.ControlStack.Pop();
-
+            // Branching to BLOCK/IF exits the target label as well.
+            frame.ControlStack.Pop();
             frame.Ip = target.EndIp + 1;
         }
 
@@ -729,6 +829,7 @@ namespace Aloe.RuntimeLib
 
         private void RunUntilCallDepth(int depth)
         {
+            using var fastState = EnterFastThreadState();
             while (!_haltRequested && _callStack.Count > depth)
                 ExecuteOneInstruction();
         }
@@ -756,7 +857,10 @@ namespace Aloe.RuntimeLib
             ExpireExceptionHandlers(frame, ip);
 
             var instruction = code[ip];
-            if (!_opcodeCommands.TryGetValue(instruction.Opcode, out var command))
+            var commands = _opcodeCommands;
+            var opcodeIndex = (int)instruction.Opcode;
+            var command = (uint)opcodeIndex < (uint)commands.Length ? commands[opcodeIndex] : null;
+            if (command == null)
                 throw new VmException($"Unknown opcode: {instruction.Opcode}");
 
             if (TraceEnabled)
@@ -1777,6 +1881,7 @@ namespace Aloe.RuntimeLib
                 int remaining = InstructionQuantum;
                 try
                 {
+                    using var fastState = EnterFastThreadState();
                     while (!_haltRequested && !_contextSuspendRequested && !_callStack.IsEmpty && remaining-- > 0)
                         ExecuteOneInstruction();
                 }

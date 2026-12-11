@@ -182,6 +182,7 @@ public sealed partial class AloeVm
         try
         {
             _callStack.Push(frame);
+            using var fastState = EnterFastThreadState();
             while (!_callStack.IsEmpty)
                 ExecuteOneInstruction();
         }
