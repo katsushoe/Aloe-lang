@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-12-11 JST
 Adopted: 2026-12-11 JST, user answer「推奨案で確定」: 1 3段階で順に提供, 2 合計の平均で判定, 3 命令の融合は段階3の後に判断 (all recommended options).
-Implementation status: stage 1 implemented and verified 2026-12-12: net8.0/net10.0 5729/5729 each, Release 0 errors; benchmark average 91.7 -> 55.0 ns/instruction (1.67x; loop 68.2 -> 44.7, calls 70.9 -> 49.1, entities 128.7 -> 99.9, bigif 146.5 -> 45.4), instruction counts and outputs unchanged. Evidence: .local/vm-speed-20261211/stage1-acceptance.json. Stage 2 implemented and verified 2026-12-12: net8.0/net10.0 5729/5729 each, Release 0 warnings/0 errors; AloeBench gained the statemachine workload (Neon generated-code shape); gain over stage 1 3-5% (loop 44 -> 41, calls 49 -> 47, entities 101 -> 99, bigif 46 -> 45 ns/instruction), none on statemachine (78 -> 79). Evidence: .local/vm-speed-20261211/stage2-acceptance.json. Stage 3 not started.
+Implementation status: stage 1 implemented and verified 2026-12-12: net8.0/net10.0 5729/5729 each, Release 0 errors; benchmark average 91.7 -> 55.0 ns/instruction (1.67x; loop 68.2 -> 44.7, calls 70.9 -> 49.1, entities 128.7 -> 99.9, bigif 146.5 -> 45.4), instruction counts and outputs unchanged. Evidence: .local/vm-speed-20261211/stage1-acceptance.json. Stage 2 implemented and verified 2026-12-12: net8.0/net10.0 5729/5729 each, Release 0 warnings/0 errors; AloeBench gained the statemachine workload (Neon generated-code shape); gain over stage 1 3-5% (loop 44 -> 41, calls 49 -> 47, entities 101 -> 99, bigif 46 -> 45 ns/instruction), none on statemachine (78 -> 79). Evidence: .local/vm-speed-20261211/stage2-acceptance.json. Stage 3 part 1 implemented and verified 2026-12-12 (consecutive instructions of one frame run in one loop; LoadLocal/StoreLocal/PushConst inline; one thread-static slot; ControlFrame a value type): net8.0/net10.0 5729/5729 each, Release 0 warnings/0 errors; AloeBench vs stage 2, 2 rounds (ns/instruction): loop-shaped base 43-46 -> 25-26, locals 41 -> 19-20, ifs 44 -> 25-27, statemachine 80-84 -> 59-61, entities 99-101 -> 82-87; Neon.AloeFrameBench playing 28.6 -> 18.5 ms/frame. Evidence: .local/vm-speed-20261211/stage3-acceptance.json. Remaining stage 3 items not started.
 Origin: CR-2026-12-09-vm-execution-speed（Neon_SDK）。Hataori task: aloe-lang-vm-execution-speed-20261211。
 Related: 0083（ロック移行）、0090（Task と tick()）、0091（直接WASMのコレクションと値。CommonLib を同時に変更中）。
 
@@ -53,6 +53,7 @@ Neon_SDK は状態遷移図から生成した Aloe を VM で実行していま�
      - 算術・比較の int 同士の場合を委譲なしで直接計算する。
      - フィールドの読み書きと参照の生存確認（`ReferenceRequireLive`）の検査を、結果を変えずに一度で済ませる。
      - よく使う命令を実行ループで直接処理する。
+     - 実装の注記（2026-12-12）: 同じフレームの命令を一つのループで続けて実行し、実行ループ・スレッド状態・フレームの取得を命令ごとではなく区切りごとに一度にします。フレーム・スレッド状態・停止・中断・割り当ての上限が変わる所では、これまでの実行ループが見ていた所と同じ所で止まります。命令の数とトレースは変わりません。
      - 段階ごとに計測し、1/5 に届いた時点で止めます。
 2. **1/5 の判定は、4つの処理の合計時間を合計命令数で割った平均で行います。** 各処理の値も記録し、どれも改善前より遅くならないことを条件にします。Neon が計測プログラムを提供する場合は、5つ目の処理として加えます。
 3. **段階3で 1/5 に届かない場合は、その時点の計測を添えて、改めて判断します。** 候補は、コンパイラによる命令の融合（例: `LoadLocal`・`LoadLocal`・`Add` を1命令にする）です。命令の融合は命令数そのものを変え、Neon が使う「命令数」の比較に影響するため、今は採りません。

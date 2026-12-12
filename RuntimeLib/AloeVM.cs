@@ -57,43 +57,60 @@ namespace Aloe.RuntimeLib
         // While a run loop executes on a thread, that thread keeps a copy of the resolved state here. Only
         // SetThreadState changes the state inside a run loop, and it keeps the copy current. Outside run loops
         // (or for another VM) the AsyncLocal is read as before, so a reused pool thread never sees a stale copy.
-        [ThreadStatic] private static AloeVm? t_fastStateOwner;
-        [ThreadStatic] private static VmThreadState? t_fastState;
+        // Stage 3: owner and state share one thread-static slot, so a lookup reads thread-local storage once.
+        private sealed class FastStateSlot
+        {
+            public AloeVm? Owner;
+            public VmThreadState? State;
+        }
 
-        private VmThreadState CurrentThreadState => ReferenceEquals(t_fastStateOwner, this)
-            ? t_fastState!
-            : _threadState.Value ?? _mainThreadState;
+        [ThreadStatic] private static FastStateSlot? t_fastSlot;
+
+        private VmThreadState CurrentThreadState
+        {
+            get
+            {
+                var slot = t_fastSlot;
+                return slot != null && ReferenceEquals(slot.Owner, this)
+                    ? slot.State!
+                    : _threadState.Value ?? _mainThreadState;
+            }
+        }
 
         private void SetThreadState(VmThreadState? state)
         {
             _threadState.Value = state;
-            if (ReferenceEquals(t_fastStateOwner, this))
-                t_fastState = state ?? _mainThreadState;
+            var slot = t_fastSlot;
+            if (slot != null && ReferenceEquals(slot.Owner, this))
+                slot.State = state ?? _mainThreadState;
         }
 
         private FastThreadStateScope EnterFastThreadState()
         {
-            var scope = new FastThreadStateScope(t_fastStateOwner, t_fastState);
-            t_fastStateOwner = this;
-            t_fastState = _threadState.Value ?? _mainThreadState;
+            var slot = t_fastSlot ??= new FastStateSlot();
+            var scope = new FastThreadStateScope(slot, slot.Owner, slot.State);
+            slot.Owner = this;
+            slot.State = _threadState.Value ?? _mainThreadState;
             return scope;
         }
 
         private readonly struct FastThreadStateScope : IDisposable
         {
+            private readonly FastStateSlot _slot;
             private readonly AloeVm? _previousOwner;
             private readonly VmThreadState? _previousState;
 
-            public FastThreadStateScope(AloeVm? previousOwner, VmThreadState? previousState)
+            public FastThreadStateScope(FastStateSlot slot, AloeVm? previousOwner, VmThreadState? previousState)
             {
+                _slot = slot;
                 _previousOwner = previousOwner;
                 _previousState = previousState;
             }
 
             public void Dispose()
             {
-                t_fastStateOwner = _previousOwner;
-                t_fastState = _previousState;
+                _slot.Owner = _previousOwner;
+                _slot.State = _previousState;
             }
         }
         private Stack<AloeValue> _valueStack => CurrentThreadState.ValueStack;
@@ -831,61 +848,141 @@ namespace Aloe.RuntimeLib
         {
             using var fastState = EnterFastThreadState();
             while (!_haltRequested && _callStack.Count > depth)
-                ExecuteOneInstruction();
+                ExecuteInstructions(int.MaxValue);
         }
 
-        private void ExecuteOneInstruction()
+        private void ExecuteOneInstruction() => ExecuteInstructions(1);
+
+        /// <summary>
+        /// Executes up to <paramref name="budget"/> instructions of the current frame and returns how many ran (at least
+        /// one). Decision 0092 stage 3: consecutive instructions of one frame run in this loop, so the run loop, the
+        /// thread-state lookup and the frame lookup are paid once per run instead of once per instruction. The loop
+        /// stops whenever the frame, the thread state, halt or a suspension changes, exactly where the caller's loop
+        /// would look at them; every instruction is still traced, counted and dispatched as before.
+        /// </summary>
+        private int ExecuteInstructions(int budget)
         {
-            _suspendCurrentInstruction = false;
-            var frame = _callStack.Peek();
-            var code = _module.Code;
-            var ip = frame.Ip;
-            var codeCount = code.Count;
-
-            if (ip < 0)
-                throw new VmException($"Instruction pointer out of range. ip={ip}, codeCount={codeCount}");
-
-            if (ip == codeCount)
+            var state = CurrentThreadState;
+            var callStack = state.CallStack;
+            var frame = callStack.Peek();
+            var executed = 0;
+            while (true)
             {
-                _callStack.Pop();
-                return;
+                executed++;
+                state.SuspendCurrentInstruction = false;
+                var code = _module.Code;
+                var ip = frame.Ip;
+                var codeCount = code.Count;
+
+                if (ip < 0)
+                    throw new VmException($"Instruction pointer out of range. ip={ip}, codeCount={codeCount}");
+
+                if (ip == codeCount)
+                {
+                    callStack.Pop();
+                    return executed;
+                }
+
+                if (ip > codeCount)
+                    throw new VmException($"Instruction pointer out of range. ip={ip}, codeCount={codeCount}");
+
+                if (frame.ExceptionHandlers.Count != 0)
+                    ExpireExceptionHandlers(frame, ip);
+
+                var instruction = code is List<Instruction> codeList ? codeList[ip] : code[ip];
+
+                // The most frequent instructions run here without the command call and the thread-state lookups of
+                // Push/Pop. When an operand is invalid they fall through to the command, which reports the error.
+                if (!TraceEnabled)
+                {
+                    var handled = false;
+                    switch (instruction.Opcode)
+                    {
+                        case EnumOpcode.LoadLocal:
+                        {
+                            var index = instruction.Operand0;
+                            var locals = frame.Locals;
+                            if ((uint)index < (uint)locals.Length)
+                            {
+                                state.ValueStack.Push(locals[index]);
+                                handled = true;
+                            }
+                            break;
+                        }
+                        case EnumOpcode.StoreLocal:
+                        {
+                            var index = instruction.Operand0;
+                            var locals = frame.Locals;
+                            var values = state.ValueStack;
+                            if ((uint)index < (uint)locals.Length && values.Count != 0)
+                            {
+                                locals[index] = values.Pop();
+                                handled = true;
+                            }
+                            break;
+                        }
+                        case EnumOpcode.PushConst:
+                        {
+                            var index = instruction.Operand0;
+                            var constants = frame.Module?.Constants;
+                            if (constants != null && (uint)index < (uint)constants.Count)
+                            {
+                                state.ValueStack.Push(constants is List<AloeValue> constantList ? constantList[index] : constants[index]);
+                                handled = true;
+                            }
+                            break;
+                        }
+                    }
+                    if (handled)
+                    {
+                        if (_haltRequested)
+                            return executed;
+                        frame.Ip = ip + 1;
+                        if (executed >= budget)
+                            return executed;
+                        continue;
+                    }
+                }
+
+                var commands = _opcodeCommands;
+                var opcodeIndex = (int)instruction.Opcode;
+                var command = (uint)opcodeIndex < (uint)commands.Length ? commands[opcodeIndex] : null;
+                if (command == null)
+                    throw new VmException($"Unknown opcode: {instruction.Opcode}");
+
+                if (TraceEnabled)
+                {
+                    lock (_outputGate)
+                        TraceWriter?.Invoke(FormatTrace(frame, in instruction));
+                }
+
+                try
+                {
+                    command.Execute(this, frame, in instruction);
+                }
+                catch (Exception exception) when (DispatchException(exception))
+                {
+                    return executed;
+                }
+
+                if (_haltRequested)
+                    return executed;
+
+                // The instruction may have switched the thread state (a task resume), so look it up again.
+                var after = CurrentThreadState;
+                var afterCalls = after.CallStack;
+                if (afterCalls.IsEmpty)
+                    return executed;
+
+                var currentTop = afterCalls.Peek();
+                var sameFrame = ReferenceEquals(currentTop, frame);
+                if (!after.SuspendCurrentInstruction && sameFrame && currentTop.Ip == ip)
+                    currentTop.Ip = ip + 1;
+
+                if (!sameFrame || !ReferenceEquals(after, state) || after.SuspendCurrentInstruction ||
+                    after.ContextSuspendRequested || executed >= budget)
+                    return executed;
             }
-
-            if (ip > codeCount)
-                throw new VmException($"Instruction pointer out of range. ip={ip}, codeCount={codeCount}");
-
-            ExpireExceptionHandlers(frame, ip);
-
-            var instruction = code[ip];
-            var commands = _opcodeCommands;
-            var opcodeIndex = (int)instruction.Opcode;
-            var command = (uint)opcodeIndex < (uint)commands.Length ? commands[opcodeIndex] : null;
-            if (command == null)
-                throw new VmException($"Unknown opcode: {instruction.Opcode}");
-
-            if (TraceEnabled)
-            {
-                lock (_outputGate)
-                    TraceWriter?.Invoke(FormatTrace(frame, in instruction));
-            }
-
-            var beforeIp = ip;
-            var beforeFrame = frame;
-            try
-            {
-                command.Execute(this, frame, in instruction);
-            }
-            catch (Exception exception) when (DispatchException(exception))
-            {
-                return;
-            }
-
-            if (_haltRequested || _callStack.IsEmpty)
-                return;
-
-            var currentTop = _callStack.Peek();
-            if (!_suspendCurrentInstruction && ReferenceEquals(currentTop, beforeFrame) && currentTop.Ip == beforeIp)
-                currentTop.Ip = beforeIp + 1;
         }
 
         public void BeginExceptionHandler(CallFrame frame, int catchIp, int exceptionTypeConstantIndex = -1)
@@ -1882,8 +1979,8 @@ namespace Aloe.RuntimeLib
                 try
                 {
                     using var fastState = EnterFastThreadState();
-                    while (!_haltRequested && !_contextSuspendRequested && !_callStack.IsEmpty && remaining-- > 0)
-                        ExecuteOneInstruction();
+                    while (!_haltRequested && !_contextSuspendRequested && !_callStack.IsEmpty && remaining > 0)
+                        remaining -= ExecuteInstructions(remaining);
                 }
                 catch (Exception exception) when (context.Binding?.Result != null && exception is not TaskDeletionSignal)
                 {
