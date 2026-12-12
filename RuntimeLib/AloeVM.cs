@@ -932,6 +932,25 @@ namespace Aloe.RuntimeLib
                             }
                             break;
                         }
+                        case EnumOpcode.Add:
+                        case EnumOpcode.Sub:
+                        case EnumOpcode.CmpEq:
+                        case EnumOpcode.CmpNe:
+                        case EnumOpcode.CmpLt:
+                        case EnumOpcode.CmpLe:
+                        case EnumOpcode.CmpGt:
+                        case EnumOpcode.CmpGe:
+                            handled = TryExecuteIntBinary(instruction.Opcode, state.ValueStack);
+                            break;
+                        case EnumOpcode.Syscall when instruction.Operand0 == (int)EnumSyscall.ReferenceRequireLive:
+                        {
+                            // Same check as the syscall, which pops the reference and pushes it back unchanged.
+                            var values = state.ValueStack;
+                            if (values.Count != 0 && values.Peek() is { IsObject: true } reference &&
+                                Heap.ContainsObject(reference.AsObjectId))
+                                handled = true;
+                            break;
+                        }
                     }
                     if (handled)
                     {
@@ -941,6 +960,30 @@ namespace Aloe.RuntimeLib
                         if (executed >= budget)
                             return executed;
                         continue;
+                    }
+
+                    // Control instructions call the same VM methods as their commands, inside the same exception
+                    // dispatch, and advance the IP by the same rule as the generic path below.
+                    if (IsInlineControl(instruction.Opcode))
+                    {
+                        try
+                        {
+                            handled = TryExecuteInlineControl(frame, ip, in instruction, state.ValueStack);
+                        }
+                        catch (Exception exception) when (DispatchException(exception))
+                        {
+                            return executed;
+                        }
+                        if (handled)
+                        {
+                            if (_haltRequested)
+                                return executed;
+                            if (frame.Ip == ip)
+                                frame.Ip = ip + 1;
+                            if (executed >= budget)
+                                return executed;
+                            continue;
+                        }
                     }
                 }
 
@@ -983,6 +1026,80 @@ namespace Aloe.RuntimeLib
                     after.ContextSuspendRequested || executed >= budget)
                     return executed;
             }
+        }
+
+        // Decision 0092 stage 3: int op int without the command call. Other operand kinds are pushed back unchanged and
+        // run through the command. Results match AddCommand/SubCommand (checked 32-bit) and ComparisonSupport.
+        private static bool TryExecuteIntBinary(EnumOpcode opcode, Stack<AloeValue> values)
+        {
+            if (values.Count < 2)
+                return false;
+            var right = values.Pop();
+            var left = values.Pop();
+            if (left.Kind == EnumValueKind.Int && right.Kind == EnumValueKind.Int)
+            {
+                var a = left.AsInt;
+                var b = right.AsInt;
+                switch (opcode)
+                {
+                    case EnumOpcode.Add:
+                    case EnumOpcode.Sub:
+                        if (a >= int.MinValue && a <= int.MaxValue && b >= int.MinValue && b <= int.MaxValue)
+                        {
+                            var result = opcode == EnumOpcode.Add ? a + b : a - b;
+                            if (result >= int.MinValue && result <= int.MaxValue)
+                            {
+                                values.Push(AloeValue.FromInt(result));
+                                return true;
+                            }
+                        }
+                        break;
+                    case EnumOpcode.CmpEq: values.Push(AloeValue.FromBool(a == b)); return true;
+                    case EnumOpcode.CmpNe: values.Push(AloeValue.FromBool(a != b)); return true;
+                    case EnumOpcode.CmpLt: values.Push(AloeValue.FromBool(a < b)); return true;
+                    case EnumOpcode.CmpLe: values.Push(AloeValue.FromBool(a <= b)); return true;
+                    case EnumOpcode.CmpGt: values.Push(AloeValue.FromBool(a > b)); return true;
+                    case EnumOpcode.CmpGe: values.Push(AloeValue.FromBool(a >= b)); return true;
+                }
+            }
+            values.Push(left);
+            values.Push(right);
+            return false;
+        }
+
+        private static bool IsInlineControl(EnumOpcode opcode)
+            => opcode is EnumOpcode.If or EnumOpcode.End or EnumOpcode.Br or EnumOpcode.BrIf
+                or EnumOpcode.Block or EnumOpcode.Loop;
+
+        private bool TryExecuteInlineControl(CallFrame frame, int ip, in Instruction instruction, Stack<AloeValue> values)
+        {
+            switch (instruction.Opcode)
+            {
+                case EnumOpcode.If:
+                    if (values.Count == 0 || !values.Peek().IsBool)
+                        return false;
+                    EnterIf(frame, ip, values.Pop().AsBool);
+                    return true;
+                case EnumOpcode.BrIf:
+                    if (values.Count == 0 || !values.Peek().IsBool)
+                        return false;
+                    if (values.Pop().AsBool)
+                        Branch(frame, instruction.Operand0);
+                    return true;
+                case EnumOpcode.End:
+                    LeaveControl(frame);
+                    return true;
+                case EnumOpcode.Br:
+                    Branch(frame, instruction.Operand0);
+                    return true;
+                case EnumOpcode.Block:
+                    EnterControl(frame, ControlFrameKind.Block, ip);
+                    return true;
+                case EnumOpcode.Loop:
+                    EnterControl(frame, ControlFrameKind.Loop, ip);
+                    return true;
+            }
+            return false;
         }
 
         public void BeginExceptionHandler(CallFrame frame, int catchIp, int exceptionTypeConstantIndex = -1)
