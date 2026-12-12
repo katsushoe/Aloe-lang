@@ -11,46 +11,59 @@ namespace Aloe.CommonLib
     {
         public EnumValueKind Kind { get; }
         private readonly object? _value;
+        // Decision 0092 stage 2: int, byte, char, bool, float, Object and Task values live in this field instead of a
+        // boxed object, so creating and reading them does not allocate. Other kinds keep using _value.
+        private readonly long _bits;
 
         private AloeValue(EnumValueKind kind, object? value)
         {
             Kind = kind;
             _value = value;
+            _bits = 0;
         }
+
+        private AloeValue(EnumValueKind kind, long bits)
+        {
+            Kind = kind;
+            _value = null;
+            _bits = bits;
+        }
+
+        private float FloatBits => BitConverter.Int32BitsToSingle((int)_bits);
 
         #region Static singletons / factories
 
         public static readonly AloeValue Null = new AloeValue(EnumValueKind.Null, null);
 
         public static AloeValue FromInt(long value)
-            => new AloeValue(EnumValueKind.Int, value);
+            => new AloeValue(EnumValueKind.Int, (long)value);
 
         public static AloeValue FromByte(byte value)
-            => new AloeValue(EnumValueKind.Byte, value);
+            => new AloeValue(EnumValueKind.Byte, (long)value);
 
         public static AloeValue FromChar(char value)
-            => new AloeValue(EnumValueKind.Char, value);
+            => new AloeValue(EnumValueKind.Char, (long)value);
 
         public static AloeValue FromFloat(double value)
-            => new AloeValue(EnumValueKind.Float, (float)value);
+            => new AloeValue(EnumValueKind.Float, (long)BitConverter.SingleToInt32Bits((float)value));
 
         public static AloeValue FromBool(bool value)
-            => new AloeValue(EnumValueKind.Bool, value);
+            => new AloeValue(EnumValueKind.Bool, value ? 1L : 0L);
 
         public static AloeValue FromString(string? value)
             => new AloeValue(EnumValueKind.String, value ?? string.Empty);
 
         /// <summary>Create a stable heap ObjectId / Handle value.</summary>
         public static AloeValue FromObject(long objectId)
-            => new AloeValue(EnumValueKind.Object, objectId);
+            => new AloeValue(EnumValueKind.Object, (long)objectId);
 
         /// <summary>Create a VM-local Task identity; liveness is checked by its owning VM.</summary>
         public static AloeValue FromTask(long taskId)
-            => taskId > 0 ? new AloeValue(EnumValueKind.Task, taskId)
+            => taskId > 0 ? new AloeValue(EnumValueKind.Task, (long)taskId)
                 : throw new ArgumentOutOfRangeException(nameof(taskId));
 
         /// <summary>Read the Task identity without treating it as an Object or numeric value.</summary>
-        public long AsTaskId => IsTask ? (long)_value!
+        public long AsTaskId => IsTask ? _bits
             : throw new VmException($"AloeValue is not Task (actual: {Kind}).");
 
         /// <summary>Create a struct value backed by immutable fields.</summary>
@@ -99,7 +112,7 @@ namespace Aloe.CommonLib
             get
             {
                 if (Kind == EnumValueKind.Int)
-                    return (long)_value!;
+                    return _bits;
 
                 throw new VmException($"AloeValue is not Int (actual: {Kind}).");
             }
@@ -110,7 +123,7 @@ namespace Aloe.CommonLib
             get
             {
                 if (Kind == EnumValueKind.Byte)
-                    return (byte)_value!;
+                    return (byte)_bits;
 
                 throw new VmException($"AloeValue is not Byte (actual: {Kind}).");
             }
@@ -121,7 +134,7 @@ namespace Aloe.CommonLib
             get
             {
                 if (Kind == EnumValueKind.Char)
-                    return (char)_value!;
+                    return (char)_bits;
 
                 throw new VmException($"AloeValue is not Char (actual: {Kind}).");
             }
@@ -132,10 +145,10 @@ namespace Aloe.CommonLib
             get
             {
                 if (Kind == EnumValueKind.Float)
-                    return (double)(float)_value!;
+                    return (double)FloatBits;
 
                 if (Kind == EnumValueKind.Int)
-                    return (double)(long)_value!;
+                    return (double)_bits;
 
                 if (Kind == EnumValueKind.Byte)
                     return AsByte;
@@ -153,7 +166,7 @@ namespace Aloe.CommonLib
             get
             {
                 if (Kind == EnumValueKind.Bool)
-                    return (bool)_value!;
+                    return _bits != 0;
 
                 throw new VmException($"AloeValue is not Bool (actual: {Kind}).");
             }
@@ -175,7 +188,7 @@ namespace Aloe.CommonLib
             get
             {
                 if (Kind == EnumValueKind.Object)
-                    return (long)_value!;
+                    return _bits;
 
                 throw new VmException($"AloeValue is not Object (actual: {Kind}).");
             }
@@ -191,11 +204,11 @@ namespace Aloe.CommonLib
 
                 // 必要なら Int/Float からの変換も許可する
                 if (Kind == EnumValueKind.Int)
-                    return (decimal)(long)_value!;
+                    return (decimal)_bits;
                 if (Kind == EnumValueKind.Byte)
                     return AsByte;
                 if (Kind == EnumValueKind.Float)
-                    return (decimal)(float)_value!;
+                    return (decimal)FloatBits;
 
                 throw new VmException($"AloeValue is not Decimal/Int/Float (actual: {Kind}).");
             }
@@ -362,7 +375,7 @@ namespace Aloe.CommonLib
                 EnumValueKind.Int => AsInt.ToString(),
                 EnumValueKind.Byte => AsByte.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 EnumValueKind.Char => AsChar.ToString(),
-                EnumValueKind.Float => ((float)_value!).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                EnumValueKind.Float => FloatBits.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 EnumValueKind.Bool => AsBool ? "true" : "false",
                 EnumValueKind.String => AsString,
                 EnumValueKind.Decimal => AsDecimal.ToString(System.Globalization.CultureInfo.InvariantCulture),

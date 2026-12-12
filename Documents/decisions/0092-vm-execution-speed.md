@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-12-11 JST
 Adopted: 2026-12-11 JST, user answer「推奨案で確定」: 1 3段階で順に提供, 2 合計の平均で判定, 3 命令の融合は段階3の後に判断 (all recommended options).
-Implementation status: stage 1 implemented and verified 2026-12-12: net8.0/net10.0 5729/5729 each, Release 0 errors; benchmark average 91.7 -> 55.0 ns/instruction (1.67x; loop 68.2 -> 44.7, calls 70.9 -> 49.1, entities 128.7 -> 99.9, bigif 146.5 -> 45.4), instruction counts and outputs unchanged. Evidence: .local/vm-speed-20261211/stage1-acceptance.json. Stages 2 and 3 not started.
+Implementation status: stage 1 implemented and verified 2026-12-12: net8.0/net10.0 5729/5729 each, Release 0 errors; benchmark average 91.7 -> 55.0 ns/instruction (1.67x; loop 68.2 -> 44.7, calls 70.9 -> 49.1, entities 128.7 -> 99.9, bigif 146.5 -> 45.4), instruction counts and outputs unchanged. Evidence: .local/vm-speed-20261211/stage1-acceptance.json. Stage 2 implemented and verified 2026-12-12: net8.0/net10.0 5729/5729 each, Release 0 warnings/0 errors; AloeBench gained the statemachine workload (Neon generated-code shape); gain over stage 1 3-5% (loop 44 -> 41, calls 49 -> 47, entities 101 -> 99, bigif 46 -> 45 ns/instruction), none on statemachine (78 -> 79). Evidence: .local/vm-speed-20261211/stage2-acceptance.json. Stage 3 not started.
 Origin: CR-2026-12-09-vm-execution-speed（Neon_SDK）。Hataori task: aloe-lang-vm-execution-speed-20261211。
 Related: 0083（ロック移行）、0090（Task と tick()）、0091（直接WASMのコレクションと値。CommonLib を同時に変更中）。
 
@@ -46,6 +46,7 @@ Neon_SDK は状態遷移図から生成した Aloe を VM で実行していま�
    - **段階2（値の表現）**
      - `AloeValue` に整数の欄を足し、int・byte・char・bool・参照（Object・Task）を箱に入れずに持ちます。float・decimal・string・struct は今のままです。
      - CommonLib の変更のため、決定0091（13c）の作業が `EnumValueKind` などを変えている間は始めず、13c-1 の commit の後に行います。
+     - 実装の注記（2026-12-12）: float も32ビットの表現のまま整数の欄に持ちます。float は32ビットの値で、等しさや大小の比較は値を取り出してから行うため、結果は変わりません。
    - **段階3（命令の処理を軽くする）**
      - `ControlFrame` を値型にする。
      - 評価スタックを配列とスタックポインタにする。
