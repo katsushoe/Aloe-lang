@@ -52,6 +52,10 @@ namespace Aloe.CommonLib.Constants
         StringArray = 25,
         // 決定0091（13c-1）: 要素がクラスのオブジェクト・interface・object・名前付きの箱の配列（直接WASMの型情報だけで使う）。
         ObjectArray = 26,
+        // 決定0091（13c-2）: List・Set・Map（直接WASMの型情報だけで使う）。要素の型は FunctionInfo の型名で表す。
+        List = 27,
+        Set = 28,
+        Map = 29,
 
         // 以降は将来拡張用（Task / Pipe / Result など）
         // Pipe   = 12,

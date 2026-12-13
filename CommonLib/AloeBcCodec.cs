@@ -19,6 +19,7 @@ namespace Aloe.CommonLib
         private const byte ConstantSection = 0x02;
         private const byte FunctionSection = 0x03;
         private const byte CodeSection = 0x04;
+        private const byte TypeNameSection = 0x06; // decision 0091 (13c-2): written only when a function has type names
 
         public static byte[] Write(Module module)
         {
@@ -35,6 +36,7 @@ namespace Aloe.CommonLib
             WriteSection(writer, FunctionSection, w => WriteFunctionSection(w, module));
             WriteSection(writer, CodeSection, w => WriteCodeSection(w, module));
             if (module.TaskTypes.Count != 0) WriteSection(writer, 0x05, w => WriteTaskSection(w, module.TaskTypes));
+            if (module.Functions.Any(f => f.HasTypeNames)) WriteSection(writer, TypeNameSection, w => WriteTypeNameSection(w, module));
             writer.Flush();
             return stream.ToArray();
         }
@@ -51,6 +53,7 @@ namespace Aloe.CommonLib
             byte[]? functionPayload = null;
             byte[]? codePayload = null;
             byte[]? taskPayload = null;
+            byte[]? typeNamePayload = null;
 
             while (stream.Position < stream.Length)
             {
@@ -84,6 +87,10 @@ namespace Aloe.CommonLib
                         if (taskPayload != null) throw DuplicateSection(sectionId);
                         taskPayload = payload;
                         break;
+                    case TypeNameSection:
+                        if (typeNamePayload != null) throw DuplicateSection(sectionId);
+                        typeNamePayload = payload;
+                        break;
                     default:
                         if (sectionId < 0x80)
                             throw new VmException($"Unsupported core AloeBC section 0x{sectionId:X2}.");
@@ -113,6 +120,8 @@ namespace Aloe.CommonLib
                     ? new FunctionInfo(f.Name, f.EntryIp, t.ParameterTypes, t.LocalTypes, t.ReturnType)
                     : new FunctionInfo(f.Name, f.EntryIp, t.LegacyParameterCount, t.LegacyLocalCount);
             }
+
+            if (typeNamePayload != null) ApplyTypeNameSection(typeNamePayload, functions);
 
             return new Module(constants, code, functions, functionData.EntryPointIndex,
                 taskPayload == null ? Array.Empty<AloeTaskTypeInfo>() : ReadTaskSection(taskPayload));
@@ -164,6 +173,44 @@ namespace Aloe.CommonLib
                 writer.Write(function.ReturnType.HasValue ? (byte)1 : (byte)0);
                 if (function.ReturnType is { } returnType) writer.Write((byte)returnType);
             }
+        }
+
+        /// <summary>Decision 0091 (13c-2): per function, a flag, then (when set) a name per local slot and the return name; "" is none.</summary>
+        private static void WriteTypeNameSection(BinaryWriter writer, Module module)
+        {
+            writer.Write(module.Functions.Count);
+            foreach (var function in module.Functions)
+            {
+                writer.Write(function.HasTypeNames ? (byte)1 : (byte)0);
+                if (!function.HasTypeNames) continue;
+                for (var slot = 0; slot < function.LocalCount; slot++)
+                    writer.Write(slot < function.LocalTypeNames.Count ? function.LocalTypeNames[slot] ?? "" : "");
+                writer.Write(function.ReturnTypeName ?? "");
+            }
+        }
+
+        private static void ApplyTypeNameSection(byte[] payload, FunctionInfo[] functions)
+        {
+            using var stream = new MemoryStream(payload, writable: false);
+            using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+            var count = ReadInt32(reader, "type name function count");
+            if (count != functions.Length) throw new VmException($"AloeBC type name count mismatch: {count} vs {functions.Length}.");
+            for (var i = 0; i < count; i++)
+            {
+                if (ReadByte(reader, "type name flag") == 0) continue;
+                if (!functions[i].HasTypeMetadata) throw new VmException("AloeBC type names need type metadata.");
+                var names = new string?[functions[i].LocalCount];
+                for (var slot = 0; slot < names.Length; slot++)
+                    names[slot] = ReadTypeName(reader);
+                functions[i] = functions[i].WithTypeNames(names, ReadTypeName(reader));
+            }
+            RequirePayloadConsumed(stream, "type name");
+        }
+
+        private static string? ReadTypeName(BinaryReader reader)
+        {
+            try { var name = reader.ReadString(); return name.Length == 0 ? null : name; }
+            catch (EndOfStreamException ex) { throw new VmException("Unexpected end of AloeBC while reading a type name.", ex); }
         }
 
         private static void WriteConstantSection(BinaryWriter writer, Module module)

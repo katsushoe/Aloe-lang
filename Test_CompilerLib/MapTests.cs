@@ -154,7 +154,7 @@ function main(args: string[]): int {
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args:string[]):int{" + statement + "return 0;}"), statement);
         Assert.Throws<VmException>(() => Run("function main(args:string[]):int{var m=[\"x\":1];return m[\"missing\"];}"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("enum A{One}enum B{One}function main(args:string[]):int{let m:map<A> = [\"x\":B.One];return 0;}"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args:string[]):int{let m:map<int> = [];return 0;}"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args:string[]):int{let m:map<int> = [];return 0;}")); // decision 0091 (13c-2)
     }
 
     [Test]

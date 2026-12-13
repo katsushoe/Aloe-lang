@@ -835,7 +835,7 @@ function main(args: string[]): int {
     {
         var bodies = new[]
         {
-            "var value = 1.5:d; return 0;", "var value = (1, 2); return 0;"
+            "var value = 1.5:d; return 0;"
         };
         foreach (var body in bodies)
         {
@@ -843,6 +843,7 @@ function main(args: string[]): int {
             Assert.DoesNotThrow(() => new AloeCompiler().Compile(source));
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(source));
         }
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var value = (1, 2); return 0; }")); // decision 0091 (13c-2)
         foreach (var body in new[] { "var value = args; return 0;", "args = args; return 0;" })
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { " + body + " }"));
         const string classSource = "class Box {} function main(args: string[]): int { return 0; }";

@@ -344,6 +344,12 @@ namespace Aloe.CompilerLib
                         var kinds = locals.Select(kind => kind!.Value).ToArray();
                         functionInfos[function.Index] = new FunctionInfo(function.Name, entryIp,
                             kinds.Take(parameterCount).ToArray(), kinds, returnKind);
+                        var localNames = Enumerable.Range(0, _nextLocalSlot) // decision 0091 (13c-2): element types of collections
+                            .Select(slot => _localTypes.TryGetValue(slot, out var localType)
+                                ? WasmCollectionName(localType, _declaredLocals.GetValueOrDefault(slot)?.ClassName) : null).ToArray();
+                        var returnName = WasmCollectionName(function.ReturnType, function.ReturnClassName);
+                        if (returnName != null || localNames.Any(name => name != null))
+                            functionInfos[function.Index] = functionInfos[function.Index].WithTypeNames(localNames, returnName);
                     }
                     else
                         functionInfos[function.Index] = new FunctionInfo(function.Name, entryIp, parameterCount, _nextLocalSlot);
@@ -1386,8 +1392,6 @@ namespace Aloe.CompilerLib
                 {
                     var list = TokenAt(position).Kind == TokenKind.LParen;
                     var set = IsSetTypeSuffixAt(position);
-                    if (list && _forWasm) throw Error(TokenAt(position), "Lists are unsupported by direct WASM.");
-                    if (set && _forWasm) throw Error(TokenAt(position), "Sets are unsupported by direct WASM.");
                     if (set && (type == ExprType.Struct || type == ExprType.Object &&
                         !IsClassOrInterface(className)))
                         throw Error(TokenAt(position), "Set currently supports primitive, string, enum and class/interface-reference values only.");
@@ -4364,8 +4368,6 @@ namespace Aloe.CompilerLib
                 {
                     var list = Check(TokenKind.LParen);
                     var set = IsSetTypeSuffixAt(_position);
-                    if (list && _forWasm) throw Error(Current, "Lists are unsupported by direct WASM.");
-                    if (set && _forWasm) throw Error(Current, "Sets are unsupported by direct WASM.");
                     if (set && (type == ExprType.Struct || type == ExprType.Object &&
                         !IsClassOrInterface(className)))
                         throw Error(Current, "Set currently supports primitive, string, enum and class/interface-reference values only.");
@@ -4509,6 +4511,9 @@ namespace Aloe.CompilerLib
                     ExprType.Object when className == "object[]" || IsWasmRecordType(className[..^2]) => EnumValueKind.ObjectArray, // decision 0091
                     _ => null
                 },
+                ExprType.Object when _forWasm && WasmCollectionName(type, className) is { } collection => // decision 0091 (13c-2)
+                    collection.StartsWith("map:", StringComparison.Ordinal) ? EnumValueKind.Map :
+                    collection.StartsWith("set:", StringComparison.Ordinal) ? EnumValueKind.Set : EnumValueKind.List,
                 _ => null
             };
 

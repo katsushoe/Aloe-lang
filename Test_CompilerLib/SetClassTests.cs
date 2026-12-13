@@ -26,7 +26,7 @@ function main(args:string[]):int {
         Assert.That(Run(source), Is.EqualTo(40));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("struct Point{field x:int;}function main(args:string[]):int{let points:Point{}={Point{x:1}};return 0;}"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args:string[]):int{let values:object{}={new Object()};return 0;}"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("class Item{}function main(args:string[]):int{let values:Item{}={new Item()};return 0;}"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("class Item{}function main(args:string[]):int{let values:Item{}={new Item()};return 0;}")); // decision 0091 (13c-2)
     }
 
     private static long Run(string source)

@@ -46,6 +46,8 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateObjectArrayHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesBoxes(module)) // decision 0091: boxes use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateBoxHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesCollections(module)) // decision 0091 (13c-2): collections use the exception layout
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateCollectionHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesTasks(module)) // decision 0090: Tasks use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateTaskHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (!NeedsStringBuilders(module, layout)) return layout;
@@ -100,6 +102,9 @@ public sealed partial class AloeWasmCompiler
         /// <summary>Set once the print imports are known.</summary>
         public int FirstHelper { get; set; }
 
+        /// <summary>The first collection helper (decision 0091, 13c-2), relative to the first helper, or -1.</summary>
+        public int Collections { get; set; } = -1;
+
         public int Offset(string text)
         {
             if (_offsets.TryGetValue(text, out var offset)) return offset;
@@ -117,6 +122,9 @@ public sealed partial class AloeWasmCompiler
         public CodeStream(ExceptionContext? exceptions) => Exceptions = exceptions;
 
         public ExceptionContext? Exceptions { get; }
+
+        /// <summary>The first collection scratch local (decision 0091, 13c-2), or -1.</summary>
+        public int CollectionScratch { get; set; } = -1;
     }
 
     /// <summary>An open WASM block. Synthetic frames do not exist in AloeBC, so branches skip them.</summary>
@@ -128,7 +136,7 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesExceptions(Module module)
         => module.Code.Any(i => i.Opcode is EnumOpcode.TryBegin or EnumOpcode.StructCreate || IsSyscall(i, EnumSyscall.ExceptionThrow)) ||
            module.Functions.Any(f => f.ReturnType == EnumValueKind.Struct || f.LocalTypes.Contains(EnumValueKind.Struct)) ||
-           UsesObjects(module);
+           UsesObjects(module) || UsesCollections(module);
 
     private static bool IsSyscall(Instruction instruction, EnumSyscall syscall)
         => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 == (int)syscall;
