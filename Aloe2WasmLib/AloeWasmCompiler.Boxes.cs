@@ -45,6 +45,7 @@ public sealed partial class AloeWasmCompiler
     {
         EnumValueKind.Int => "int", EnumValueKind.Float => "float", EnumValueKind.Bool => "bool",
         EnumValueKind.Byte => "byte", EnumValueKind.Char => "char", EnumValueKind.String => "string",
+        EnumValueKind.Decimal => "decimal", // decision 0091 (13c-3)
         _ => throw new NotSupportedException($"Direct WASM does not support {kind} boxes.")
     };
 
@@ -52,24 +53,30 @@ public sealed partial class AloeWasmCompiler
     {
         "int" => EnumValueKind.Int, "float" => EnumValueKind.Float, "bool" => EnumValueKind.Bool,
         "byte" => EnumValueKind.Byte, "char" => EnumValueKind.Char, "string" => EnumValueKind.String,
+        "decimal" => EnumValueKind.Decimal, // decision 0091 (13c-3)
         _ => throw new NotSupportedException($"Direct WASM does not support {descriptor} primitive casts.")
     };
 
-    /// <summary>The first box helper, relative to the first helper; for each kind of BoxKinds: box, unbox, test.</summary>
+    /// <summary>The first box helper, relative to the first helper; for each of Kinds: box, unbox, test.</summary>
     private sealed class BoxContext
     {
         public int FirstHelper { get; init; }
-        public int Box(EnumValueKind kind) => FirstHelper + Array.IndexOf(BoxKinds, kind) * 3;
+
+        /// <summary>BoxKinds, and decimal in modules that use decimals (decision 0091, 13c-3).</summary>
+        public EnumValueKind[] Kinds { get; init; } = BoxKinds;
+
+        public int Box(EnumValueKind kind) => Array.IndexOf(Kinds, kind) is >= 0 and var index ? FirstHelper + index * 3
+            : throw new NotSupportedException($"Direct WASM does not support {kind} boxes.");
         public int Unbox(EnumValueKind kind) => Box(kind) + 1;
         public int Test(EnumValueKind kind) => Box(kind) + 2;
     }
 
-    private static (int[] Parameters, int? Result, Action<Stream> Body)[] CreateBoxHelpers(ExceptionContext context, int firstHelper)
+    private static (int[] Parameters, int? Result, Action<Stream> Body)[] CreateBoxHelpers(ExceptionContext context, int firstHelper, bool decimals)
     {
-        context.Boxes = new BoxContext { FirstHelper = firstHelper };
+        context.Boxes = new BoxContext { FirstHelper = firstHelper, Kinds = decimals ? BoxKinds.Append(EnumValueKind.Decimal).ToArray() : BoxKinds };
         var record = NullableReference(RecordType);
         var helpers = new List<(int[], int?, Action<Stream>)>();
-        foreach (var kind in BoxKinds)
+        foreach (var kind in context.Boxes.Kinds)
         {
             var name = BoxTypeName(kind);
             var type = ToWasmValueType(kind);
@@ -119,6 +126,7 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Int: s.WriteByte(0x42); WriteS64(s, 0); break;
             case EnumValueKind.Float: s.WriteByte(0x43); WriteF32(s, 0); break;
             case EnumValueKind.String: s.Write(new byte[] { 0xD0, StringType }); break;
+            case EnumValueKind.Decimal: EmitDecimalConstant(s, 0m); break; // decision 0091 (13c-3)
             default: EmitI32(s, 0); break;
         }
     }

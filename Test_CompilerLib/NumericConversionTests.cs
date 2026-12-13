@@ -125,8 +125,8 @@ public sealed partial class Aloe2WasmTests
 
     [TestCase("let value: decimal = to_decimal(1);")]
     [TestCase("let value: int = to_int(1.5:d);")]
-    public void DecimalConversions_AreRejectedByDirectWasm(string statement)
-        => Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(
+    public void DecimalConversions_CompileForDirectWasm(string statement) // decision 0091 (13c-3)
+        => Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(
             $"function main(args: string[]): int {{ {statement} return 0; }}"));
 
     [Test]

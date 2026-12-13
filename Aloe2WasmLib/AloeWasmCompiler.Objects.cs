@@ -195,6 +195,7 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Bool or EnumValueKind.Byte or EnumValueKind.Char:
                 s.Write(new byte[] { 0xFB, 0x16, I31 }); EmitGc(s, 0x1E); break; // ref.cast i31, i31.get_u
             case EnumValueKind.String: EmitGc(s, 0x16, StringType); break; // ref.cast: an unassigned string field traps (the VM fails too)
+            case EnumValueKind.Decimal: EmitGc(s, 0x16, DecimalType); break;
             case EnumValueKind.Object or EnumValueKind.Struct or EnumValueKind.Task: EmitGc(s, 0x17, RecordType); break;
             case var array when IsArray(array): EmitGc(s, 0x17, ArrayType(array)); break;
             default: throw new NotSupportedException($"Direct WASM does not support {kind} fields.");

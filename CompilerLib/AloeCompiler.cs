@@ -4494,6 +4494,7 @@ namespace Aloe.CompilerLib
                 ExprType.Bool => EnumValueKind.Bool,
                 ExprType.Byte => EnumValueKind.Byte,
                 ExprType.Char => EnumValueKind.Char,
+                ExprType.Decimal when _forWasm => EnumValueKind.Decimal, // decision 0091 (13c-3)
                 ExprType.String when _forWasm => EnumValueKind.String,
                 ExprType.Struct when _forWasm => EnumValueKind.Struct, // exception values only (decision 0082)
                 ExprType.Task when _forWasm => EnumValueKind.Task, // decision 0090 (13b)

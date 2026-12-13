@@ -28,7 +28,7 @@ public sealed partial class AloeWasmCompiler
         // Reuse stack-type validation to discover only the typed output imports used by this module.
         var printImports = new List<HostImport>();
         for (var i = 0; i < module.Functions.Count; i++)
-            EmitFunctionBody(new CodeStream(layout.Exceptions) { CollectionScratch = 0 }, module, i, printImports, collectPrintImports: true);
+            EmitFunctionBody(new CodeStream(layout.Exceptions) { CollectionScratch = 0, DecimalScratch = 0 }, module, i, printImports, collectPrintImports: true);
         if (layout.Exceptions != null) layout.Exceptions.FirstHelper = printImports.Count + module.Functions.Count;
 
         using var output = new MemoryStream();
@@ -85,6 +85,7 @@ public sealed partial class AloeWasmCompiler
             (layout.Exceptions == null ? 0 : layout.Exceptions.JsTag >= 0 ? 2 : 1)));
         if (layout.UsesReferences) WriteGcTypes(s);
         if (layout.Exceptions != null) WriteExceptionGcTypes(s);
+        if (UsesDecimals(module)) WriteDecimalGcType(s); // decision 0091 (13c-3)
         foreach (var f in module.Functions)
         {
             s.WriteByte(0x60);
@@ -221,9 +222,12 @@ public sealed partial class AloeWasmCompiler
             var usesLog = Enumerable.Range(function.EntryIp, functionEnd - function.EntryIp).Any(ip => IsSyscall(module.Code[ip], EnumSyscall.LogWrite));
             var stamps = layout.Exceptions?.Tasks == null ? 0 : records - 1; // decision 0090: one per try
             var collectionScratch = NeedsCollectionScratch(module, function.EntryIp, functionEnd);
-            WriteLocals(body, function, usesScratch, usesFloat, records, usesLog, stamps, collectionScratch);
+            var decimalScratch = UsesDecimals(module);
+            WriteLocals(body, function, usesScratch, usesFloat, records, usesLog, stamps, collectionScratch, decimalScratch);
             var firstRecord = function.LocalCount + (usesScratch ? 2 : 0) + (usesFloat ? 7 : 0);
             if (collectionScratch) body.CollectionScratch = firstRecord + records + (usesLog ? 1 : 0) + stamps;
+            if (decimalScratch)
+                body.DecimalScratch = firstRecord + records + (usesLog ? 1 : 0) + stamps + (collectionScratch ? CollectionScratchTypes.Length : 0);
             EmitFunctionBody(body, module, functionIndex, printImports, firstRecord: firstRecord, textScratch: firstRecord + records,
                 firstStamp: firstRecord + records + (usesLog ? 1 : 0));
             if (layout.Exceptions != null) body.WriteByte(0x00); // unreachable: every path has returned or thrown
@@ -240,7 +244,7 @@ public sealed partial class AloeWasmCompiler
 
     private static bool IsNumericConversion(Instruction instruction) => instruction.Opcode == EnumOpcode.Syscall &&
         instruction.Operand0 is (int)EnumSyscall.NumericToInt or (int)EnumSyscall.NumericToFloat or
-            (int)EnumSyscall.NumericToByte or (int)EnumSyscall.NumericToChar;
+            (int)EnumSyscall.NumericToByte or (int)EnumSyscall.NumericToChar or (int)EnumSyscall.NumericToDecimal;
 
     /// <summary>
     /// Decision 0080 without decimal: integer targets truncate toward zero (i64.trunc_f32_s traps beyond i64) and
@@ -288,7 +292,7 @@ public sealed partial class AloeWasmCompiler
     private static bool IsBitwise(EnumOpcode opcode) => opcode is EnumOpcode.BitAnd or EnumOpcode.BitOr
         or EnumOpcode.BitXor or EnumOpcode.BitNot or EnumOpcode.BitShiftLeft or EnumOpcode.BitShiftRight;
 
-    private static void WriteLocals(Stream s, FunctionInfo f, bool usesScratch, bool usesFloat, int records, bool usesText = false, int stamps = 0, bool collectionScratch = false)
+    private static void WriteLocals(Stream s, FunctionInfo f, bool usesScratch, bool usesFloat, int records, bool usesText = false, int stamps = 0, bool collectionScratch = false, bool decimalScratch = false)
     {
         var nonParameters = f.LocalTypes.Skip(f.ParameterCount).ToArray();
         var groups = new List<(uint Count, int Type)>();
@@ -309,6 +313,7 @@ public sealed partial class AloeWasmCompiler
         if (usesText) groups.Add((1, NullableReference(StringType))); // the text passed to aloe.log
         if (stamps > 0) groups.Add(((uint)stamps, I64)); // the clock value at each try (decision 0090)
         if (collectionScratch) groups.AddRange(CollectionScratchTypes.Select(type => (1u, type))); // decision 0091 (13c-2)
+        if (decimalScratch) groups.Add((1, NullableReference(DecimalType))); // decision 0091 (13c-3)
         WriteU32(s, (uint)groups.Count);
         foreach (var g in groups)
         {
@@ -385,6 +390,7 @@ public sealed partial class AloeWasmCompiler
                 case EnumOpcode.Mul:
                 case EnumOpcode.Div:
                 case EnumOpcode.Mod:
+                    if (TryEmitDecimalBinary(s, ins.Opcode, stack)) break; // decision 0091 (13c-3)
                     if (TryEmitReferenceBinary(s, ins.Opcode, stack, firstHelper)) break;
                     if (stack.Count >= 2 &&
                         (stack.Peek() == EnumValueKind.Float || stack.ElementAt(1) == EnumValueKind.Float))
@@ -399,6 +405,8 @@ public sealed partial class AloeWasmCompiler
                 case EnumOpcode.BitShiftLeft:
                 case EnumOpcode.BitShiftRight:
                     EmitBitwise(s, stack, ins.Opcode, function.LocalTypes.Count); break;
+                case EnumOpcode.CmpEq or EnumOpcode.CmpNe or EnumOpcode.CmpLt or EnumOpcode.CmpLe or EnumOpcode.CmpGt or EnumOpcode.CmpGe
+                    when TryEmitDecimalBinary(s, ins.Opcode, stack): break; // decision 0091 (13c-3)
                 case EnumOpcode.CmpEq or EnumOpcode.CmpNe when TryEmitReferenceBinary(s, ins.Opcode, stack, firstHelper): break;
                 case EnumOpcode.CmpEq: EmitCompare(s, stack, 0x51, 0x46, "CmpEq", function.LocalTypes.Count); break;
                 case EnumOpcode.CmpNe: EmitCompare(s, stack, 0x52, 0x47, "CmpNe", function.LocalTypes.Count); break;
@@ -457,6 +465,11 @@ public sealed partial class AloeWasmCompiler
                         if (stack.Count == 0) throw new InvalidOperationException("Print requires a scalar or string argument.");
                         var kind = stack.Pop();
                         EnsureValueType(kind, "print argument");
+                        if (kind == EnumValueKind.Decimal)
+                        {
+                            EmitDecimalHelper(s, DecToString); // decision 0091 (13c-3)
+                            kind = EnumValueKind.String;
+                        }
                         if (kind == EnumValueKind.Task)
                         {
                             EmitTaskText(s, firstRecord, firstHelper);
@@ -496,6 +509,8 @@ public sealed partial class AloeWasmCompiler
                         // so these barriers have no state to commit, drain, or collect.
                         break;
                     }
+                    if (IsNumericConversion(ins) && TryEmitDecimalConversion(s, stack, (EnumSyscall)ins.Operand0, function.LocalTypes.Count))
+                        break; // decision 0091 (13c-3)
                     if (ins.Operand0 is (int)EnumSyscall.NumericToInt or (int)EnumSyscall.NumericToFloat or
                         (int)EnumSyscall.NumericToByte or (int)EnumSyscall.NumericToChar)
                     {
@@ -579,6 +594,8 @@ public sealed partial class AloeWasmCompiler
                 s.WriteByte(0x43); WriteF32(s, (float)value.AsFloat); stack.Push(EnumValueKind.Float); break;
             case EnumValueKind.String:
                 EmitStringConstant(s, module, index, stack); break;
+            case EnumValueKind.Decimal: // decision 0091 (13c-3)
+                EmitDecimalConstant(s, value.AsDecimal); stack.Push(EnumValueKind.Decimal); break;
             default:
                 throw new NotSupportedException($"aloe2wasm v0.1 does not support {value.Kind} constants.");
         }
@@ -1019,6 +1036,7 @@ public sealed partial class AloeWasmCompiler
         EnumValueKind.Byte => 0x7F, // i32, zero-extended byte
         EnumValueKind.Char => 0x7F, // i32, zero-extended UTF-16 code unit
         EnumValueKind.String => NullableReference(StringType),
+        EnumValueKind.Decimal => NullableReference(DecimalType), // decision 0091 (13c-3)
         EnumValueKind.Struct or EnumValueKind.Object or EnumValueKind.Task => NullableReference(RecordType),
         _ when IsArray(kind) => NullableReference(ArrayType(kind)),
         _ when IsCollection(kind) => NullableReference(RecordType), // decision 0091 (13c-2)
