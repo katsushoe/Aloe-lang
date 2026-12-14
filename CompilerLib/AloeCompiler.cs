@@ -2534,6 +2534,7 @@ namespace Aloe.CompilerLib
                 EnterScope();
                 var itemLocal = DeclareLocal(itemName, elementType, GetPipeElementClassName(source.ClassName));
                 var hasValueSlot = _nextLocalSlot++;
+                _localTypes[hasValueSlot] = ExprType.Bool; // typed for direct WASM (decision 0093)
 
                 Emit(EnumOpcode.LoadLocal, source.Slot);
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.PipeTryRead);
@@ -2812,6 +2813,7 @@ namespace Aloe.CompilerLib
                         else
                         {
                             outputSlot = _nextLocalSlot++;
+                            _localTypes[outputSlot] = ExprType.Object; // typed for direct WASM (decision 0093)
                             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(filter.OutputPipeType)));
                             EmitIntConstant(-1); // unbounded intermediate pipe
                             Emit(EnumOpcode.Syscall, (int)EnumSyscall.PipeCreate);
@@ -4050,6 +4052,7 @@ namespace Aloe.CompilerLib
                     if (Check(TokenKind.Comma))
                         throw Error(Current, "pipe<T>.create accepts at most one capacity argument.");
                     capacitySlot = _nextLocalSlot++;
+                    _localTypes[capacitySlot.Value] = ExprType.Int; // typed for direct WASM (decision 0093)
                     Emit(EnumOpcode.StoreLocal, capacitySlot.Value);
                 }
                 Expect(TokenKind.RParen);
@@ -4500,6 +4503,7 @@ namespace Aloe.CompilerLib
                 ExprType.Task when _forWasm => EnumValueKind.Task, // decision 0090 (13b)
                 ExprType.Object when _forWasm && IsWasmObjectType(className) => EnumValueKind.Object, // decision 0089 (13a)
                 ExprType.Object when _forWasm && (className == null || TryGetNamedBoxType(className, out _)) => EnumValueKind.Object, // object and boxes (decision 0091)
+                ExprType.Object when _forWasm && IsPipeTypeName(className) => EnumValueKind.Object, // pipes (decision 0093)
                 ExprType.Object when _forWasm && className?.EndsWith("[]", StringComparison.Ordinal) == true &&
                     TryGetArrayElementType(className, out var element) => element switch
                 {

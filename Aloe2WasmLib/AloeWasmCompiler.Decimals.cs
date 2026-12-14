@@ -149,7 +149,7 @@ public sealed partial class AloeWasmCompiler
         I32WrapI64 = 0xA7, I64ExtendI32U = 0xAD, I64ExtendI32S = 0xAC;
 
     /// <summary>A small structured emitter for the decimal helpers.</summary>
-    private sealed class Asm
+    private sealed partial class Asm
     {
         private readonly Stream _s;
         public Asm(Stream s) => _s = s;

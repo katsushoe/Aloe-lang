@@ -52,6 +52,8 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { GcTypes = layout.GcTypes + 1, Helpers = layout.Helpers.Concat(CreateDecimalHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesTasks(module)) // decision 0090: Tasks use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateTaskHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesPipes(module)) // decision 0093: the pipe scheduler uses the object layout
+                layout = layout with { Helpers = layout.Helpers.Concat(CreatePipeHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (!NeedsStringBuilders(module, layout)) return layout;
             return layout with { Helpers = layout.Helpers.Concat(StringBuilderHelpers).ToArray(), StringBuilders = layout.Helpers.Length };
         }
@@ -110,6 +112,9 @@ public sealed partial class AloeWasmCompiler
         /// <summary>The first decimal helper (decision 0091, 13c-3), relative to the first helper, or -1.</summary>
         public int Decimals { get; set; } = -1;
 
+        /// <summary>The pipe scheduler (decision 0093), or null.</summary>
+        public PipeContext? Pipes { get; set; }
+
         public int Offset(string text)
         {
             if (_offsets.TryGetValue(text, out var offset)) return offset;
@@ -133,10 +138,17 @@ public sealed partial class AloeWasmCompiler
 
         /// <summary>The decimal scratch local (decision 0091, 13c-3), or -1.</summary>
         public int DecimalScratch { get; set; } = -1;
+
+        /// <summary>The anyref scratch local of PipeTryRead (decision 0093), or -1.</summary>
+        public int PipeScratch { get; set; } = -1;
+
+        /// <summary>An empty stream with the same context and scratch locals.</summary>
+        public CodeStream Fork() => new(Exceptions) { CollectionScratch = CollectionScratch, DecimalScratch = DecimalScratch, PipeScratch = PipeScratch };
     }
 
     /// <summary>An open WASM block. Synthetic frames do not exist in AloeBC, so branches skip them.</summary>
-    private readonly record struct ControlFrame(int Height, bool Synthetic = false, int CaughtLocal = -1);
+    /// <summary>Kind (pipe modules, decision 0093): 1 for an IF, 2 for an IF after its ELSE.</summary>
+    private readonly record struct ControlFrame(int Height, bool Synthetic = false, int CaughtLocal = -1, int Kind = 0);
 
     /// <summary>IsCleanup: a finally handler of a Task module; Stamp: the clock local of its try (decision 0090).</summary>
     private sealed record CatchClause(int Local, string? Descriptor, bool IsFirst, bool IsCleanup = false, int Stamp = 0);
@@ -144,7 +156,7 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesExceptions(Module module)
         => module.Code.Any(i => i.Opcode is EnumOpcode.TryBegin or EnumOpcode.StructCreate || IsSyscall(i, EnumSyscall.ExceptionThrow)) ||
            module.Functions.Any(f => f.ReturnType == EnumValueKind.Struct || f.LocalTypes.Contains(EnumValueKind.Struct)) ||
-           UsesObjects(module) || UsesCollections(module) || UsesDecimals(module);
+           UsesObjects(module) || UsesCollections(module) || UsesDecimals(module) || UsesPipes(module);
 
     private static bool IsSyscall(Instruction instruction, EnumSyscall syscall)
         => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 == (int)syscall;
@@ -255,6 +267,10 @@ public sealed partial class AloeWasmCompiler
     {
         EmitSyntheticEnd(s, controls, stack); // the handler block, or the previous clause
         if (clause.IsFirst) EmitLocal(s, 0x21, clause.Local);
+        if (clause.IsFirst && Exceptions(s)?.Pipes is { } pipes) // decision 0093: the depth at the try
+        {
+            EmitLocal(s, 0x20, clause.Stamp); EmitGlobal(s, 0x24, pipes.SyncDepth);
+        }
         var tasks = Exceptions(s)?.Tasks;
         if (clause.Descriptor == null && (tasks == null || clause.IsCleanup)) s.WriteByte(0x02);
         else

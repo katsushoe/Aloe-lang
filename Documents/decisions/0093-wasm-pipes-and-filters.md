@@ -1,0 +1,78 @@
+# 0093 直接WASMの pipe と filter（W16）
+
+Status: Accepted
+Date: 2026-12-14 JST
+Adopted: 2026-12-14 JST, user answers: 1「JSPIで切り替え」, 2「文字列・バイト列から」 (both recommended options).
+Related: 0068（Result<T> と filter の出力）、0082（直接WASMの例外）、0089（直接WASMの Object・参照）、0090（直接WASMの Task）、0091（直接WASMのコレクションと値）
+Rubric: W16（pipe・filter pipelineのlowering）。
+
+## 問題
+
+直接WASMでは、pipe と filter を使う関数は変換できません。W16 は、pipe の生成・書き込み・読み取り・close、`foreach` による読み取り、利用者の filter（`filter 名前 { in; out; bound(input, output) {...} }`）と標準 filter の結合（`source |: f | result`、`source | filter(f) | result`）を、VMと同じ結果で直接WASMへ変換することを求めています。
+
+## 調査結果（2026-12-14、develop fe20155）
+
+- **pipe（VM）**: `pipe<T>.create()` は容量なし、`create(n)` は容量 n の待ち行列です（`PipeState`）。書き込みは型を検査し、close 後の書き込みは VmException です。読み取り（`foreach`・`tryRead`）は値がなく close されていなければ待ちます。
+- **filter の実行（VM）**: 結合した filter は、入力 pipe に値が書かれるか close されたときに実行待ちになる、独立した実行文脈（`VmExecutionContext`）です。今の文脈が読み取りか書き込みで待つと、スケジューラーが次の文脈を動かします。すべての文脈が待つと「Pipe scheduler deadlock」の VmException です。
+- **実行の順序（実測）**:
+  - 容量なしで「全部書く→close→読む」場合、filter は main が読み取りで待ってから動きます（`w1 w2 close fin1 fin2 main…`）。
+  - 容量 1 の場合、main は書き込みの途中で待ち、filter と交互に動きます（`w1 w2 fin1 w3 fin2 close main2 fin3 main4 main6`）。
+  - つまり、VM と同じ順序を出すには、main と filter の両方を **関数の途中で止めて、あとで同じ場所から再開** できなければなりません。
+- **標準 filter**: 約50種あります。文字列の変換（tolower、trim、camelcase、urlencode、htmlspecialchars など）、バイト列（bin2hex、base64、utf8）、ハッシュ（sha1、sha256、md4、crc32）、AES-GCM、JSON、CSV、parse_str、number_format、sort・shuffle（.NET と同じ乱数列が要る）、zip・tar、条件・switch・while・map の段です。
+- **Result<T>**: 決定0068 の Result filter（出力が `pipe<Result<T>>`、失敗の転送、`unwrap`）も pipe の上に作られています。
+- **WASM の再開の手段**: 実行環境の Node 26 は JSPI（`WebAssembly.Suspending` / `promising`）を標準で持ちます。JSPI は Chrome 137 以降も持ちますが、Safari はまだ持ちません。WASM の stack switching 提案は、Node では実験用のフラグが要ります。
+
+## 選択肢
+
+1. **JSPI で文脈を切り替える（推奨）。** main と各 filter を WASM の別々の呼び出しとして始め、待つときは Suspending の import で止めます。どの文脈を次に動かすかは WASM の中にVMと同じ待ち行列で持ち、ホスト側の glue は「止める・再開する」だけにします。VM と同じ順序・同じ deadlock の検出になります。代わりに、pipe を使うモジュールは JSPI のあるホスト（Node 24 以降、Chrome 137 以降）が必要で、`_start` の呼び出しが非同期になります。pipe を使わないモジュールは今のままです。
+2. **コンパイラが関数を再開できる状態機械に書き換える。** どの環境でも動き、VM と同じ順序になりますが、pipe の操作を含む関数とそれを呼ぶ関数をすべて、局所変数の保存と再開位置への分岐に書き換える必要があり、実装量が最も大きくなります。
+3. **filter を出力の読み取り時に最後まで実行する（簡略化）。** 容量なしの pipe で「全部書く→close→読む」形だけを VM と同じ順序で扱い、容量付きの pipe や途中で読み取る形はコンパイルエラーにします。実装は最も小さいですが、受入条件（VM と同じ出力）を満たす範囲が狭くなります。
+
+標準 filter の範囲は、別に決めます。
+
+- **(a) 文字列・バイト列の変換を先に入れ、ハッシュ・AES・JSON・CSV・sort・shuffle・zip・tar・条件の段は後の段階にする（推奨）。** 後の段階の filter は、直接WASMではコンパイルエラーにします。
+- (b) 標準 filter をすべて一度に入れる。
+
+## ユーザーの決定
+
+1. **JSPI で文脈を切り替えます**（ユーザー決定）。
+   - 不採用：状態機械への書き換え。どの環境でも動きますが、実装量が最も大きくなります。
+   - 不採用：最後まで実行する簡略化。容量付きの pipe などで VM と同じ出力になりません。
+2. **標準 filter は文字列・バイト列の変換から入れます**（ユーザー決定）。ハッシュ・AES・JSON・CSV・sort・shuffle・zip・tar・条件の段は後の段階とし、それまで直接WASMではコンパイルエラーにします。
+   - 不採用：すべて一度に入れる。実装と試験の量が大きくなります。
+
+## 受入（実装時）
+
+pipe の生成・書き込み・読み取り・close、容量の有無、close 後の書き込みの失敗、deadlock の検出、利用者の filter の結合と連結、採用した範囲の標準 filter について、VM と直接WASM の出力が同じになること。pipe を使わないモジュールの出力が変わらないこと。既存の試験がすべて通ること。
+
+## 実装の状況
+
+### 第1段（2026-12-14、実装・検証済み、未コミット）
+
+- **範囲**: pipe の生成（容量の有無）・書き込み・close・読み取り（`foreach`）、利用者の filter の結合と連結、deadlock の検出。
+- **実装**: `Aloe2WasmLib/AloeWasmCompiler.Pipes.cs`。
+  - 実行待ち行列・待ち行列・文脈は WASM の GC 配列で持ち、VM の `EnqueueContext`・`SchedulePipeFilters`・`WakeOnePipe*` と同じ規則で動かします。
+  - 各 AloeBC 命令の WASM の前で quantum を1つ数えます。命令を1024個実行すると次の文脈へ移ります。
+    - IF の条件が偽のときの END、ELSE の後の END も、VM と同じく数えます。
+    - 待ちのあと再実行する命令は、もう一度数えます。
+    - 同期呼び出し（プロパティgetter、interface のプロパティ、static メンバー）の中は数えません。その中で待つ操作は VM と同じ VmException です。try の入口で深さを保存し、catch で戻します。
+  - ホストとの約束:
+    - `aloe.pipe_switch(self, next)`（`WebAssembly.Suspending`）で切り替えます。
+    - `aloe.pipe_deadlock(stalled, readers, writers)` は VM と同じメッセージの Error を投げます。
+    - `aloe_pipe_context(id)` を `WebAssembly.promising` で呼んで filter を始めます。
+    - `_start` は main を実行し、ほかの文脈がなくなるまで実行し、最後に deadlock を検査します。
+    - glue は `AloeWasmCompiler.PipeSchedulerScript` です。
+- **コンパイラ**: pipe の局所変数と、foreach・pipeline・容量が使う隠れた局所変数に、直接WASM 用の型を付けました。
+- **試験**: `Test_CompilerLib/WasmPipeTests.cs`。次の点で、VM と直接WASM の出力・順序が同じことを確かめます。
+  - 容量なし・容量1
+  - main の後の filter
+  - 2段の連結と quantum をまたぐ交互実行
+  - 文字列、close 後の書き込み、容量の誤り
+  - 呼び出しと同期メンバー
+  - deadlock のメッセージ
+  - filter の例外の失敗
+- **まだ対応しないもの（コンパイルエラー）**: 標準 filter、`pipe<Result<T>>` と Result filter、コレクションの pipe、Task との併用。
+
+### 第2段（未着手）
+
+文字列・バイト列の標準 filter です。.NET と同じ結果になる文字列処理（`ToLowerInvariant` などの Unicode の変換、`Regex.Escape`、URL・HTML の変換）を WASM の中に作る必要があります。
