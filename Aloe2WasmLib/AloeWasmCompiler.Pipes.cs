@@ -78,6 +78,9 @@ function createAloePipeScheduler() {
         public int WaitRead, WaitWrite, WakeReader, WakeWriter, WakeAllReaders, WakeAllWriters;
         public int Create, Write, Close, TryRead, Bind, Entry, Main;
         public List<int> Filters { get; } = new();
+        /// <summary>The standard filters the module binds (decision 0093 part 2).</summary>
+        public List<int> Builtins { get; } = new();
+        public int BindBuiltin = -1, BuiltinRun = -1;
         public int SwitchImport = -1, DeadlockImport = -1, ImportCount;
     }
 
@@ -125,7 +128,12 @@ function createAloePipeScheduler() {
         {
             if (!IsSyscall(module.Code[ip], EnumSyscall.PipeBindFilter) || module.Code[ip - 1].Opcode != EnumOpcode.PushConst) continue;
             var index = (int)module.Constants[module.Code[ip - 1].Operand0].AsInt;
-            if (index < 0 || p.Filters.Contains(index)) continue;
+            if (index < 0)
+            {
+                if (!p.Builtins.Contains(index)) p.Builtins.Add(index);
+                continue;
+            }
+            if (p.Filters.Contains(index)) continue;
             var filter = module.Functions[index];
             if (filter.ParameterCount != 2 || filter.ParameterTypes.Any(t => t != EnumValueKind.Object))
                 throw new NotSupportedException($"Filter function '{filter.Name}' must take its input and output pipes.");
@@ -288,6 +296,7 @@ function createAloePipeScheduler() {
             .Get(0).Item(PipeFilters).AsRecord().Get(3).H(p.QPush)
             .Get(0).Item(PipeClosed).AsInt31().Get(0).Item(PipeValues).AsRecord().H(p.QCount).Op(I32Or).If(b => b.Get(0).H(p.Schedule)),
             rec);
+        AddStandardFilterHelpers(context, p, (parameters, result, body, locals) => Add(parameters, result, body, locals));
         // Entry(id): runs a filter context to its end (the host calls it through WebAssembly.promising) and returns the
         // id of the context to run next. context 1, i 2, next 3
         p.Entry = Add(new[] { I32 }, I32, a => a
@@ -296,6 +305,8 @@ function createAloePipeScheduler() {
             .SetFlag(1, CtxStarted)
             .Raw(s => EmitTrapOnAloeException(s, () =>
             {
+                if (p.BuiltinRun >= 0)
+                    new Asm(s).Get(1).Item(CtxFunction).AsInt31().I32(0).Op(I32LtS).If(c => c.Get(1).H(p.BuiltinRun));
                 foreach (var filter in p.Filters)
                 {
                     new Asm(s).Get(1).Item(CtxFunction).AsInt31().I32(filter).Op(I32Eq).If(c =>
@@ -420,7 +431,21 @@ function createAloePipeScheduler() {
             case EnumSyscall.PipeBindFilter:
             {
                 var index = ConstantInt(module, module.Code[ip - 1]);
-                if (index < 0) throw new NotSupportedException("Direct WASM does not yet support standard filters (decision 0093).");
+                if (index < 0)
+                {
+                    if (!WasmStandardFilters.Contains(index))
+                        throw new NotSupportedException($"Direct WASM does not yet support this standard filter ({index}) (decision 0093).");
+                    var parameterized = index is -7 or -8 or -9 or -10;
+                    RequirePop(stack, EnumValueKind.Int, "PipeBindFilter");
+                    if (parameterized) RequirePop(stack, EnumValueKind.String, "PipeBindFilter");
+                    RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
+                    RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
+                    s.WriteByte(0x1A); // drop the function index; it is known here
+                    if (!parameterized) s.Write(new byte[] { 0xD0, StringType });
+                    EmitI32(s, index);
+                    EmitCallHelper(s, pipes.BindBuiltin);
+                    return true;
+                }
                 RequirePop(stack, EnumValueKind.Int, "PipeBindFilter");
                 RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
                 RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");

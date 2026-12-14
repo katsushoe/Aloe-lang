@@ -47,7 +47,7 @@ pipe の生成・書き込み・読み取り・close、容量の有無、close �
 
 ## 実装の状況
 
-### 第1段（2026-12-14、実装・検証済み、未コミット）
+### 第1段（2026-12-14、実装・検証済み、949c807）
 
 - **範囲**: pipe の生成（容量の有無）・書き込み・close・読み取り（`foreach`）、利用者の filter の結合と連結、deadlock の検出。
 - **実装**: `Aloe2WasmLib/AloeWasmCompiler.Pipes.cs`。
@@ -71,8 +71,23 @@ pipe の生成・書き込み・読み取り・close、容量の有無、close �
   - 呼び出しと同期メンバー
   - deadlock のメッセージ
   - filter の例外の失敗
-- **まだ対応しないもの（コンパイルエラー）**: 標準 filter、`pipe<Result<T>>` と Result filter、コレクションの pipe、Task との併用。
+- **第1段の時点で対応しないもの（コンパイルエラー）**: 標準 filter（第2段で一部対応）、`pipe<Result<T>>` と Result filter、コレクションの pipe、Task との併用。
 
-### 第2段（未着手）
+### 第2段（2026-12-14、実装・検証済み、未コミット）
 
-文字列・バイト列の標準 filter です。.NET と同じ結果になる文字列処理（`ToLowerInvariant` などの Unicode の変換、`Regex.Escape`、URL・HTML の変換）を WASM の中に作る必要があります。
+- **範囲**: 文字列・バイト列の標準 filter 23種です。
+  - 文字列: `tolower`、`toupper`、`ltrim`、`rtrim`、`trim`、`lineSplit`、`startswith`、`contains`、`strstr`、`join`、`camelcase`、`pascalcase`、`snakecase`、`quote_meta`、`urlencode`、`urldecode`、`htmlspecialchars`、`htmlspecialchars_decode`、`strip_tags`
+  - バイト列: `bin2hex`、`base64encode`、`base64decode`、`utf8`
+- **実装**: `Aloe2WasmLib/AloeWasmCompiler.StandardFilters.cs`。
+  - 標準 filter も実行文脈です。実行の順番が来るたびに、VM の `RunStringTransformFilterQuantum` 系と同じ1歩（値1つの変換、または出力1つ）を実行します。その後、VM と同じく実行待ち行列の最後へ戻るか、待ちます。
+  - 大文字・小文字の変換、空白（`char.IsWhiteSpace`）、`Regex.Escape` は、コンパイラの .NET 実行環境から作った表を data segment に置いて引きます。
+    - 調べた結果、.NET の Invariant の変換はコードポイントごとに独立しています（前後の文字に左右されません）。変換で UTF-16 の長さは変わりません。
+  - Base64 の復号と UTF-8 の厳密な復号は、.NET と同じ規則で実装しました。それぞれ40万件の無作為な入力で .NET と一致することを確かめています。
+  - 誤りは VM と同じメッセージの VmException です。filter の文脈の中で起きるので、VM では実行の失敗、直接WASM では trap です（利用者の filter と同じ）。
+- **試験**: `WasmPipeTests`。標準 filter 3件で VM と出力・順序が同じことを、誤りの入力3件で VM の失敗と WASM の trap を確かめます。
+- **後の段階に残すもの（直接WASMではコンパイルエラー）**:
+  - `html_entity_decode`（`WebUtility.HtmlDecode` の実体参照の表と規則が要ります）
+  - ハッシュ（sha1、sha256、md4、crc32）、AES、JSON、CSV、parse_str、number_format
+  - sort・shuffle、zip・tar、条件・switch・while・map の段
+  - `pipe<Result<T>>` と Result filter、コレクションの pipe、Task との併用
+- **注意**: 大文字・小文字の表はコンパイルした .NET の版の Unicode に従います。VM を別の .NET の版で動かすと、新しく追加された文字で結果が違うことがあります。
