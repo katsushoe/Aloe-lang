@@ -7,7 +7,7 @@ using Aloe.RuntimeLib;
 namespace Aloe.CompilerLib.Tests;
 
 /// <summary>Decision 0093 (W16): pipes and user filters give the VM's output and scheduling order in direct WASM (JSPI).</summary>
-public sealed class WasmPipeTests
+public sealed partial class WasmPipeTests
 {
     private const string UnboundedWriteCloseRead = """
 filter doubleValues {
@@ -449,19 +449,12 @@ function main(args: string[]): int {
 
     [TestCase("let a: pipe<string> = pipe<string>.create(); let b: pipe<string> = pipe<string>.create(); a |: html_entity_decode | b;", TestName = "WasmPipe_HtmlEntityDecodeIsLater")]
     [TestCase("let a: pipe<byte> = pipe<byte>.create(); let b: pipe<byte> = pipe<byte>.create(); a |: sha256 | b;", TestName = "WasmPipe_HashFiltersAreLater")]
-    [TestCase("let a: pipe<Result<int>> = pipe<Result<int>>.create();", TestName = "WasmPipe_ResultPipesAreUnsupported")]
     public void UnsupportedPipeUsesAreCompileErrors(string body)
     {
         var module = new AloeCompiler().CompileForWasm("function main(args: string[]): int { " + body + " return 0; }");
         Assert.That(() => new AloeWasmCompiler().Compile(module), Throws.TypeOf<NotSupportedException>());
     }
 
-    [Test]
-    public void PipesWithTasksAreUnsupported()
-    {
-        var module = new AloeCompiler().CompileForWasm("task Worker { method run(): void { } } function main(args: string[]): int { var w = new Worker(); let a: pipe<int> = pipe<int>.create(); a.close(); return 0; }");
-        Assert.That(() => new AloeWasmCompiler().Compile(module), Throws.TypeOf<NotSupportedException>());
-    }
 
     private static (List<string> Output, string? Failure) RunVm(string source)
     {

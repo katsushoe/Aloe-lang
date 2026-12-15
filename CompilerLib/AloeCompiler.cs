@@ -1465,7 +1465,6 @@ namespace Aloe.CompilerLib
                     default:
                         if (token.Lexeme == "Result" && TokenAt(position).Kind == TokenKind.Less && !_structs.ContainsKey("Result"))
                         {
-                            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
                             className = ScanResultType(ref position, out var resultGreaterConsumed);
                             if (resultGreaterConsumed)
                                 throw Error(token, "Result<T> is supported as a value type and as a pipe<Result<T>> element.");
@@ -4445,7 +4444,6 @@ namespace Aloe.CompilerLib
                     default:
                         if (token.Lexeme == "Result" && Check(TokenKind.Less) && !_structs.ContainsKey("Result"))
                         {
-                            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
                             className = ScanResultType(ref _position, out var resultGreaterConsumed);
                             if (resultGreaterConsumed)
                                 throw Error(token, "Result<T> is supported as a value type and as a pipe<Result<T>> element.");

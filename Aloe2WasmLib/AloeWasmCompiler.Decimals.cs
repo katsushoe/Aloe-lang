@@ -31,7 +31,9 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesDecimals(Module module)
         => module.Functions.Any(f => f.LocalTypes.Contains(EnumValueKind.Decimal) || f.ReturnType == EnumValueKind.Decimal) ||
            module.Constants.Any(c => c.Kind == EnumValueKind.Decimal) ||
-           module.Code.Any(i => IsSyscall(i, EnumSyscall.NumericToDecimal));
+           module.Code.Any(i => IsSyscall(i, EnumSyscall.NumericToDecimal)) ||
+           // decision 0093 part 3: decimal values in pipeline stage schemas
+           UsesPipes(module) && module.Constants.Any(c => c.Kind == EnumValueKind.String && c.AsString.Contains("\"decimal\"", StringComparison.Ordinal));
 
     private static bool IsDecimal(EnumValueKind kind) => kind == EnumValueKind.Decimal;
 

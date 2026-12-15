@@ -474,6 +474,11 @@ public sealed partial class AloeWasmCompiler
                     EmitCaught(s, controls); EmitThrow(s); break;
                 case EnumOpcode.StructGet:
                     RequirePop(stack, EnumValueKind.Struct, "StructGet");
+                    if (ins.Operand0 is 1 or 2 && Exceptions(s)?.ResultCheck is >= 0 and var resultCheck)
+                    {
+                        EmitI32(s, ins.Operand0); // decision 0068: Value needs Ok and Error needs Err
+                        EmitCallHelper(s, resultCheck);
+                    }
                     EmitFieldGet(s, ins.Operand0, (EnumValueKind)ins.Operand1);
                     stack.Push((EnumValueKind)ins.Operand1);
                     break;

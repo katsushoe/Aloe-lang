@@ -2,7 +2,7 @@
 
 Status: Accepted
 Date: 2026-12-14 JST
-Adopted: 2026-12-14 JST, user answers: 1「JSPIで切り替え」, 2「文字列・バイト列から」 (both recommended options).
+Adopted: 2026-12-14 JST, user answers: 1「JSPIで切り替え」, 2「文字列・バイト列から」 (both recommended options). 2026-12-15: 3 W16 completion scope「推奨案で確定」.
 Related: 0068（Result<T> と filter の出力）、0082（直接WASMの例外）、0089（直接WASMの Object・参照）、0090（直接WASMの Task）、0091（直接WASMのコレクションと値）
 Rubric: W16（pipe・filter pipelineのlowering）。
 
@@ -40,6 +40,13 @@ Rubric: W16（pipe・filter pipelineのlowering）。
    - 不採用：最後まで実行する簡略化。容量付きの pipe などで VM と同じ出力になりません。
 2. **標準 filter は文字列・バイト列の変換から入れます**（ユーザー決定）。ハッシュ・AES・JSON・CSV・sort・shuffle・zip・tar・条件の段は後の段階とし、それまで直接WASMではコンパイルエラーにします。
    - 不採用：すべて一度に入れる。実装と試験の量が大きくなります。
+3. **W16 の完了範囲**（2026-12-15、ユーザー決定「推奨案で確定」）。pipeline の言語機能はすべて、標準 filter は VM との一致を試験で確かめられるものまでを W16 に含めます。
+   - 第3段（言語機能）: `pipe<Result<T>>` と Result filter（0068）、条件・switch・while・map の段（0077）、コレクションの pipe（`string[]`・`map` など）、Task との併用。
+   - 第4段（表や規則が要る標準 filter）: `html_entity_decode`、`number_format`、`csvenode`・`csvdecode`、`parse_str`、`json`、`sort`。
+   - 第5段（ハッシュ）: sha1、sha256、md4、crc32。
+   - W16 の外: `shuffle`（乱数のため一致を試験できません）、AESencrypt・AESdecrypt（暗号の自前実装の危険が大きく、Web Crypto には Host import の設計が別に要ります）、zip・unzip・tar・untar（Deflate の実装量が大きく、言語機能ではありません）。これらは直接WASMではコンパイルエラーのままとし、仕様に明記します。必要になった時点で別の評価項目と決定を立てます。
+   - 不採用：言語機能だけで完了とする案。標準 filter の約半分が直接WASMで使えないまま残ります。
+   - 不採用：すべて入れる案。AES・zip で完了が大きく遅れ、`shuffle` は一致を試験できません。
 
 ## 受入（実装時）
 
@@ -73,7 +80,7 @@ pipe の生成・書き込み・読み取り・close、容量の有無、close �
   - filter の例外の失敗
 - **第1段の時点で対応しないもの（コンパイルエラー）**: 標準 filter（第2段で一部対応）、`pipe<Result<T>>` と Result filter、コレクションの pipe、Task との併用。
 
-### 第2段（2026-12-14、実装・検証済み、未コミット）
+### 第2段（2026-12-14、実装・検証済み、e112434）
 
 - **範囲**: 文字列・バイト列の標準 filter 23種です。
   - 文字列: `tolower`、`toupper`、`ltrim`、`rtrim`、`trim`、`lineSplit`、`startswith`、`contains`、`strstr`、`join`、`camelcase`、`pascalcase`、`snakecase`、`quote_meta`、`urlencode`、`urldecode`、`htmlspecialchars`、`htmlspecialchars_decode`、`strip_tags`
@@ -91,3 +98,13 @@ pipe の生成・書き込み・読み取り・close、容量の有無、close �
   - sort・shuffle、zip・tar、条件・switch・while・map の段
   - `pipe<Result<T>>` と Result filter、コレクションの pipe、Task との併用
 - **注意**: 大文字・小文字の表はコンパイルした .NET の版の Unicode に従います。VM を別の .NET の版で動かすと、新しく追加された文字で結果が違うことがあります。
+
+### 第3段（2026-12-15、実装・検証済み、未コミット）
+
+- **範囲**: 決定の3の第3段のすべてです。
+  - 条件・switch・while・map の段: `Aloe2WasmLib/AloeWasmCompiler.Stages.cs`。VM は段の schema を要素ごとに解釈しますが、直接WASM は結合した段ごとに型付きのコードを1回だけ作ります。そのため、コンパイラは schema の `.` と `.Field` に値の種類（`"t"`）を書きます（VM は読みません）。実行は標準 filter と同じく、実行の順番ごとに VM の1歩です。
+  - `pipe<Result<T>>` と Result filter: `Aloe2WasmLib/AloeWasmCompiler.Results.cs`。Result は記録 [IsOk, Value, Error] に目印の4つ目の要素を足したものです。Err の `Value` と Ok の `Error` は VM と同じ InvalidOperationException です。失敗の素通し、失敗した filter と段の記録は VM の `ForwardResultFailures` と同じ順序です。
+  - コレクションの pipe: pipe の値は参照のまま渡すので、配列・List・struct などの pipe は追加の変換なしで動きます。
+  - Task との併用: VM は Task の入口（`tick()` の `run()`、Task のメソッド・コンストラクタ）を同期の呼び出しとして実行し、そこで待ちになる pipe の操作を「would block」の VmException にします。直接WASM も Task の入口の前後で同期の深さを増減し、同じ例外にします。
+- **試験**: `Test_CompilerLib/WasmPipeStageTests.cs`。VM と出力・順序が同じことを17件（条件・elseif・or・not、switch の文字列と int、while、map の文字列・bool・算術・decimal、float の段、struct のフィールドをまたぐ段、Result の pipe と filter、コレクションの pipe、Task との併用）で、VM の失敗と WASM の trap を5件（map の0除算・桁あふれ、Err の Value、tick() の中での書き込み・読み取りの待ち）で確かめます。
+- **引き継ぎ**: 第3段は別の作業者が書き始め、2026-12-15 に Claude Code が引き継いで、試験・Task との併用・文書を仕上げました。

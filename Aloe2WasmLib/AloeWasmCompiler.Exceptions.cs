@@ -52,6 +52,8 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { GcTypes = layout.GcTypes + 1, Helpers = layout.Helpers.Concat(CreateDecimalHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesTasks(module)) // decision 0090: Tasks use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateTaskHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesResults(module)) // decision 0093 part 3: Result<T> records carry a marker
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateResultHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesPipes(module)) // decision 0093: the pipe scheduler uses the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreatePipeHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (!NeedsStringBuilders(module, layout)) return layout;
@@ -108,6 +110,9 @@ public sealed partial class AloeWasmCompiler
 
         /// <summary>The first collection helper (decision 0091, 13c-2), relative to the first helper, or -1.</summary>
         public int Collections { get; set; } = -1;
+
+        /// <summary>The Result field check helper (decision 0093 part 3), relative to the first helper, or -1.</summary>
+        public int ResultCheck { get; set; } = -1;
 
         /// <summary>The first decimal helper (decision 0091, 13c-3), relative to the first helper, or -1.</summary>
         public int Decimals { get; set; } = -1;
@@ -419,6 +424,13 @@ public sealed partial class AloeWasmCompiler
                     stack.Push(function.LocalTypes[value.Operand0]);
                 }
                 EmitBox(s, stack.Pop());
+            }
+            if (IsResultTypeName(module, module.Code[ip]))
+            {
+                EmitI32(s, 1); EmitGc(s, 0x1C); // ref.i31: the Result marker (decision 0093 part 3)
+                EmitGc(s, 0x08, RecordType, count);
+                stack.Push(EnumValueKind.Struct);
+                return count;
             }
             EmitGc(s, 0x08, RecordType, count - 1); // array.new_fixed
             stack.Push(EnumValueKind.Struct);

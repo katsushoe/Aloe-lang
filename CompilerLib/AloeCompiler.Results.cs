@@ -180,9 +180,9 @@ public sealed partial class AloeCompiler
             Emit(EnumOpcode.StoreLocal, temp.Slot);
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString("ExceptionInfo")));
             Emit(EnumOpcode.LoadLocal, temp.Slot);
-            Emit(EnumOpcode.StructGet, 0);
+            _code.Add(new Instruction(EnumOpcode.StructGet, 0, _forWasm ? (int)EnumValueKind.String : 0)); // Message / TypeName
             Emit(EnumOpcode.LoadLocal, temp.Slot);
-            Emit(EnumOpcode.StructGet, 1);
+            _code.Add(new Instruction(EnumOpcode.StructGet, 1, _forWasm ? (int)EnumValueKind.String : 0)); // Message / TypeName
             Emit(EnumOpcode.StructCreate, 2);
             return "ExceptionInfo";
         }

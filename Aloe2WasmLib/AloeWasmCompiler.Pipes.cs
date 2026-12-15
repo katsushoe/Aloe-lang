@@ -49,6 +49,8 @@ function createAloePipeScheduler() {
     private const int CtxStarted = 1, CtxCompleted = 2, CtxScheduled = 4, CtxCreated = 8;
     private const int PipeCapacity = 1, PipeValues = 2, PipeClosed = 3, PipeFilters = 4, PipeReaders = 5, PipeWriters = 6;
     private const int QueueBuffer = 0, QueueHead = 1, QueueCount = 2;
+    private const int PipeResult = 7, PipeLength = 8;
+    private const int CtxFilterName = 7, CtxStage = 8, CtxUnwrap = 9, ResultContextLength = 11;
     private const byte I32RemU = 0x70, RefEq = 0xD3, RefIsNull = 0xD1;
 
     private static readonly Failure ClosedPipeWrite = new("VmException", "Cannot write to a closed pipe.");
@@ -81,6 +83,14 @@ function createAloePipeScheduler() {
         /// <summary>The standard filters the module binds (decision 0093 part 2).</summary>
         public List<int> Builtins { get; } = new();
         public int BindBuiltin = -1, BuiltinRun = -1;
+        /// <summary>The bound pipeline stages (decision 0093 part 3) and the function code of each bind site.</summary>
+        public List<StageBinding> Stages { get; } = new();
+        public Dictionary<int, int> StageCodes { get; } = new();
+        /// <summary>Result pipes and filters (decision 0093 part 3): bind sites, filter type names and the helpers.</summary>
+        public bool Results;
+        public Dictionary<int, (string Filter, int Stage, bool Unwrap)> ResultBinds { get; } = new();
+        public Dictionary<int, string> ResultTypes { get; } = new();
+        public int BindResult = -1, Stamp = -1, AutoError = -1, StampError = -1;
         public int SwitchImport = -1, DeadlockImport = -1, ImportCount;
     }
 
@@ -112,7 +122,6 @@ function createAloePipeScheduler() {
     /// <summary>Adds the scheduler globals and helpers. Returns the helpers; their offsets are relative to firstHelper.</summary>
     private static (int[] Parameters, int? Result, Action<Stream> Body)[] CreatePipeHelpers(Module module, ExceptionContext context, int firstHelper)
     {
-        if (UsesTasks(module)) throw new NotSupportedException("Direct WASM does not support pipes together with Tasks (decision 0093).");
         var objects = context.Objects!;
         var p = new PipeContext();
         context.Pipes = p;
@@ -124,13 +133,27 @@ function createAloePipeScheduler() {
         p.Quantum = objects.AddGlobal(I64, 0);
         p.NextId = objects.AddGlobal(I64, 1);
         p.SyncDepth = objects.AddGlobal(I64, 0);
+        p.Results = module.Constants.Any(c => c.Kind == EnumValueKind.String && c.AsString.StartsWith("pipe<Result<", StringComparison.Ordinal));
+        var handlerTable = ResultFilterHandlers(module);
         for (var ip = 1; ip < module.Code.Count; ip++)
         {
+            if (IsSyscall(module.Code[ip], EnumSyscall.PipeBindResultFilter))
+            {
+                if (ip < 2 || module.Code[ip - 1].Opcode != EnumOpcode.PushConst || module.Code[ip - 2].Opcode != EnumOpcode.PushConst)
+                    throw new NotSupportedException("Direct WASM expects a constant Result filter schema.");
+                var resultIndex = (int)module.Constants[module.Code[ip - 1].Operand0].AsInt;
+                var schema = System.Text.Json.Nodes.JsonNode.Parse(module.Constants[module.Code[ip - 2].Operand0].AsString)!;
+                p.ResultBinds[ip] = (schema["filter"]!.GetValue<string>(), schema["stage"]!.GetValue<int>(), schema["unwrap"]!.GetValue<bool>());
+                p.ResultTypes[resultIndex] = schema["type"]!.GetValue<string>();
+                if (!p.Filters.Contains(resultIndex)) p.Filters.Add(resultIndex);
+                continue;
+            }
             if (!IsSyscall(module.Code[ip], EnumSyscall.PipeBindFilter) || module.Code[ip - 1].Opcode != EnumOpcode.PushConst) continue;
             var index = (int)module.Constants[module.Code[ip - 1].Operand0].AsInt;
             if (index < 0)
             {
-                if (!p.Builtins.Contains(index)) p.Builtins.Add(index);
+                if (IsStageFilter(index)) CollectStage(module, ip, index, p);
+                else if (!p.Builtins.Contains(index)) p.Builtins.Add(index);
                 continue;
             }
             if (p.Filters.Contains(index)) continue;
@@ -256,14 +279,45 @@ function createAloePipeScheduler() {
         p.WakeAllReaders = WakeAll(PipeReaders, p.WakeReader);
         p.WakeAllWriters = WakeAll(PipeWriters, p.WakeWriter);
         // Create(type name, capacity): capacity -1 is unbounded; capacities beyond i31 behave as unbounded. capacity 2
-        p.Create = Add(new[] { NullableReference(StringType), I64 }, rec, a => a
-            .Get(1).I64(-1).Op(I64Eq).IfElse(b => b.I32(-1).Set(2), b => b
+        // Create(type name, capacity, is a Result pipe): field 7 marks pipe<Result<T>> (decision 0093 part 3). capacity 3
+        p.Create = Add(new[] { NullableReference(StringType), I64, I32 }, rec, a => a
+            .Get(1).I64(-1).Op(I64Eq).IfElse(b => b.I32(-1).Set(3), b => b
                 .Get(1).I64(0).Op(0x57).Get(1).I64(int.MaxValue).Op(0x55).Op(I32Or).If(c => c.Fail(BadPipeCapacity)) // i64.le_s, i64.gt_s
-                .Get(1).I64(0x3FFFFFFF).Op(0x59).IfElse(c => c.I32(-1).Set(2), c => c.Get(1).Op(I32WrapI64).Set(2))) // i64.ge_s
-            .Get(0).Get(2).Int31().H(p.QNew).I32(0).Int31().H(p.QNew).H(p.QNew).H(p.QNew).Gc(0x08, RecordType, 7),
+                .Get(1).I64(0x3FFFFFFF).Op(0x59).IfElse(c => c.I32(-1).Set(3), c => c.Get(1).Op(I32WrapI64).Set(3))) // i64.ge_s
+            .Get(0).Get(3).Int31().H(p.QNew).I32(0).Int31().H(p.QNew).H(p.QNew).H(p.QNew).Get(2).Int31().Gc(0x08, RecordType, PipeLength),
             I32);
+        void With(Asm a) => a.Raw(t => EmitHelperCall(t, RequireExceptions(t).FirstHelper, WithHelper));
+        void IntBox(Asm a) => a.Op(I64ExtendI32S).Gc(0x00, IntBoxType);
+        // StampError(error, context): the error with the Result filter's name and stage, origin fixed.
+        p.StampError = Add(new[] { rec, rec }, rec, a =>
+        {
+            a.Get(0).Get(1).Item(CtxFilterName).I32(3); With(a);
+            a.Get(1).Item(CtxStage).AsInt31(); IntBox(a); a.I32(4); With(a);
+            a.I32(1).Int31().I32(5); With(a);
+        });
+        // AutoError(exception): the VM's AutomaticFilterError. message 1
+        p.AutoError = Add(new[] { rec }, rec, a => a
+            .Get(0).Item(0).Set(1)
+            .Lit(context, "aloe.filter.exception").Get(1).Get(1).Get(0).Item(1).Gc(0x08, RecordType, 2)
+            .Lit(context, "").I32(0).Raw(t => IntBox(new Asm(t))).I32(0).Int31().Gc(0x08, RecordType, 6),
+            AnyRef);
+        // Stamp(pipe, value): the VM's StampResultFailure for a write. result 2, error 3, context 4
+        p.Stamp = Add(new[] { rec, AnyRef }, AnyRef, a =>
+        {
+            a.Get(0).Item(PipeResult).AsInt31().Op(I32Eqz).If(b => b.Get(1).Return())
+                .Get(1).AsRecord().Tee(2).Gc(0x0F).I32(ResultMarkerLength).Op(I32Ne).If(b => b.Get(1).Return())
+                .Get(2).Item(0).AsInt31().If(b => b.Get(1).Return())
+                .Get(2).Item(2).AsRecord().Tee(3).Item(5).AsInt31().If(b => b.Get(1).Return())
+                .GGet(p.Running).Tee(4).Op(RefIsNull).IfValue(I32, b => b.I32(0), b => b
+                    .Get(4).Gc(0x0F).I32(ResultContextLength).Op(I32Eq)
+                    .IfValue(I32, c => c.Get(4).Item(CtxOutput).AsRecord().Get(0).Op(RefEq), c => c.I32(0)))
+                .IfElse(b => b.Get(3).Get(4).H(p.StampError).Set(3), b => { b.Get(3).I32(1).Int31().I32(5); With(b); b.Set(3); })
+                .Get(2).Get(3).I32(2);
+            With(a);
+        }, rec, rec, rec);
         // Write(pipe, value): waits while the pipe is full and retries like the VM. capacity 2
         p.Write = Add(new[] { rec, AnyRef }, null, a => a
+            .Raw(t => { if (p.Results) new Asm(t).Get(0).Get(1).H(p.Stamp).Set(1); })
             .Loop(b => b
                 .Get(0).Item(PipeClosed).AsInt31().If(c => c.Fail(ClosedPipeWrite))
                 .Get(0).Item(PipeCapacity).AsInt31().Tee(2).I32(0).Op(I32GeS)
@@ -278,22 +332,62 @@ function createAloePipeScheduler() {
             .Get(0).I32(PipeClosed).I32(1).Int31().ArraySet()
             .Get(0).H(p.WakeAllWriters).Get(0).H(p.WakeAllReaders).Get(0).H(p.Schedule));
         // TryRead(pipe): the next value, or the sentinel once the pipe is closed and empty. values 1
+        // values 1, unwrap 2, context 3, output 4, head 5, capacity 6, value 7. A Result filter reading its own input
+        // forwards the failures at the head to its output first and reads the Ok values (the VM's ForwardResultFailures).
         p.TryRead = Add(new[] { rec }, AnyRef, a => a
             .Get(0).Item(PipeValues).AsRecord().Set(1)
+            .Raw(t =>
+            {
+                if (!p.Results) return;
+                new Asm(t).GGet(p.Running).Tee(3).Op(RefIsNull).IfValue(I32, b => b.I32(0), b => b
+                    .Get(3).Gc(0x0F).I32(ResultContextLength).Op(I32Eq).IfValue(I32, c => c
+                        .Get(3).Item(CtxUnwrap).AsInt31().IfValue(I32, d => d.Get(3).Item(CtxInput).AsRecord().Get(0).Op(RefEq), d => d.I32(0)),
+                        c => c.I32(0)))
+                    .Set(2);
+            })
             .Loop(b => b
-                .Get(1).H(p.QCount).If(c => c.Get(1).H(p.QPop).Get(0).H(p.WakeWriter).Return())
+                .Raw(t =>
+                {
+                    if (!p.Results) return;
+                    new Asm(t).Get(2).If(c => c
+                        .Get(3).Item(CtxOutput).AsRecord().Set(4)
+                        .Loop(d => d
+                            .Get(1).H(p.QCount).Op(I32Eqz).BrIf(1)
+                            .Get(1).I32(0).H(p.QAt).AsRecord().Tee(5).Gc(0x0F).I32(ResultMarkerLength).Op(I32Ne).BrIf(1)
+                            .Get(5).Item(0).AsInt31().BrIf(1)
+                            .Get(4).Item(PipeClosed).AsInt31().Op(I32Eqz)
+                            .Get(4).Item(PipeCapacity).AsInt31().Tee(6).I32(0).Op(I32GeS).Op(I32And)
+                            .Get(4).Item(PipeValues).AsRecord().H(p.QCount).Get(6).Op(I32GeS).Op(I32And)
+                            .If(e => e.Get(4).Get(3).H(p.WaitWrite).I32(0).H(p.Yield).H(p.Tick).Br(4))
+                            .Get(1).H(p.QPop).AsRecord().Set(5).Get(0).H(p.WakeWriter)
+                            .Get(4).Item(PipeClosed).AsInt31().BrIf(0)
+                            .Get(4).Item(PipeValues).AsRecord()
+                            .I32(0).Int31().I32(0).Int31().Get(5).Item(2).I32(1).Int31().Gc(0x08, RecordType, ResultMarkerLength).H(p.QPush)
+                            .Get(4).H(p.WakeReader).Get(4).H(p.Schedule).Br(0)));
+                })
+                .Get(1).H(p.QCount).If(c => c.Get(1).H(p.QPop).Set(7).Get(0).H(p.WakeWriter)
+                    .Raw(t => { if (p.Results) new Asm(t).Get(2).If(d => d.Get(7).AsRecord().Item(1).Return()); })
+                    .Get(7).Return())
                 .Get(0).Item(PipeClosed).AsInt31().If(c => c.GGet(p.Sentinel).Return())
                 .GGet(p.SyncDepth).Op(I64Eqz).Op(I32Eqz).If(c => c.Fail(PipeReadInSyncCall))
                 .GGet(p.Running).Op(RefIsNull).If(c => c.GGet(p.Sentinel).Return())
                 .Get(0).GGet(p.Running).H(p.WaitRead).I32(0).H(p.Yield).H(p.Tick).Br(0))
             .Op(0x00),
-            rec);
+            rec, I32, rec, rec, rec, I32, AnyRef);
         // Bind(input, output, function): a filter context, created (for the deadlock count) when first scheduled. context 3
         p.Bind = Add(new[] { rec, rec, I32 }, null, a => a
             .GGet(p.NextId).Op(I32WrapI64).Int31().Get(2).Int31().Get(0).Get(1).I32(0).Int31().NullAny().NullAny()
             .Gc(0x08, RecordType, 7).Set(3)
             .GGet(p.NextId).I64(1).Op(I64Add).GSet(p.NextId)
             .Get(0).Item(PipeFilters).AsRecord().Get(3).H(p.QPush)
+            .Get(0).Item(PipeClosed).AsInt31().Get(0).Item(PipeValues).AsRecord().H(p.QCount).Op(I32Or).If(b => b.Get(0).H(p.Schedule)),
+            rec);
+        // BindResult(input, output, filter name, stage, unwrap, function): a Result filter context. context 6
+        p.BindResult = Add(new[] { rec, rec, NullableReference(StringType), I32, I32, I32 }, null, a => a
+            .GGet(p.NextId).Op(I32WrapI64).Int31().Get(5).Int31().Get(0).Get(1).I32(0).Int31().NullAny().NullAny()
+            .Get(2).Get(3).Int31().Get(4).Int31().NullAny().Gc(0x08, RecordType, ResultContextLength).Set(6)
+            .GGet(p.NextId).I64(1).Op(I64Add).GSet(p.NextId)
+            .Get(0).Item(PipeFilters).AsRecord().Get(6).H(p.QPush)
             .Get(0).Item(PipeClosed).AsInt31().Get(0).Item(PipeValues).AsRecord().H(p.QCount).Op(I32Or).If(b => b.Get(0).H(p.Schedule)),
             rec);
         AddStandardFilterHelpers(context, p, (parameters, result, body, locals) => Add(parameters, result, body, locals));
@@ -307,7 +401,7 @@ function createAloePipeScheduler() {
             {
                 if (p.BuiltinRun >= 0)
                     new Asm(s).Get(1).Item(CtxFunction).AsInt31().I32(0).Op(I32LtS).If(c => c.Get(1).H(p.BuiltinRun));
-                foreach (var filter in p.Filters)
+                foreach (var filter in p.Filters.Where(f => !p.ResultTypes.ContainsKey(f)))
                 {
                     new Asm(s).Get(1).Item(CtxFunction).AsInt31().I32(filter).Op(I32Eq).If(c =>
                     {
@@ -316,11 +410,17 @@ function createAloePipeScheduler() {
                     });
                 }
             }))
+            .Raw(s =>
+            {
+                foreach (var filter in p.ResultTypes.Keys)
+                    new Asm(s).Get(1).Item(CtxFunction).AsInt31().I32(filter).Op(I32Eq)
+                        .If(c => c.Raw(t => EmitResultFilterRun(t, module, p, filter, handlerTable.GetValueOrDefault(p.ResultTypes[filter]) ?? new())));
+            })
             .SetFlag(1, CtxCompleted)
             .NullRecord().GSet(p.Running)
             .H(p.NextRunnable).Tee(3).GSet(p.Running).I64(InstructionQuantum).GSet(p.Quantum)
             .Get(3).Item(CtxId).AsInt31(),
-            rec, I32, rec);
+            rec, I32, rec, rec, rec, rec, rec, I32);
         // Main(entry parameters): main as context 0, then the other contexts until none can run, then the deadlock check.
         var entry = module.Functions[module.EntryPointIndex];
         var parameters = entry.ParameterTypes.Select(ToWasmValueType).ToArray();
@@ -384,13 +484,12 @@ function createAloePipeScheduler() {
         switch ((EnumSyscall)instruction.Operand0)
         {
             case EnumSyscall.PipeCreate:
-                if (ip >= 2 && module.Code[ip - 2].Opcode == EnumOpcode.PushConst &&
-                    (uint)module.Code[ip - 2].Operand0 < (uint)module.Constants.Count &&
-                    module.Constants[module.Code[ip - 2].Operand0] is { Kind: EnumValueKind.String } name &&
-                    name.AsString.StartsWith("pipe<Result<", StringComparison.Ordinal))
-                    throw new NotSupportedException("Direct WASM does not support pipes of Result<T> (decision 0093).");
                 RequirePop(stack, EnumValueKind.Int, "PipeCreate");
                 RequirePop(stack, EnumValueKind.String, "PipeCreate");
+                EmitI32(s, ip >= 2 && module.Code[ip - 2].Opcode == EnumOpcode.PushConst &&
+                    (uint)module.Code[ip - 2].Operand0 < (uint)module.Constants.Count &&
+                    module.Constants[module.Code[ip - 2].Operand0] is { Kind: EnumValueKind.String } name &&
+                    name.AsString.StartsWith("pipe<Result<", StringComparison.Ordinal) ? 1 : 0);
                 EmitCallHelper(s, pipes.Create);
                 stack.Push(EnumValueKind.Object);
                 return true;
@@ -398,8 +497,7 @@ function createAloePipeScheduler() {
             {
                 if (stack.Count == 0) throw new InvalidOperationException("PipeWrite requires a value.");
                 var kind = stack.Pop();
-                if (IsCollection(kind)) throw new NotSupportedException("Direct WASM does not support pipes of collections.");
-                EmitBox(s, kind);
+                if (!IsCollection(kind)) EmitBox(s, kind); // collections are records already (decision 0093 part 3)
                 RequirePop(stack, EnumValueKind.Object, "PipeWrite");
                 EmitCallHelper(s, pipes.Write);
                 return true;
@@ -413,14 +511,20 @@ function createAloePipeScheduler() {
                 if (ip + 2 >= end || module.Code[ip + 1].Opcode != EnumOpcode.StoreLocal || module.Code[ip + 2].Opcode != EnumOpcode.StoreLocal)
                     throw new NotSupportedException("Direct WASM expects PipeTryRead to store its flag and value.");
                 var kind = function.LocalTypes[module.Code[ip + 2].Operand0];
-                if (IsCollection(kind)) throw new NotSupportedException("Direct WASM does not support pipes of collections.");
                 var scratch = ((CodeStream)s).PipeScratch;
                 RequirePop(stack, EnumValueKind.Object, "PipeTryRead");
                 new Asm(s).H(pipes.TryRead).Raw(t => t.Write(new byte[] { 0xFB, 0x17, (byte)EqRef })).Tee(scratch) // ref.cast null eq
                     .GGet(pipes.Sentinel).Op(RefEq)
-                    .IfValue(ToWasmValueType(kind), a => a.Raw(t => EmitDefault(t, kind)), a => a.Get(scratch).Raw(t =>
+                    .IfValue(ToWasmValueType(kind), a => a.Raw(t =>
+                    {
+                        // the value local keeps its default once the pipe is closed; references are null
+                        if (kind is EnumValueKind.Struct or EnumValueKind.Object or EnumValueKind.Task || IsCollection(kind)) t.Write(new byte[] { 0xD0, RecordType });
+                        else if (IsArray(kind)) { t.WriteByte(0xD0); WriteU32(t, (uint)ArrayType(kind)); }
+                        else EmitDefault(t, kind);
+                    }), a => a.Get(scratch).Raw(t =>
                     {
                         if (kind == EnumValueKind.String) EmitGc(t, 0x17, StringType); // a string value may be null
+                        else if (IsCollection(kind)) EmitGc(t, 0x17, RecordType);
                         else EmitUnbox(t, kind);
                     }))
                     .Get(scratch).GGet(pipes.Sentinel).Op(RefEq).Op(I32Eqz);
@@ -431,6 +535,17 @@ function createAloePipeScheduler() {
             case EnumSyscall.PipeBindFilter:
             {
                 var index = ConstantInt(module, module.Code[ip - 1]);
+                if (IsStageFilter(index))
+                {
+                    RequirePop(stack, EnumValueKind.Int, "PipeBindFilter");
+                    RequirePop(stack, EnumValueKind.String, "PipeBindFilter");
+                    RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
+                    RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
+                    s.WriteByte(0x1A); // drop the function index; the stage code names the compiled schema
+                    EmitI32(s, pipes.StageCodes[ip]);
+                    EmitCallHelper(s, pipes.BindBuiltin);
+                    return true;
+                }
                 if (index < 0)
                 {
                     if (!WasmStandardFilters.Contains(index))
@@ -454,8 +569,20 @@ function createAloePipeScheduler() {
                 EmitCallHelper(s, pipes.Bind);
                 return true;
             }
+            case EnumSyscall.PipeBindResultFilter:
+            {
+                var (filterName, stage, unwrap) = pipes.ResultBinds[ip];
+                RequirePop(stack, EnumValueKind.Int, "PipeBindResultFilter");
+                RequirePop(stack, EnumValueKind.String, "PipeBindResultFilter");
+                RequirePop(stack, EnumValueKind.Object, "PipeBindResultFilter");
+                RequirePop(stack, EnumValueKind.Object, "PipeBindResultFilter");
+                s.Write(new byte[] { 0x1A, 0x1A }); // the function index and the schema are known here
+                new Asm(s).Lit(RequireExceptions(s), filterName).I32(stage).I32(unwrap ? 1 : 0).I32(ConstantInt(module, module.Code[ip - 1]));
+                EmitCallHelper(s, pipes.BindResult);
+                return true;
+            }
             default:
-                throw new NotSupportedException("Direct WASM does not support Result filters (decision 0093).");
+                throw new InvalidOperationException("Unknown pipe syscall.");
         }
     }
 }

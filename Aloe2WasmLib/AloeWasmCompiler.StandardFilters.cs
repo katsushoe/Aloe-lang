@@ -633,6 +633,8 @@ public sealed partial class AloeWasmCompiler
             CanWrite(a);
             Output(a, b => b.Get(4).H(p.QPop)).Get(2).H(p.WakeReader).Get(2).H(p.Schedule).I32(StepContinue);
         }, rec, rec, rec, rec, str, I32, I32, str);
+        var stages = AddStageHelpers(context, p, add, transform, Begin,
+            new StepParts(InputCount, InputOpen, WaitInput, Pop, CanWrite, Output, SetState, Done));
         // BindBuiltin(input, output, argument, function): a standard filter context, scheduled like Bind. context 4
         p.BindBuiltin = Add(new[] { rec, rec, str, I32 }, null, a => a
             .GGet(p.NextId).Op(I32WrapI64).Int31().Get(3).Int31().Get(0).Get(1).I32(0).Int31().NullAny().NullAny()
@@ -653,11 +655,18 @@ public sealed partial class AloeWasmCompiler
             .Loop(b =>
             {
                 b.Get(0).Item(CtxFunction).AsInt31().Set(2);
-                Is(b, -6).IfValue(I32, c => c.Get(0).H(lineSplitStep), c => Is(c, -10, -15, -16).IfValue(I32, d => d.Get(0).H(gatherStep),
-                    d => Is(d, -17, -18).IfValue(I32, e => e.Get(0).H(decodeStep), e => e.Get(0).H(mapStep)))).Tee(1)
+                if (stages.Conditional >= 0)
+                    b.Get(2).I32(ConditionalStageCode + 1).Op(I32LtS).IfValue(I32,
+                        c => c.Get(2).I32(WhileStageCode).Op(I32GtS).IfValue(I32, d => d.Get(0).H(stages.Conditional), d => d.Get(0).H(stages.WhileMap)),
+                        c => BuiltinStep(c));
+                else BuiltinStep(b);
+                b.Tee(1)
                     .I32(StepDone).Op(I32Eq).BrIf(1)
                     .Get(1).I32(StepContinue).Op(I32Eq).H(p.Yield).Br(0);
             }),
             I32, I32);
+        Asm BuiltinStep(Asm b) =>
+                Is(b, -6).IfValue(I32, c => c.Get(0).H(lineSplitStep), c => Is(c, -10, -15, -16).IfValue(I32, d => d.Get(0).H(gatherStep),
+                    d => Is(d, -17, -18).IfValue(I32, e => e.Get(0).H(decodeStep), e => e.Get(0).H(mapStep))));
     }
 }
