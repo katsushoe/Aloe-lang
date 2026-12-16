@@ -335,4 +335,33 @@ function main(args: string[]): int {
         Assert.That(expected, Is.EqualTo(new[] { "[1.3]" }));
         UncaughtFilterFailureFailsInVmAndTrapsInDirectWasm(source);
     }
+
+    private static string HashProgram(string filters, int length, int seed, string? capacity = null)
+    {
+        var random = new Random(seed);
+        var body = new StringBuilder();
+        body.Append($"    let s: pipe<byte> = pipe<byte>.create({capacity});\n    let r: pipe<byte> = pipe<byte>.create();\n");
+        body.Append($"    s |: {filters} | r;\n");
+        if (length > 64)
+            body.Append($"    let i: int = 0;\n    while (i < {length}) {{ s.write(to_byte((i * 31 + {seed}) % 256)); i = i + 1; }}\n");
+        else
+            for (var i = 0; i < length; i++) body.Append($"    s.write(to_byte({random.Next(256)}));\n");
+        body.Append("    s.close();\n    foreach (v in r) { print(v); }\n");
+        return $"function main(args: string[]): int {{\n{body}    return 0;\n}}\n";
+    }
+
+    public static IEnumerable<TestCaseData> HashCases()
+    {
+        foreach (var filter in new[] { "sha256", "sha1", "md4", "crc32" })
+        {
+            foreach (var length in new[] { 0, 1, 3, 55, 56, 63, 64 })
+                yield return new TestCaseData(HashProgram(filter, length, length + 7)).SetName($"WasmTable_Hash_{filter}_{length}");
+            yield return new TestCaseData(HashProgram(filter, 4096 + 300, 5)).SetName($"WasmTable_Hash_{filter}_Long");
+            yield return new TestCaseData(HashProgram(filter, 40, 9, "4")).SetName($"WasmTable_Hash_{filter}_Bounded");
+        }
+        yield return new TestCaseData(HashProgram("sha256 | filter(sha1) | filter(md4) | filter(crc32)", 20, 3)).SetName("WasmTable_Hash_Chain");
+    }
+
+    [TestCaseSource(nameof(HashCases))]
+    public void HashMatchesTheVm(string source) => PipesMatchTheVm(source);
 }

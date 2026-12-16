@@ -109,7 +109,7 @@ pipe の生成・書き込み・読み取り・close、容量の有無、close �
 - **試験**: `Test_CompilerLib/WasmPipeStageTests.cs`。VM と出力・順序が同じことを17件（条件・elseif・or・not、switch の文字列と int、while、map の文字列・bool・算術・decimal、float の段、struct のフィールドをまたぐ段、Result の pipe と filter、コレクションの pipe、Task との併用）で、VM の失敗と WASM の trap を5件（map の0除算・桁あふれ、Err の Value、tick() の中での書き込み・読み取りの待ち）で確かめます。
 - **引き継ぎ**: 第3段は別の作業者が書き始め、2026-12-15 に Claude Code が引き継いで、試験・Task との併用・文書を仕上げました。
 
-### 第4段（2026-12-16、実装・検証済み）
+### 第4段（2026-12-16、実装・検証済み、5b1f939）
 
 - **範囲**: 表や規則が要る標準 filter です。`html_entity_decode`、`number_format`、`csvenode`、`csvdecode`、`parse_str`、`json`、`sort`（-32・-35・-36・-38・-40・-43 のすべての変種）。
 - **共通の考え方**: filter の中で捕まらなかった誤りは、VM では実行の失敗、直接WASM では trap で、メッセージは外から見えません。そのため、VM が受け付ける入力では同じ結果を返し、VM が受け付けない入力では必ず trap することを一致の基準にしました。
@@ -120,3 +120,12 @@ pipe の生成・書き込み・読み取り・close、容量の有無、close �
   - `number_format`（`AloeWasmCompiler.NumberFormat.cs`）: 不変カルチャの `decimal.ToString(format)` です。decimal を .NET の NumberBuffer（数字・桁位置・符号）にし、RoundNumber、標準書式 C・E・F・G・N・P・R、カスタム書式（NumberToStringFormat）の手順をそのまま移しました。書式は定数なので、標準書式の文字と精度、カスタム書式の区切りごとの解析はコンパイル時に済ませます。.NET が受け付けない書式は、VM と同じく値ごとに失敗します。先に C# で同じ手順を書き、.NET と 178,770 組の値・書式で比べて一致を確かめてから WASM にしました。
 - **試験**: `Test_CompilerLib/WasmTableFilterTests.cs`。html_entity_decode（固定の境界と無作為な入力300件）、sort（要素の種類ごとの昇順・降順、struct のキー7種の昇順・降順、容量のある pipe の連結）、CSV・parse_str・json（無作為な入力を VM で受け付けるものと受け付けないものに分け、前者は VM と出力が同じこと、後者は VM の失敗と WASM の trap）、number_format（固定の書式50件と無作為なカスタム書式100件、それぞれ25の値。受け付けない書式4件は trap）。
 - **既知の差（第4段とは別）**: 直接WASMの `print` は float の -0.0 を「0」と書きます（VM は「-0」）。
+
+### 第5段（2026-12-16、実装・検証済み、W16 完了）
+
+- **範囲**: ハッシュの標準 filter `sha256`（-21）、`sha1`（-24）、`md4`（-31）、`crc32`（-42）。これで決定の3の W16 の範囲はすべて実装済みです。
+- **実装**: `Aloe2WasmLib/AloeWasmCompiler.Hashes.cs`。
+  - 入力の読み方は VM と同じです。sha1・sha256 は1回の実行で最大4096バイト（VM の `IncrementalHash` の入力バッファ）、crc32 はたまっているバイトをすべて、md4 は1回に1バイトを読みます。そのため、ほかの文脈との実行の順番も VM と一致します。
+  - バイトは入力が閉じるまで文脈にため、閉じた時に一度にハッシュします。結果のバイト列は VM と同じく1回に1バイト書きます。
+  - SHA-256・SHA-1 は FIPS 180-4、MD4 は RFC 1320（VM の `Md4HashState` と同じ手順）、CRC-32 は VM と同じ反転多項式 0xEDB88320 で、結果は上位バイトから書きます。
+- **試験**: `Test_CompilerLib/WasmTableFilterTests.cs` の `HashMatchesTheVm`。4種それぞれで長さ0・1・3・55・56・63・64バイト（パディングの境界）、4396バイト（4096バイトのバッファをまたぐ）、容量4の pipe、4種の連結の、合わせて37件で VM と出力が同じことを確かめます。`shuffle` が直接WASMでコンパイルエラーのままであることも確かめます。

@@ -447,7 +447,7 @@ function main(args: string[]): int {
         Assert.That(Output(actual), Is.EqualTo(expected));
     }
 
-    [TestCase("let a: pipe<byte> = pipe<byte>.create(); let b: pipe<byte> = pipe<byte>.create(); a |: sha256 | b;", TestName = "WasmPipe_HashFiltersAreLater")]
+    [TestCase("let a: pipe<byte> = pipe<byte>.create(); let b: pipe<byte> = pipe<byte>.create(); a |: shuffle | b;", TestName = "WasmPipe_ShuffleStaysACompileError")]
     public void UnsupportedPipeUsesAreCompileErrors(string body)
     {
         var module = new AloeCompiler().CompileForWasm("function main(args: string[]): int { " + body + " return 0; }");

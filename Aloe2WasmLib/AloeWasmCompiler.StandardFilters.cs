@@ -16,7 +16,7 @@ public sealed partial class AloeWasmCompiler
 {
     /// <summary>The standard filters direct WASM supports (decision 0093 part 2); the others are compile errors.</summary>
     private static readonly int[] WasmStandardFilters =
-        { -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -22, -23, -25, -26, -27, -28, -29, -30, -32, -34 };
+        { -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -21, -22, -23, -24, -25, -26, -27, -28, -29, -30, -31, -32, -34, -42 };
 
     private const int CtxArgument = 7, CtxA = 8, CtxB = 9, CtxIndex = 10, CtxState = 11, BuiltinContextLength = 12;
     private const int StJoined = 1, StEmitted = 2, StDecoded = 4;
@@ -786,6 +786,9 @@ public sealed partial class AloeWasmCompiler
                 Output(a, b => b.Get(5)).Get(1).H(p.WakeWriter).Get(2).H(p.WakeReader).Get(2).H(p.Schedule).I32(StepContinue);
             }, rec, rec, I32, AnyRef, AnyRef);
         }
+        var hashStep = used.Any(HashFilters.Contains)
+            ? AddHashHelpers(p, add, Begin, parts, new TextHelpers(bNew, bChar, bStr, bString, bClear, matchAt, utf8Decode, hexValue))
+            : -1;
         var stages = AddStageHelpers(context, p, add, transform, Begin, parts);
         // BindBuiltin(input, output, argument, function): a standard filter context, scheduled like Bind. context 4
         p.BindBuiltin = Add(new[] { rec, rec, str, I32 }, null, a => a
@@ -817,7 +820,10 @@ public sealed partial class AloeWasmCompiler
                     .Get(1).I32(StepContinue).Op(I32Eq).H(p.Yield).Br(0);
             }),
             I32, I32);
-        Asm BuiltinStep(Asm b) => sortStep >= 0
+        Asm BuiltinStep(Asm b) => hashStep >= 0
+            ? Is(b, HashFilters).IfValue(I32, c => c.Get(0).H(hashStep), c => SortOrOtherStep(c))
+            : SortOrOtherStep(b);
+        Asm SortOrOtherStep(Asm b) => sortStep >= 0
             ? Is(b, -32).IfValue(I32, c => c.Get(0).H(sortStep), c => OtherStep(c))
             : OtherStep(b);
         Asm OtherStep(Asm b) => valueStep >= 0
