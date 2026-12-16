@@ -99,7 +99,7 @@ pipe の生成・書き込み・読み取り・close、容量の有無、close �
   - `pipe<Result<T>>` と Result filter、コレクションの pipe、Task との併用
 - **注意**: 大文字・小文字の表はコンパイルした .NET の版の Unicode に従います。VM を別の .NET の版で動かすと、新しく追加された文字で結果が違うことがあります。
 
-### 第3段（2026-12-15、実装・検証済み、未コミット）
+### 第3段（2026-12-15、実装・検証済み、a569bbe）
 
 - **範囲**: 決定の3の第3段のすべてです。
   - 条件・switch・while・map の段: `Aloe2WasmLib/AloeWasmCompiler.Stages.cs`。VM は段の schema を要素ごとに解釈しますが、直接WASM は結合した段ごとに型付きのコードを1回だけ作ります。そのため、コンパイラは schema の `.` と `.Field` に値の種類（`"t"`）を書きます（VM は読みません）。実行は標準 filter と同じく、実行の順番ごとに VM の1歩です。
@@ -108,3 +108,15 @@ pipe の生成・書き込み・読み取り・close、容量の有無、close �
   - Task との併用: VM は Task の入口（`tick()` の `run()`、Task のメソッド・コンストラクタ）を同期の呼び出しとして実行し、そこで待ちになる pipe の操作を「would block」の VmException にします。直接WASM も Task の入口の前後で同期の深さを増減し、同じ例外にします。
 - **試験**: `Test_CompilerLib/WasmPipeStageTests.cs`。VM と出力・順序が同じことを17件（条件・elseif・or・not、switch の文字列と int、while、map の文字列・bool・算術・decimal、float の段、struct のフィールドをまたぐ段、Result の pipe と filter、コレクションの pipe、Task との併用）で、VM の失敗と WASM の trap を5件（map の0除算・桁あふれ、Err の Value、tick() の中での書き込み・読み取りの待ち）で確かめます。
 - **引き継ぎ**: 第3段は別の作業者が書き始め、2026-12-15 に Claude Code が引き継いで、試験・Task との併用・文書を仕上げました。
+
+### 第4段（2026-12-16、実装・検証済み）
+
+- **範囲**: 表や規則が要る標準 filter です。`html_entity_decode`、`number_format`、`csvenode`、`csvdecode`、`parse_str`、`json`、`sort`（-32・-35・-36・-38・-40・-43 のすべての変種）。
+- **共通の考え方**: filter の中で捕まらなかった誤りは、VM では実行の失敗、直接WASM では trap で、メッセージは外から見えません。そのため、VM が受け付ける入力では同じ結果を返し、VM が受け付けない入力では必ず trap することを一致の基準にしました。
+- **実装**:
+  - `html_entity_decode`（`AloeWasmCompiler.StandardFilters.cs`）: `WebUtility.HtmlDecode` と同じ規則です。名前付き文字参照253件の表は、コンパイラの .NET（`WebUtility.HtmlEntities`）から読みます。数値参照は .NET の `uint.TryParse` の規則（前後の空白、符号、末尾の NUL）とサロゲートの除外に合わせました。
+  - `sort`（`AloeWasmCompiler.Sort.cs`）: 6つの変種を1つの文脈（関数 -32）にまとめ、コンパイル時にキーの種類・降順・struct のフィールドを記述子にします。VM と同じく入力が閉じるまで集め、安定なマージソート（LINQ の OrderBy・OrderByDescending と同じ順）で並べ、1回に1つ書きます。int は int32 の範囲、float は有限であることを VM と同じく確かめます。
+  - `csvenode`・`csvdecode`・`parse_str`・`json`（`AloeWasmCompiler.TableFilters.cs`）: VM の `EncodeCsvRecord`・`DecodeCsvRecord`・`ParseQueryString`・`DecodeJsonStruct` と同じ結果です。parse_str の map はコレクションの表現（13c）で作り、キーは最初の位置・値は最後の値です。json は System.Text.Json が受け付ける文書のうち、struct のフィールドに合うもの（int・bool・string の平らなオブジェクト）だけを受け付けます。入れ子の値はどれもフィールドに合わないので、深さの上限は結果に影響しません。
+  - `number_format`（`AloeWasmCompiler.NumberFormat.cs`）: 不変カルチャの `decimal.ToString(format)` です。decimal を .NET の NumberBuffer（数字・桁位置・符号）にし、RoundNumber、標準書式 C・E・F・G・N・P・R、カスタム書式（NumberToStringFormat）の手順をそのまま移しました。書式は定数なので、標準書式の文字と精度、カスタム書式の区切りごとの解析はコンパイル時に済ませます。.NET が受け付けない書式は、VM と同じく値ごとに失敗します。先に C# で同じ手順を書き、.NET と 178,770 組の値・書式で比べて一致を確かめてから WASM にしました。
+- **試験**: `Test_CompilerLib/WasmTableFilterTests.cs`。html_entity_decode（固定の境界と無作為な入力300件）、sort（要素の種類ごとの昇順・降順、struct のキー7種の昇順・降順、容量のある pipe の連結）、CSV・parse_str・json（無作為な入力を VM で受け付けるものと受け付けないものに分け、前者は VM と出力が同じこと、後者は VM の失敗と WASM の trap）、number_format（固定の書式50件と無作為なカスタム書式100件、それぞれ25の値。受け付けない書式4件は trap）。
+- **既知の差（第4段とは別）**: 直接WASMの `print` は float の -0.0 を「0」と書きます（VM は「-0」）。

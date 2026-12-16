@@ -447,7 +447,6 @@ function main(args: string[]): int {
         Assert.That(Output(actual), Is.EqualTo(expected));
     }
 
-    [TestCase("let a: pipe<string> = pipe<string>.create(); let b: pipe<string> = pipe<string>.create(); a |: html_entity_decode | b;", TestName = "WasmPipe_HtmlEntityDecodeIsLater")]
     [TestCase("let a: pipe<byte> = pipe<byte>.create(); let b: pipe<byte> = pipe<byte>.create(); a |: sha256 | b;", TestName = "WasmPipe_HashFiltersAreLater")]
     public void UnsupportedPipeUsesAreCompileErrors(string body)
     {

@@ -153,6 +153,7 @@ function createAloePipeScheduler() {
             if (index < 0)
             {
                 if (IsStageFilter(index)) CollectStage(module, ip, index, p);
+                else if (IsSortFilter(index)) { if (!p.Builtins.Contains(-32)) p.Builtins.Add(-32); }
                 else if (!p.Builtins.Contains(index)) p.Builtins.Add(index);
                 continue;
             }
@@ -546,17 +547,45 @@ function createAloePipeScheduler() {
                     EmitCallHelper(s, pipes.BindBuiltin);
                     return true;
                 }
+                if (IsSortFilter(index))
+                {
+                    // decision 0093 part 4: every sort is function -32 with a descriptor of its key, order and field
+                    var descriptor = SortDescriptor(module, ip, index);
+                    var schema = index is -35 or -43;
+                    RequirePop(stack, EnumValueKind.Int, "PipeBindFilter");
+                    if (schema) RequirePop(stack, EnumValueKind.String, "PipeBindFilter");
+                    RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
+                    RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
+                    s.WriteByte(0x1A);
+                    if (schema) s.WriteByte(0x1A);
+                    new Asm(s).Lit(RequireExceptions(s), descriptor).I32(-32);
+                    EmitCallHelper(s, pipes.BindBuiltin);
+                    return true;
+                }
                 if (index < 0)
                 {
                     if (!WasmStandardFilters.Contains(index))
                         throw new NotSupportedException($"Direct WASM does not yet support this standard filter ({index}) (decision 0093).");
-                    var parameterized = index is -7 or -8 or -9 or -10;
+                    var parameterized = index is -7 or -8 or -9 or -10 or -30 or -34;
                     RequirePop(stack, EnumValueKind.Int, "PipeBindFilter");
                     if (parameterized) RequirePop(stack, EnumValueKind.String, "PipeBindFilter");
                     RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
                     RequirePop(stack, EnumValueKind.Object, "PipeBindFilter");
                     s.WriteByte(0x1A); // drop the function index; it is known here
                     if (!parameterized) s.Write(new byte[] { 0xD0, StringType });
+                    if (index == -34) // decision 0093 part 4: the schema becomes the field descriptor
+                    {
+                        s.WriteByte(0x1A);
+                        new Asm(s).Lit(RequireExceptions(s), JsonDescriptor(module, ip));
+                    }
+                    if (index == -30) // the spec becomes its descriptor
+                    {
+                        if (module.Code[ip - 2].Opcode != EnumOpcode.PushConst ||
+                            module.Constants[module.Code[ip - 2].Operand0] is not { Kind: EnumValueKind.String } spec)
+                            throw new NotSupportedException("Direct WASM expects a constant number_format spec.");
+                        s.WriteByte(0x1A);
+                        new Asm(s).Lit(RequireExceptions(s), NumberFormatDescriptor(spec.AsString));
+                    }
                     EmitI32(s, index);
                     EmitCallHelper(s, pipes.BindBuiltin);
                     return true;

@@ -1,3 +1,5 @@
+﻿using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Aloe.CommonLib;
@@ -14,7 +16,7 @@ public sealed partial class AloeWasmCompiler
 {
     /// <summary>The standard filters direct WASM supports (decision 0093 part 2); the others are compile errors.</summary>
     private static readonly int[] WasmStandardFilters =
-        { -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -22, -23, -26 };
+        { -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -22, -23, -25, -26, -27, -28, -29, -30, -32, -34 };
 
     private const int CtxArgument = 7, CtxA = 8, CtxB = 9, CtxIndex = 10, CtxState = 11, BuiltinContextLength = 12;
     private const int StJoined = 1, StEmitted = 2, StDecoded = 4;
@@ -46,6 +48,24 @@ public sealed partial class AloeWasmCompiler
     });
 
     private const string HtmlEscapeTable = "&\u0005&amp;<\u0004&lt;>\u0004&gt;\"\u0006&quot;'\u0005&#39;";
+
+    /// <summary>
+    /// The named character references of WebUtility.HtmlDecode (decision 0093 part 4), read from the compiler's .NET
+    /// runtime: entries of (key as four 16-bit parts, character). A key packs up to eight ASCII characters, 8 bits each.
+    /// </summary>
+    private static readonly Lazy<string> HtmlEntityTable = new(() =>
+    {
+        var entities = typeof(WebUtility).GetNestedType("HtmlEntities", BindingFlags.NonPublic)
+            ?.GetField("s_lookupTable", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) as IDictionary<ulong, char>
+            ?? throw new NotSupportedException("Direct WASM could not read the HTML entity table of this .NET runtime.");
+        var table = new StringBuilder();
+        foreach (var (key, character) in entities.OrderBy(entry => entry.Key))
+        {
+            for (var part = 3; part >= 0; part--) table.Append((char)((key >> (16 * part)) & 0xFFFF));
+            table.Append(character);
+        }
+        return table.ToString();
+    });
 
     /// <summary>char.IsWhiteSpace as ranges.</summary>
     private static readonly Lazy<(int From, int To)[]> WhiteSpaceRanges = new(() =>
@@ -109,6 +129,7 @@ public sealed partial class AloeWasmCompiler
         var upperTable = objects.AddGlobal(str, 0);
         var regexTable = objects.AddGlobal(str, 0);
         var htmlTable = objects.AddGlobal(str, 0);
+        var entityTable = objects.AddGlobal(str, 0);
 
         // ---- strings and builders: a builder is a record [buffer, length] ----
         var subStr = Add(new[] { str, I32, I32 }, str, a => a
@@ -483,6 +504,105 @@ public sealed partial class AloeWasmCompiler
             .Get(8).H(bString),
             rec, I32, I32, I32, I32, I32, I32, rec, str, I32);
 
+        // ---- html_entity_decode: WebUtility.HtmlDecode (decision 0093 part 4) ----
+        // NumberWhite(c): the white space of .NET number parsing (0x09-0x0D and space).
+        var numberWhite = Add(new[] { I32 }, I32, a => a.Get(0).I32(' ').Op(I32Eq).Get(0).I32(9).Op(I32Sub).I32(4).Op(I32LeU).Op(I32Or));
+        // ParseUInt(s, from, to, hex): uint.TryParse of s[from..to) with NumberStyles.Integer (or AllowHexSpecifier),
+        // trailing NULs allowed like .NET; -1 when it fails. i 4, value 5, digits 6, negative 7, c 8, digit 9
+        var parseUInt = Add(new[] { str, I32, I32, I32 }, I64, a =>
+        {
+            void SkipWhite(Asm b) => b.Loop(c => c
+                .Get(4).Get(2).Op(I32GeS).BrIf(1)
+                .Get(0).Get(4).StrGet().H(numberWhite).Op(I32Eqz).BrIf(1)
+                .Get(4).I32(1).Op(I32Add).Set(4).Br(0));
+            a.Get(1).Set(4);
+            a.Get(3).Op(I32Eqz).If(b =>
+            {
+                SkipWhite(b);
+                b.Get(4).Get(2).Op(I32LtS).If(c => c
+                    .Get(0).Get(4).StrGet().Tee(8).I32('+').Op(I32Eq).IfElse(
+                        d => d.Get(4).I32(1).Op(I32Add).Set(4),
+                        d => d.Get(8).I32('-').Op(I32Eq).If(e => e.I32(1).Set(7).Get(4).I32(1).Op(I32Add).Set(4))));
+            });
+            a.Loop(b => b
+                .Get(4).Get(2).Op(I32GeS).BrIf(1)
+                .Get(0).Get(4).StrGet().Set(8)
+                .I32(-1).Set(9)
+                .Get(8).I32('0').Op(I32Sub).I32(9).Op(I32LeU).If(c => c.Get(8).I32('0').Op(I32Sub).Set(9))
+                .Get(3).Get(8).I32(0x20).Op(I32Or).I32('a').Op(I32Sub).I32(5).Op(I32LeU).Op(I32And)
+                    .If(c => c.Get(8).I32(0x20).Op(I32Or).I32('a' - 10).Op(I32Sub).Set(9))
+                .Get(9).I32(0).Op(I32LtS).BrIf(1)
+                .Get(5).Get(3).IfValue(I64, c => c.I64(16), c => c.I64(10)).Op(I64Mul)
+                .Get(9).Op(I64ExtendI32U).Op(I64Add).Tee(5).I64(0xFFFFFFFFL).Op(I64GtU).If(c => c.I64(-1).Return())
+                .Get(6).I32(1).Op(I32Add).Set(6)
+                .Get(4).I32(1).Op(I32Add).Set(4).Br(0));
+            a.Get(6).Op(I32Eqz).If(b => b.I64(-1).Return());
+            a.Get(3).Op(I32Eqz).If(SkipWhite);
+            a.Loop(b => b
+                .Get(4).Get(2).Op(I32GeS).BrIf(1)
+                .Get(0).Get(4).StrGet().If(c => c.I64(-1).Return())
+                .Get(4).I32(1).Op(I32Add).Set(4).Br(0));
+            a.Get(7).Get(5).Op(I64Eqz).Op(I32Eqz).Op(I32And).If(b => b.I64(-1).Return());
+            a.Get(5);
+        }, I32, I64, I32, I32, I32, I32);
+        // EntityLookup(s, from, to): HtmlEntities.Lookup of s[from..to), 0 when unknown. i 3, key 4, c 5, table 6, k 7
+        var entityCount = used.Contains(-25) ? HtmlEntityTable.Value.Length / 5 : 0;
+        var entityLookup = Add(new[] { str, I32, I32 }, I32, a =>
+        {
+            a.Get(2).Get(1).Op(I32Sub).I32(1).Op(I32Sub).I32(7).Op(I32GtU).If(b => b.I32(0).Return())
+                .Get(1).Set(3)
+                .Loop(b => b
+                    .Get(3).Get(2).Op(I32GeS).BrIf(1)
+                    .Get(0).Get(3).StrGet().Tee(5).I32(0x80).Op(I32GeU).If(c => c.I32(0).Return())
+                    .Get(4).I64(8).Op(I64Shl).Get(5).Op(I64ExtendI32U).Op(I64Or).Set(4)
+                    .Get(3).I32(1).Op(I32Add).Set(3).Br(0));
+            if (entityCount == 0) { a.I32(0); return; }
+            a.Table(context, entityTable, HtmlEntityTable.Value).Set(6)
+                .For(7, 0, b => b.I32(entityCount), b =>
+                {
+                    for (var part = 0; part < 4; part++)
+                    {
+                        b.Get(6).Get(7).I32(5).Op(I32Mul).I32(part).Op(I32Add).StrGet().Op(I64ExtendI32U).I64(48 - 16 * part).Op(I64Shl);
+                        if (part > 0) b.Op(I64Or);
+                    }
+                    b.Get(4).Op(I64Eq).If(c => c.Get(6).Get(7).I32(5).Op(I32Mul).I32(4).Op(I32Add).StrGet().Return());
+                })
+                .I32(0);
+        }, I32, I64, I32, str, I32);
+        // HtmlDecode(s): b 1, i 2, n 3, c 4, j 5, value 6, x 7, handled 8
+        var htmlDecode = Add(new[] { str }, str, a => a
+            .H(bNew).Set(1).Get(0).Len().Set(3)
+            .For(2, 0, b => b.Get(3), b => b
+                .I32(0).Set(8)
+                .Get(0).Get(2).StrGet().Tee(4).I32('&').Op(I32Eq).If(c => c
+                    .Get(2).I32(1).Op(I32Add).Set(5)
+                    .Loop(d => d
+                        .Get(5).Get(3).Op(I32GeS).BrIf(1)
+                        .Get(0).Get(5).StrGet().Tee(7).I32(';').Op(I32Eq).Get(7).I32('&').Op(I32Eq).Op(I32Or).BrIf(1)
+                        .Get(5).I32(1).Op(I32Add).Set(5).Br(0))
+                    .Get(5).Get(3).Op(I32LtS).IfValue(I32, d => d.Get(0).Get(5).StrGet().I32(';').Op(I32Eq), d => d.I32(0))
+                    .If(d => d
+                        .Get(5).Get(2).Op(I32Sub).I32(2).Op(I32GtS)
+                        .IfValue(I32, e => e.Get(0).Get(2).I32(1).Op(I32Add).StrGet().I32('#').Op(I32Eq), e => e.I32(0))
+                        .IfElse(e => e
+                            .Get(0).Get(2).I32(2).Op(I32Add).StrGet().I32(0x20).Op(I32Or).I32('x').Op(I32Eq).Set(7)
+                            .Get(0).Get(2).I32(2).Op(I32Add).Get(7).Op(I32Add).Get(5).Get(7).H(parseUInt).Tee(6)
+                            .I64(0xD800).Op(I64LtU)
+                            .Get(6).I64(0xDFFF).Op(I64GtU).Get(6).I64(0x10FFFF).Op(I64LeU).Op(I32And).Op(I32Or)
+                            .If(f => f
+                                .Get(6).I64(0xFFFF).Op(I64LeU).IfElse(
+                                    g => g.Get(1).Get(6).Op(I32WrapI64).H(bChar),
+                                    g => g
+                                        .Get(1).Get(6).Op(I32WrapI64).I32(0x10000).Op(I32Sub).I32(10).Op(I32ShrU).I32(0xD800).Op(I32Add).H(bChar)
+                                        .Get(1).Get(6).Op(I32WrapI64).I32(0x3FF).Op(I32And).I32(0xDC00).Op(I32Add).H(bChar))
+                                .Get(5).Set(2).I32(1).Set(8)),
+                          e => e
+                            .Get(0).Get(2).I32(1).Op(I32Add).Get(5).H(entityLookup).Tee(7)
+                            .If(f => f.Get(1).Get(7).H(bChar).Get(5).Set(2).I32(1).Set(8)))))
+                .Get(8).Op(I32Eqz).If(c => c.Get(1).Get(4).H(bChar)))
+            .Get(1).H(bString),
+            rec, I32, I32, I32, I32, I64, I32, I32);
+
         // ---- filter steps: one scheduler turn of the VM's builtin filter context ----
         var full = Add(new[] { rec }, I32, a => a
             .Get(0).Item(PipeCapacity).AsInt31().Tee(1).I32(0).Op(I32GeS)
@@ -516,6 +636,7 @@ public sealed partial class AloeWasmCompiler
                         .Lit(context, "&gt;").Lit(context, ">").H(replaceAll)
                         .Lit(context, "&lt;").Lit(context, "<").H(replaceAll)
                         .Lit(context, "&amp;").Lit(context, "&").H(replaceAll)); break;
+                    case -25: When(index, b => b.Get(0).H(htmlDecode)); break;
                     case -26: When(index, b => b.Get(0).H(stripTags)); break;
                 }
             }
@@ -633,8 +754,39 @@ public sealed partial class AloeWasmCompiler
             CanWrite(a);
             Output(a, b => b.Get(4).H(p.QPop)).Get(2).H(p.WakeReader).Get(2).H(p.Schedule).I32(StepContinue);
         }, rec, rec, rec, rec, str, I32, I32, str);
-        var stages = AddStageHelpers(context, p, add, transform, Begin,
-            new StepParts(InputCount, InputOpen, WaitInput, Pop, CanWrite, Output, SetState, Done));
+        var parts = new StepParts(InputCount, InputOpen, WaitInput, Pop, CanWrite, Output, SetState, Done);
+        var sortStep = used.Contains(-32) ? AddSortHelpers(context, p, add, Begin, parts) : -1;
+        // ValueStep(context): csvenode, csvdecode, parse_str and json, one value per turn (decision 0093 part 4).
+        // in 1, out 2, function 3, value 4, result 5
+        var valueStep = -1;
+        if (used.Any(i => i is -27 or -28 or -29 or -30 or -34))
+        {
+            var text = new TextHelpers(bNew, bChar, bStr, bString, bClear, matchAt, utf8Decode, hexValue);
+            var table = AddTableFilterHelpers(context, p, add, text);
+            var numberFormat = used.Contains(-30) ? AddNumberFormatHelper(context, add, text) : -1;
+            valueStep = Add(new[] { rec }, I32, a =>
+            {
+                Begin(a).Get(0).Item(CtxFunction).AsInt31().Set(3);
+                InputCount(a).Op(I32Eqz).If(b => { InputOpen(b).If(c => WaitInput(c)); Done(b).Return(); });
+                a.Get(1).Item(PipeValues).AsRecord().I32(0).H(p.QAt).Set(4);
+                // json decodes before it checks the output, like the VM
+                a.Get(3).I32(-34).Op(I32Eq).If(b => b.Get(4).AsString().Get(0).Item(CtxArgument).AsString().H(table.Json).Set(5));
+                CanWrite(a);
+                a.Get(3).I32(-34).Op(I32Ne).If(b => b
+                    .Get(3).I32(-27).Op(I32Eq).IfValue(AnyRef, c => c.Get(4).H(table.CsvEncode), c => c
+                        .Get(3).I32(-28).Op(I32Eq).IfValue(AnyRef, d => d.Get(4).AsString().H(table.CsvDecode), d =>
+                        {
+                            if (numberFormat >= 0)
+                                d.Get(3).I32(-30).Op(I32Eq).IfValue(AnyRef, e => e.Get(4).Get(0).Item(CtxArgument).AsString().H(numberFormat),
+                                    e => e.Get(4).AsString().H(table.ParseStr));
+                            else d.Get(4).AsString().H(table.ParseStr);
+                        }))
+                    .Set(5));
+                Pop(a).Drop();
+                Output(a, b => b.Get(5)).Get(1).H(p.WakeWriter).Get(2).H(p.WakeReader).Get(2).H(p.Schedule).I32(StepContinue);
+            }, rec, rec, I32, AnyRef, AnyRef);
+        }
+        var stages = AddStageHelpers(context, p, add, transform, Begin, parts);
         // BindBuiltin(input, output, argument, function): a standard filter context, scheduled like Bind. context 4
         p.BindBuiltin = Add(new[] { rec, rec, str, I32 }, null, a => a
             .GGet(p.NextId).Op(I32WrapI64).Int31().Get(3).Int31().Get(0).Get(1).I32(0).Int31().NullAny().NullAny()
@@ -665,7 +817,13 @@ public sealed partial class AloeWasmCompiler
                     .Get(1).I32(StepContinue).Op(I32Eq).H(p.Yield).Br(0);
             }),
             I32, I32);
-        Asm BuiltinStep(Asm b) =>
+        Asm BuiltinStep(Asm b) => sortStep >= 0
+            ? Is(b, -32).IfValue(I32, c => c.Get(0).H(sortStep), c => OtherStep(c))
+            : OtherStep(b);
+        Asm OtherStep(Asm b) => valueStep >= 0
+            ? Is(b, -27, -28, -29, -30, -34).IfValue(I32, c => c.Get(0).H(valueStep), c => ScalarStep(c))
+            : ScalarStep(b);
+        Asm ScalarStep(Asm b) =>
                 Is(b, -6).IfValue(I32, c => c.Get(0).H(lineSplitStep), c => Is(c, -10, -15, -16).IfValue(I32, d => d.Get(0).H(gatherStep),
                     d => Is(d, -17, -18).IfValue(I32, e => e.Get(0).H(decodeStep), e => e.Get(0).H(mapStep))));
     }
