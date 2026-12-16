@@ -22,7 +22,8 @@ public sealed partial class AloeCompiler
                 var token = TokenAt(position);
                 if (token.Kind == TokenKind.EndOfFile)
                     throw Error(fieldName, $"Unexpected end of file in the initializer of field '{fieldName.Lexeme}'.");
-                if (token.Lexeme == "this")
+                // decision 0094 part 2: this in a guarded lambda is the owner at the call, not the object being made
+                if (token.Lexeme == "this" && TokenAt(start).Lexeme != "guarded")
                     throw Error(token, "Field initializers cannot use this or instance members; assign the value in construct(...).");
                 if (token.Kind is TokenKind.LParen or TokenKind.LBrace or TokenKind.LBracket) depth++;
                 else if (token.Kind is TokenKind.RParen or TokenKind.RBrace or TokenKind.RBracket) depth--;
@@ -42,6 +43,7 @@ public sealed partial class AloeCompiler
             if (!function.IsFieldInitializer) return false;
             var valueToken = Current;
             var start = _code.Count;
+            _expectedGuardedOwner = function.DeclaringClass;
             var actual = ParseExpectedExpression(function.ReturnType, function.ReturnClassName);
             actual = AdaptByteLiteral(valueToken, function.ReturnType, actual, start);
             RequireAssignable(valueToken, function.ReturnType, actual, function.ReturnClassName, _lastExpressionClassName);

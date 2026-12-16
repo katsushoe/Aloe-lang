@@ -1455,6 +1455,12 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.InstanceDispatchCall:
                     DispatchInstanceCall();
                     break;
+                case EnumSyscall.FunctionValueCall:
+                    CallFunctionValue(withOwner: false);
+                    break;
+                case EnumSyscall.FunctionValueCallWithOwner:
+                    CallFunctionValue(withOwner: true);
+                    break;
                 case EnumSyscall.ErrorHandlerSet:
                     SetReportingErrorHandler();
                     break;
@@ -3278,6 +3284,49 @@ namespace Aloe.RuntimeLib
 
             var caller = CurrentFrame ?? throw new VmException("Instance dispatch requires an active caller frame.");
             Push(target);
+            foreach (var argument in arguments)
+                Push(argument);
+            var instruction = new Instruction(EnumOpcode.Call, functionIndex);
+            new CallCommand().Execute(this, caller, in instruction);
+        }
+
+        /// <summary>Decision 0094: the type name of function values on the heap.</summary>
+        public const string FunctionValueTypeName = "<function>";
+        /// <summary>Decision 0094 part 2: the type name of guarded function values, which take their owner as this.</summary>
+        public const string GuardedFunctionValueTypeName = "<guarded-function>";
+
+        private void CallFunctionValue(bool withOwner)
+        {
+            var argumentCountValue = Pop();
+            if (!argumentCountValue.IsInt || argumentCountValue.AsInt < 0 || argumentCountValue.AsInt > int.MaxValue)
+                throw new VmException("Function value call expects a non-negative argument count.");
+            var argumentCount = (int)argumentCountValue.AsInt;
+            var arguments = new AloeValue[argumentCount];
+            for (var i = argumentCount - 1; i >= 0; i--)
+                arguments[i] = Pop();
+            var target = Pop();
+            var owner = withOwner ? Pop() : default;
+            if (!target.IsObject)
+                throw new VmException("Cannot call a null function value.");
+            var entry = Heap.GetEntry(target.AsObjectId);
+            var guarded = entry.TypeName == GuardedFunctionValueTypeName;
+            if (!guarded && entry.TypeName != FunctionValueTypeName || entry.FieldCount < 1)
+                throw new VmException("Function value call expects a function value.");
+            if (guarded && !withOwner)
+                throw new VmException("A guarded function value needs its owner.");
+            var ownerCount = guarded ? 1 : 0;
+            var indexValue = Heap.GetField(target.AsObjectId, 0);
+            if (!indexValue.IsInt || (ulong)indexValue.AsInt >= (ulong)_module.Functions.Count)
+                throw new VmException("Function value has an invalid function index.");
+            var functionIndex = (int)indexValue.AsInt;
+            if (_module.Functions[functionIndex].ParameterCount != ownerCount + entry.FieldCount - 1 + argumentCount)
+                throw new VmException("Function value call has the wrong number of arguments.");
+
+            var caller = CurrentFrame ?? throw new VmException("Function value call requires an active caller frame.");
+            if (guarded)
+                Push(owner);
+            for (var field = 1; field < entry.FieldCount; field++)
+                Push(Heap.GetField(target.AsObjectId, field));
             foreach (var argument in arguments)
                 Push(argument);
             var instruction = new Instruction(EnumOpcode.Call, functionIndex);

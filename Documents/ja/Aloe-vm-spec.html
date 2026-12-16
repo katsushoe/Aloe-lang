@@ -1407,6 +1407,7 @@ Section:
         <li>CallBuffer entry は target Object と Object Reference argument を Call 完了まで Strong Reference として保持する。</li>
       </ul>
       <p id="lock-step5a-vm"><strong>移行の段階5a（決定0088、2026-12-08実装）。</strong> 同期の public メソッドは、<code>CALL</code> 命令と同じくすぐに実行します。実行時のクラスが必要な呼び出し（<code>virtual</code> メソッドと interface の操作）は <code>Syscall InstanceDispatchCall</code>（87）を使います。コンパイラは、受け手・引数・記述子の文字列 <code>Class=index;Class=@index</code>（<code>@</code> は <code>async</code> の実装の印）の定数番号・引数の数を積みます。VMは受け手の実行時のクラスを調べ、同期の実装ならすぐに実行し、<code>async</code> の実装なら今までどおり CallBuffer に積みます。CallBuffer は段階5bで削除します。</p>
+      <p id="function-values-vm"><strong>関数の値（決定0094、第1段、2026-12-16）。</strong> 関数の値は、型名が <code>&lt;function&gt;</code> のヒープの Object です。フィールド0が関数番号、残りのフィールドがラムダが取り込んだ値です。コンパイラは <code>ObjectAllocate</code> と <code>ObjectFieldSet</code> で作ります。<code>Syscall FunctionValueCall</code>（88）は、引数の数・引数・関数の値を取り出し、取り込んだ値・引数の順に並べて、<code>CALL</code> 命令と同じく関数を呼びます。無効な関数の値、引数の数の誤り、関数の値でない Object は VmException です。ラムダは、取り込んだ値を先頭の引数に持つ普通の関数です。GC はほかの Object と同じくフィールドをたどります。第2段（guarded 関数型）：guarded ラムダは型名 <code>&lt;guarded-function&gt;</code> の Object で、引数0が <code>this</code> の関数です。<code>Syscall FunctionValueCallWithOwner</code>（89）は、引数の数・引数・関数の値・持ち主を取り出します。guarded 関数の値には持ち主・取り込んだ値・引数の順に渡し、<code>&lt;function&gt;</code> の値は持ち主を使いません。guarded 関数の値を <code>FunctionValueCall</code> で呼ぶと VmException です。</p>
 
 
       <h3>8.5 CallBuffer 順序と決定論（決定0088で削除）</h3>
