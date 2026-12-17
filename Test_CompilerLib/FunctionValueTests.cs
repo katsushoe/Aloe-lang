@@ -178,12 +178,6 @@ function main(args: string[]): int { return 0; }
             Throws.TypeOf<AloeCompileException>().With.Message.Contains(message));
 
     [Test]
-    public void DirectWasmRejectsFunctionValuesForNow()
-        => Assert.That(() => new AloeCompiler().CompileForWasm(
-            "function main(args: string[]): int { let f: () -> int = () => 1; return f(); }"),
-            Throws.TypeOf<AloeCompileException>().With.Message.Contains("decision 0094 part 3"));
-
-    [Test]
     public void CapturedReferencesSurviveGarbageCollection()
         => Assert.That(Run("""
     let p: Point = new Point();

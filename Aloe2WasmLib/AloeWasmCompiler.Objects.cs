@@ -23,7 +23,8 @@ public sealed partial class AloeWasmCompiler
         (int)EnumSyscall.ReferenceFieldGet, (int)EnumSyscall.ReferenceRequireLive, (int)EnumSyscall.InstanceDispatchCall, (int)EnumSyscall.InterfacePropertyDispatch,
         (int)EnumSyscall.InstancePropertyGet, (int)EnumSyscall.StaticStateInit, (int)EnumSyscall.StaticFieldGet,
         (int)EnumSyscall.StaticFieldSet, (int)EnumSyscall.StaticMemberInvoke, (int)EnumSyscall.ObjectCast,
-        (int)EnumSyscall.ObjectTryCast, (int)EnumSyscall.LockEnter, (int)EnumSyscall.LockExit
+        (int)EnumSyscall.ObjectTryCast, (int)EnumSyscall.LockEnter, (int)EnumSyscall.LockExit,
+        (int)EnumSyscall.FunctionValueCall, (int)EnumSyscall.FunctionValueCallWithOwner
     };
 
     // ReferenceRequireLive also checks arrays, which need no object support; an object always appears in some function type.
@@ -35,7 +36,8 @@ public sealed partial class AloeWasmCompiler
     private static bool MayProduceFloat(Instruction instruction)
         => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 is (int)EnumSyscall.ObjectFieldGet or (int)EnumSyscall.TaskFieldGet or
             (int)EnumSyscall.ReferenceFieldGet or (int)EnumSyscall.StaticFieldGet or (int)EnumSyscall.InstanceDispatchCall or
-            (int)EnumSyscall.InterfacePropertyDispatch or (int)EnumSyscall.InstancePropertyGet or (int)EnumSyscall.StaticMemberInvoke;
+            (int)EnumSyscall.InterfacePropertyDispatch or (int)EnumSyscall.InstancePropertyGet or (int)EnumSyscall.StaticMemberInvoke or
+            (int)EnumSyscall.FunctionValueCall or (int)EnumSyscall.FunctionValueCallWithOwner;
 
     /// <summary>What a module with objects needs besides the exception layout.</summary>
     private sealed class ObjectContext
@@ -45,6 +47,9 @@ public sealed partial class AloeWasmCompiler
 
         /// <summary>The helper of each virtual-call descriptor (relative to the first helper), by its constant index.</summary>
         public Dictionary<int, int> Dispatchers { get; } = new();
+
+        /// <summary>Decision 0094 part 3: the helper that calls a function value, by owner flag and signature.</summary>
+        public Dictionary<(bool WithOwner, string Signature), int> FunctionCallers { get; } = new();
 
         /// <summary>The first global of each type's static fields; global 0 is the GC.debug flag.</summary>
         public Dictionary<string, int> StaticGlobals { get; } = new(StringComparer.Ordinal);
@@ -142,6 +147,7 @@ public sealed partial class AloeWasmCompiler
                 EmitFailure(s, null); // the compiler lists every class that can reach this call
             }));
         }
+        AddFunctionValueCallers(module, context, objects, firstHelper, helpers);
         for (var ip = 2; ip < module.Code.Count; ip++)
         {
             if (!IsSyscall(module.Code[ip], EnumSyscall.StaticStateInit)) continue;
@@ -324,6 +330,19 @@ public sealed partial class AloeWasmCompiler
                 s.WriteByte(0x10); WriteU32(s, (uint)(RequireExceptions(s).FirstHelper + objects.Dispatchers[descriptorIndex]));
                 if (synchronous) EmitSyncDepth(s, -1);
                 if (target.ReturnType is { } result) stack.Push(result);
+                return true;
+            }
+            case EnumSyscall.FunctionValueCall or EnumSyscall.FunctionValueCallWithOwner:
+            {
+                var withOwner = syscall == EnumSyscall.FunctionValueCallWithOwner;
+                var signature = FunctionValueSignature(module, instruction);
+                DropConstants(s, stack, 1, syscall.ToString()); // the argument count
+                var (parameters, result) = ParseFunctionValueSignature(signature);
+                for (var i = parameters.Length - 1; i >= 0; i--) RequirePop(stack, parameters[i], syscall.ToString());
+                RequirePop(stack, EnumValueKind.Object, syscall.ToString()); // the function value
+                if (withOwner) RequirePop(stack, EnumValueKind.Object, syscall.ToString());
+                s.WriteByte(0x10); WriteU32(s, (uint)(RequireExceptions(s).FirstHelper + objects.FunctionCallers[(withOwner, signature)]));
+                if (result is { } kind) stack.Push(kind);
                 return true;
             }
             case EnumSyscall.StaticMemberInvoke:

@@ -103,8 +103,6 @@ public sealed partial class AloeCompiler
         /// <summary>The rest of a function type after its "(" (decision 0094).</summary>
         private ExprType ScanFunctionType(ref int position, AloeToken open, out string? className)
         {
-            if (_forWasm)
-                throw Error(open, "Direct WASM does not support function types yet (decision 0094 part 3).");
             var parameters = new List<(ExprType, string?)>();
             if (TokenAt(position).Kind != TokenKind.RParen)
             {
@@ -147,14 +145,19 @@ public sealed partial class AloeCompiler
         private ExprType ParseFunctionReference()
         {
             var name = Advance();
-            if (_forWasm)
-                throw Error(name, "Direct WASM does not support function values yet (decision 0094 part 3).");
             var function = _functionByName[name.Lexeme];
             EmitFunctionValue(function.Index, Array.Empty<LocalInfo>());
             _lastExpressionClassName = FunctionTypeName(function.Parameters.Select(p => (p.Type, p.ClassName)),
                 function.ReturnType, function.ReturnClassName);
             return ExprType.Object;
         }
+
+        /// <summary>The value kind of a function value's parameter or result in a direct WASM call signature.</summary>
+        private string WasmKindName(ExprType type, string? className)
+            => TypeMetadataKind(type, className) is { } kind && kind is not (EnumValueKind.List or EnumValueKind.Set or EnumValueKind.Map)
+                ? kind.ToString()
+                : throw new AloeCompileException(
+                    $"Direct WASM does not support function values with {className ?? FormatType(type)} parameters or results.");
 
         /// <summary>A lambda: (x: int, y: int): R => expression, or => { statements }.</summary>
         private ExprType ParseLambda(string? expectedType, string? owner = null, bool guarded = false)
@@ -166,8 +169,6 @@ public sealed partial class AloeCompiler
                     throw Error(guardedToken, "A guarded lambda can only be assigned to a guarded function field (decision 0094).");
             }
             var open = Expect(TokenKind.LParen);
-            if (_forWasm)
-                throw Error(open, "Direct WASM does not support lambdas yet (decision 0094 part 3).");
             var parameters = new List<ParameterSignature>();
             if (!Check(TokenKind.RParen))
             {
@@ -289,6 +290,9 @@ public sealed partial class AloeCompiler
                 _lambdas.Add(bodyStart, signature);
             }
             _position = expressionBody ? bodyEnd : bodyEnd + 1;
+            // direct WASM keeps Lists, Sets and Maps in locals only (decision 0091, 13c-2), so a lambda cannot hold them
+            if (_forWasm && captures.FirstOrDefault(c => WasmCollectionName(c.Local.Type, c.Local.ClassName) != null) is { Name: { } captured })
+                throw Error(open, $"Direct WASM does not support capturing the List, Set or Map '{captured.Lexeme}' in a lambda.");
             EmitFunctionValue(signature.Index, captures.Select(c => c.Local).ToList(), guarded);
             _lastExpressionClassName = FunctionTypeName(parameters.Select(p => (p.Type, p.ClassName)), returnType, returnClassName, guarded);
             return ExprType.Object;
@@ -301,6 +305,7 @@ public sealed partial class AloeCompiler
             EmitIntConstant(1 + captures.Count);
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectAllocate);
             var slot = _nextLocalSlot++;
+            if (_forWasm) DeclareWasmTemp(slot, ExprType.Object, null);
             Emit(EnumOpcode.StoreLocal, slot);
             Emit(EnumOpcode.LoadLocal, slot);
             EmitIntConstant(0);
@@ -356,7 +361,12 @@ public sealed partial class AloeCompiler
             if (argumentIndex != type.Parameters.Count)
                 throw Error(name, $"Function value '{name.Lexeme}' expects {type.Parameters.Count} arguments, found {argumentIndex}.");
             EmitIntConstant(argumentIndex);
-            Emit(EnumOpcode.Syscall, (int)(type.IsGuarded ? EnumSyscall.FunctionValueCallWithOwner : EnumSyscall.FunctionValueCall));
+            // direct WASM (decision 0094 part 3): operand 1 names the signature constant ("Int,String->Bool", "->" for void)
+            var signature = _forWasm
+                ? AddConstant(AloeValue.FromString(string.Join(",", type.Parameters.Select(p => WasmKindName(p.Type, p.ClassName))) + "->" +
+                    (type.ReturnType == ExprType.Void ? "" : WasmKindName(type.ReturnType, type.ReturnClassName)))) + 1
+                : 0;
+            Emit(EnumOpcode.Syscall, (int)(type.IsGuarded ? EnumSyscall.FunctionValueCallWithOwner : EnumSyscall.FunctionValueCall), signature);
             _lastExpressionClassName = type.ReturnClassName;
             return type.ReturnType;
         }

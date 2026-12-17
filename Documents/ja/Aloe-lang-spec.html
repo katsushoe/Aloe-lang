@@ -696,7 +696,7 @@ print(f(21));                               // 42
       <li>トップレベルの関数の名前を呼び出さずに書くと、関数の値になります。ラムダは <code>(x: T, ...): R =&gt; 式</code> か <code>=&gt; { 文 }</code> です。引数の型は必須です。<code>: R</code> は、関数型へ代入・引数として渡す・戻り値として返す時だけ省略できます。戻り値が void で本体が式のラムダは、本体が呼び出しでなければなりません。</li>
       <li>ラムダは、本体が使う外側の局所変数・引数を、ラムダを作った時点の<strong>値で</strong>取り込みます。あとで外側の変数を変えても見えません。ラムダの中で取り込んだ変数へ代入するとコンパイルエラーです。ラムダの中では <code>this</code> を使えないので、先に名前を付けます（<code>let self = this;</code>）。ラムダの本体は外側の lock を引き継ぎません（19.18）。</li>
       <li>関数の値は <code>f(a)</code>（局所変数・引数）か <code>x.f(a)</code>・<code>this.f(a)</code>（クラスのフィールド。ほかのオブジェクトのフィールドの読み取りは19章の lock の規則に従います）で呼びます。無効な関数の値を呼ぶと VmException です。関数の値どうしの <code>==</code>・<code>!=</code> は、<code>invalid</code> との比較を除いてコンパイルエラーです。</li>
-      <li>関数型は局所変数・引数・戻り値・クラスのフィールドに使えます。配列・List・Set・Map の要素、struct のフィールド、pipe の要素、Task のフィールドはコンパイルエラーです。直接WASMはまだ関数の値に対応しません（決定0094の第3段）。</li>
+      <li>関数型は局所変数・引数・戻り値・クラスのフィールドに使えます。配列・List・Set・Map の要素、struct のフィールド、pipe の要素、Task のフィールドはコンパイルエラーです。直接WASMも、関数型・関数の値・ラムダ・guarded 関数型に同じ結果で対応します（決定0094の第3段）。直接WASMでは、List・Set・Map を取り込むラムダと、それらを引数・戻り値に持つ関数型の呼び出しはコンパイルエラーです。無効な関数の値の呼び出しは trap です。</li>
       <li>VM では、関数の値は型名 <code>&lt;function&gt;</code> のヒープの Object です（フィールド0が関数番号、残りが取り込んだ値）。呼び出しは syscall <code>FunctionValueCall</code>（88）です。<a href="../decisions/0094-function-types-and-lambdas.md">決定0094</a> を参照してください。</li>
     </ul>
 
@@ -2816,7 +2816,7 @@ lock (player) {
       <li>guarded でない関数は guarded な関数型へ代入できます。逆はコンパイルエラーです。</li>
       <li>guarded でないラムダの本体は、外側のlockを引き継ぎません。</li>
     </ul>
-<div class="note" id="guarded-function-types-status">実装状況（決定0094 第2段、2026-12-16）：参照VMとAloeBCのコンパイラは guarded 関数型を実装しています。guarded ラムダは <code>guarded (x: T) =&gt; ...</code> と書き、guarded 関数型のフィールドへの代入とフィールドの初期化の中だけで書けます。その中の <code>this</code> の型は、そのフィールドを宣言したクラスです（ユーザー決定 2026-12-16）。値は呼び出し時の持ち主です。guarded 関数の値は、<code>lock (x)</code> の中の <code>x.f(...)</code> か、guarded メソッド・guarded ラムダ・<code>lock (this)</code> の中の <code>this.f(...)</code> で呼びます。<code>own (x)</code> では呼べません。局所変数に読み出すことはできますが、持ち主なしで呼ぶとコンパイルエラーです。同じ型の guarded でない関数の値は、guarded 関数型に入れられます。VM は syscall <code>FunctionValueCallWithOwner</code>（89）で持ち主を渡します。直接WASMは決定0094の第3段です。</div>
+<div class="note" id="guarded-function-types-status">実装状況（決定0094 第2段、2026-12-16）：参照VMとAloeBCのコンパイラは guarded 関数型を実装しています。guarded ラムダは <code>guarded (x: T) =&gt; ...</code> と書き、guarded 関数型のフィールドへの代入とフィールドの初期化の中だけで書けます。その中の <code>this</code> の型は、そのフィールドを宣言したクラスです（ユーザー決定 2026-12-16）。値は呼び出し時の持ち主です。guarded 関数の値は、<code>lock (x)</code> の中の <code>x.f(...)</code> か、guarded メソッド・guarded ラムダ・<code>lock (this)</code> の中の <code>this.f(...)</code> で呼びます。<code>own (x)</code> では呼べません。局所変数に読み出すことはできますが、持ち主なしで呼ぶとコンパイルエラーです。同じ型の guarded でない関数の値は、guarded 関数型に入れられます。VM は syscall <code>FunctionValueCallWithOwner</code>（89）で持ち主を渡します。直接WASMも guarded 関数型に対応します（決定0094の第3段）。</div>
 
     <h3 id="own-owners">19.19 own ブロックと owners</h3>
 <pre><code>class Player owners Enemy, GameManager {

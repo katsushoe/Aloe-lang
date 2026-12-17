@@ -4582,6 +4582,7 @@ namespace Aloe.CompilerLib
                 ExprType.Object when _forWasm && IsWasmObjectType(className) => EnumValueKind.Object, // decision 0089 (13a)
                 ExprType.Object when _forWasm && (className == null || TryGetNamedBoxType(className, out _)) => EnumValueKind.Object, // object and boxes (decision 0091)
                 ExprType.Object when _forWasm && IsPipeTypeName(className) => EnumValueKind.Object, // pipes (decision 0093)
+                ExprType.Object when _forWasm && IsFunctionTypeName(className) => EnumValueKind.Object, // function values (decision 0094)
                 ExprType.Object when _forWasm && className?.EndsWith("[]", StringComparison.Ordinal) == true &&
                     TryGetArrayElementType(className, out var element) => element switch
                 {
