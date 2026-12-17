@@ -285,6 +285,7 @@ public sealed partial class AloeCompiler
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
             EmitIntConstant(field.Index);
             var expressionStart = _code.Count;
+            _expectedGuardedOwner = local.ClassName;
             var actualType = ParseExpectedExpression(field.Type, field.ClassName);
             actualType = AdaptByteLiteral(member, field.Type, actualType, expressionStart);
             RequireAssignable(member, field.Type, actualType, field.ClassName, _lastExpressionClassName);

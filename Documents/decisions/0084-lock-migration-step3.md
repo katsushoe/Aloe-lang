@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-05 JST
 Decided: 2026-12-05 JST, user answers: 1「4語とも予約語」, 2「3a・3bに分ける」, 3「持ち主と同じ規則」, 4「すべての参照型」 (the recommended "class instances only" was not chosen); items 5–8「OK」.
 Parent: 0083 (lock-based state model), migration step 3.
-Implementation status: Step 3a implemented 2026-12-06 (compiler, reference VM, `Test_CompilerLib/LockTests.cs`; language spec note `lock-step3a-status`, VM spec note `lock-step3a-vm`). Step 3b implemented 2026-12-07 for the warnings (`AloeCompiler.Warnings`, `Test_CompilerLib/LockWarningTests.cs`, language spec note `lock-step3b-status`); guarded function types are deferred to a decision that adds function types and lambdas (user answer 2026-12-07「警告だけ先に実装 (推奨)」).
+Implementation status: Step 3a implemented 2026-12-06 (compiler, reference VM, `Test_CompilerLib/LockTests.cs`; language spec note `lock-step3a-status`, VM spec note `lock-step3a-vm`). Step 3b implemented 2026-12-07 for the warnings (`AloeCompiler.Warnings`, `Test_CompilerLib/LockWarningTests.cs`, language spec note `lock-step3b-status`); guarded function types are deferred to a decision that adds function types and lambdas (user answer 2026-12-07「警告だけ先に実装 (推奨)」). Guarded function types were implemented 2026-12-16 by decision 0094 part 2.
 Rubric: none (outside rubric v2).
 
 ## 問題

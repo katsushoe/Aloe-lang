@@ -167,7 +167,6 @@ public sealed partial class AloeCompiler
         private ExprType ParseArrayLiteral(bool isList = false, bool isSet = false)
         {
             var token = Advance();
-            if ((isList || isSet) && _forWasm) throw Error(token, "Lists and Sets are unsupported by direct WASM.");
             var expected = _arrayLiteralContext;
             if (expected != null && expected.EndsWith("()", StringComparison.Ordinal) != isList ||
                 expected != null && expected.EndsWith("{}", StringComparison.Ordinal) != isSet) expected = null;
@@ -205,7 +204,7 @@ public sealed partial class AloeCompiler
             if (elementType == null) throw Error(token, "An empty array literal requires a supported array declaration or assignment context.");
             var name = (elementType is ExprType.Enum or ExprType.Struct || elementType == ExprType.Object && elementName != null ? elementName : FormatType(elementType.Value)) + (isList ? "()" : isSet ? "{}" : "[]");
             if (_forWasm && TypeMetadataKind(ExprType.Object, name) == null)
-                throw Error(token, "Direct WASM supports arrays of int, float, bool, byte, char, enum and string only.");
+                throw Error(token, "Direct WASM supports arrays, Lists and Sets of int, float, bool, byte, char, enum, string and class, interface, object or box references only.");
             var runtimeName = RuntimeArrayName(name);
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(runtimeName)));
             EmitIntConstant(count);

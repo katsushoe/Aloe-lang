@@ -228,7 +228,7 @@ function main(args:string[]):int {
             Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args:string[]):int {"+statement+"return 0;}"),statement);
         Assert.Throws<VmException>(()=>Run("function main(args:string[]):int {var xs=(1,);return xs[1];}"));
         Assert.Throws<InvalidReferenceException>(()=>Run("function main(args:string[]):int {var xs=(1,);delete xs;return xs[0];}"));
-        Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {var xs=(42,);return xs[0];}"));
+        Assert.DoesNotThrow(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {var xs=(42,);return xs[0];}")); // decision 0091 (13c-2)
     }
 
     [Test]

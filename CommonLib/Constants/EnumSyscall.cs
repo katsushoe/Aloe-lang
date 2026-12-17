@@ -232,6 +232,14 @@ namespace Aloe.CommonLib.Constants
         /// ("Class=index;Class=@index", '@' marking an async implementation), the arguments and the target object. Calls the
         /// implementation of the target's runtime class at once, or enqueues it when that implementation is async.</summary>
         InstanceDispatchCall = 87,
+        /// <summary>Decision 0094: pop the argument count, the arguments and a function value (an Object of type
+        /// "&lt;function&gt;" whose field 0 is the function index and whose other fields are the captured values). Calls the
+        /// function with the captured values followed by the arguments. A null function value raises VmException.</summary>
+        FunctionValueCall = 88,
+        /// <summary>Decision 0094 part 2: pop the argument count, the arguments, a function value and its owner (the
+        /// object whose guarded function field was read). A guarded function value ("&lt;guarded-function&gt;") receives the
+        /// owner as this before its captured values; any other function value is called as by FunctionValueCall.</summary>
+        FunctionValueCallWithOwner = 89,
 
         // 将来拡張:
         // WriteStderr = 2,

@@ -44,6 +44,12 @@ namespace Aloe.RuntimeLib
             lock (_gate) return _objects.ContainsKey(objectId);
         }
 
+        /// <summary>ContainsObject and GetEntry under one lock (decision 0092 stage 3).</summary>
+        internal bool TryGetEntry(long objectId, out AloeObjectTableEntry entry)
+        {
+            lock (_gate) return _objects.TryGetValue(objectId, out entry!);
+        }
+
         /// <summary>Total bytes occupied by live Aloe Object slots.</summary>
         public long UsedBytes { get { lock (_gate) return _objects.Values.Sum(x => (long)x.AllocatedBytes); } }
 

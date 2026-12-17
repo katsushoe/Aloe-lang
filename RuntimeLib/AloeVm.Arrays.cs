@@ -32,10 +32,10 @@ public sealed partial class AloeVm
         var value = id == EnumSyscall.ArraySet ? Pop() : AloeValue.Null;
         var index = id == EnumSyscall.ArrayLength ? AloeValue.Null : Pop();
         var array = Pop();
-        if (!array.IsObject || !Heap.ContainsObject(array.AsObjectId))
+        if (!array.IsObject || !Heap.TryGetEntry(array.AsObjectId, out var entry))
             throw new VmException("Array operation expects a live array handle.");
-        var entry = Heap.GetEntry(array.AsObjectId);
-        if (!IsSupportedArrayName(entry.TypeName))
+        var typeInfo = GetArrayTypeInfo(entry.TypeName);
+        if (!typeInfo.Supported)
             throw new VmException("Array operation expects a supported array handle.");
         if (id == EnumSyscall.ArraySet && entry.TypeName!.StartsWith("set:", StringComparison.Ordinal))
             throw new VmException("Set elements cannot be assigned by index.");
@@ -51,16 +51,16 @@ public sealed partial class AloeVm
         {
             lock (Heap.SyncRoot)
             {
-                var referenceArray = IsReferenceArrayName(entry.TypeName);
+                var referenceArray = typeInfo.Reference;
                 var element = entry.GetCurrentField((int)index.AsInt, allowUninitialized: referenceArray);
-                if (!element.IsNull || !referenceArray) ValidateArrayElement(entry.TypeName!, element);
+                if (!element.IsNull || !referenceArray) ValidateArrayElement(typeInfo, entry.TypeName!, element);
                 Push(element);
             }
         }
         else
         {
             if (_propertyQueryDepth > 0) throw new VmException("Array writes are forbidden during property queries.");
-            ValidateArrayElement(entry.TypeName!, value);
+            ValidateArrayElement(typeInfo, entry.TypeName!, value);
             Heap.SetField(array.AsObjectId, (int)index.AsInt, value);
         }
     }
@@ -216,6 +216,86 @@ public sealed partial class AloeVm
         };
     }
 
+
+    // Decision 0092 stage 3: what an array type name means never changes, so ArrayGet/ArraySet/ArrayLength classify
+    // each name once. The checks are the same as IsSupportedArrayName, IsReferenceArrayName and ValidateArrayElement.
+    private enum ArrayElementCheck { Full, Int, Bool, Byte, Char, Float, Decimal, String, Struct }
+
+    private sealed class ArrayTypeInfo
+    {
+        public bool Supported;
+        public bool Reference;
+        public ArrayElementCheck Element;
+        public string? StructName;
+    }
+
+    private static readonly ArrayTypeInfo s_unsupportedArrayType = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ArrayTypeInfo> _arrayTypeInfo =
+        new(StringComparer.Ordinal);
+
+    private ArrayTypeInfo GetArrayTypeInfo(string? typeName)
+    {
+        if (typeName == null)
+            return IsSupportedArrayName(null) ? ClassifyArrayType(null) : s_unsupportedArrayType;
+        return _arrayTypeInfo.GetOrAdd(typeName, static name => ClassifyArrayType(name));
+    }
+
+    private static ArrayTypeInfo ClassifyArrayType(string? name)
+    {
+        var info = new ArrayTypeInfo { Supported = IsSupportedArrayName(name), Reference = IsReferenceArrayName(name) };
+        if (name == null || TryGetNestedCollectionChild(name, out _))
+            return info;
+        var typeName = name;
+        if (typeName.StartsWith("list:", StringComparison.Ordinal)) typeName = typeName[5..];
+        if (typeName.StartsWith("set:", StringComparison.Ordinal)) typeName = typeName[4..];
+        if (typeName.EndsWith("[][]", StringComparison.Ordinal))
+            return info;
+        switch (typeName)
+        {
+            case "int[]": info.Element = ArrayElementCheck.Int; return info;
+            case "bool[]": info.Element = ArrayElementCheck.Bool; return info;
+            case "byte[]": info.Element = ArrayElementCheck.Byte; return info;
+            case "char[]": info.Element = ArrayElementCheck.Char; return info;
+            case "float[]": info.Element = ArrayElementCheck.Float; return info;
+            case "decimal[]": info.Element = ArrayElementCheck.Decimal; return info;
+            case "string[]": info.Element = ArrayElementCheck.String; return info;
+        }
+        if (typeName == "object[]" || IsBoxArrayName(typeName) || TryGetClassArrayTypes(typeName, out _))
+            return info;
+        if (IsNamedArrayName(typeName, "enum:"))
+        {
+            info.Element = ArrayElementCheck.Int;
+            return info;
+        }
+        if (IsNamedArrayName(typeName, "struct:"))
+        {
+            info.Element = ArrayElementCheck.Struct;
+            info.StructName = typeName[7..^2];
+        }
+        return info;
+    }
+
+    private void ValidateArrayElement(ArrayTypeInfo info, string typeName, AloeValue value)
+    {
+        bool valid;
+        switch (info.Element)
+        {
+            case ArrayElementCheck.Int: valid = value.IsInt && value.AsInt >= int.MinValue && value.AsInt <= int.MaxValue; break;
+            case ArrayElementCheck.Bool: valid = value.IsBool; break;
+            case ArrayElementCheck.Byte: valid = value.IsByte; break;
+            case ArrayElementCheck.Char: valid = value.IsChar; break;
+            case ArrayElementCheck.Float: valid = value.IsFloat && double.IsFinite(value.AsFloat); break;
+            case ArrayElementCheck.Decimal: valid = value.IsDecimal; break;
+            case ArrayElementCheck.String: valid = value.IsString; break;
+            case ArrayElementCheck.Struct:
+                valid = value.Kind == EnumValueKind.Struct && string.Equals(value.AsStruct.TypeName, info.StructName, StringComparison.Ordinal);
+                break;
+            default:
+                ValidateArrayElement(typeName, value);
+                return;
+        }
+        if (!valid) throw new VmException("Array element must match its declared element type and range.");
+    }
 
     private void ValidateArrayElement(string typeName, AloeValue value)
     {

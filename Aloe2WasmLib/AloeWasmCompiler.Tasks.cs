@@ -407,6 +407,7 @@ public sealed partial class AloeWasmCompiler
         WriteU32(s, 1); WriteValueType(s, I64);
         WriteU32(s, 1); WriteValueType(s, record);
         EmitLocal(s, 0x20, 0); EmitCallHelper(s, tasks.Begin);
+        EmitSyncDepth(s, 1); // decision 0093: a Task entry is a synchronous call, where pipes cannot block
         EmitGlobal(s, 0x23, tasks.Current); EmitLocal(s, 0x21, saved);
         EmitLocal(s, 0x20, 0); EmitGlobal(s, 0x24, tasks.Current);
         EmitGlobal(s, 0x23, tasks.DelStart); EmitLocal(s, 0x21, savedDel);
@@ -417,11 +418,13 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x0B);
         EmitLocal(s, 0x20, saved); EmitGlobal(s, 0x24, tasks.Current);
         EmitLocal(s, 0x20, 0); EmitCallHelper(s, tasks.End);
+        EmitSyncDepth(s, -1);
         s.WriteByte(0x0F);
         s.WriteByte(0x0B);
         EmitLocal(s, 0x21, caught);
         EmitLocal(s, 0x20, saved); EmitGlobal(s, 0x24, tasks.Current);
         EmitLocal(s, 0x20, 0); EmitCallHelper(s, tasks.End);
+        EmitSyncDepth(s, -1);
         EmitGlobal(s, 0x23, tasks.DelStart); EmitLocal(s, 0x20, savedDel); s.WriteByte(0x52); // a deletion began inside
         EmitLocal(s, 0x20, saved); EmitLocal(s, 0x20, 0); s.WriteByte(0xD3); s.WriteByte(0x45); // the caller is not this Task
         s.WriteByte(0x71);

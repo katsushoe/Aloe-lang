@@ -546,5 +546,120 @@ function main(args: string[]): int {
     return 0;
 }
 """),
+        // Neon generated-code shape (CR-2026-12-09): per-entity state machines in struct arrays (m[i].leaf), if chains on
+        // enum states, float timers and a pairwise contact scan. Its instruction mix is close to a Slime Ridge frame.
+        new("statemachine", """
+enum MoverState { Idle, Walk, Left, Right, Hit, Fell }
+
+struct MoverMachine {
+    field leaf: MoverState;
+    field t0: float;
+    field t1: float;
+}
+
+struct Body {
+    field x: float;
+    field y: float;
+    field vx: float;
+    field vy: float;
+    field ground: bool;
+}
+
+function isActive(m: MoverMachine(), i: int, state: MoverState): bool {
+    if (state == MoverState.Idle) { return m[i].leaf == MoverState.Idle; }
+    if (state == MoverState.Walk) { return m[i].leaf == MoverState.Left or m[i].leaf == MoverState.Right; }
+    if (state == MoverState.Left) { return m[i].leaf == MoverState.Left; }
+    if (state == MoverState.Right) { return m[i].leaf == MoverState.Right; }
+    if (state == MoverState.Hit) { return m[i].leaf == MoverState.Hit; }
+    if (state == MoverState.Fell) { return m[i].leaf == MoverState.Fell; }
+    return false;
+}
+
+function touching(b: Body(), i: int, side: int): bool {
+    var j = 0;
+    var n = b.Length;
+    while (j < n) {
+        if (j != i) {
+            var dx = b[j].x - b[i].x;
+            var dy = b[j].y - b[i].y;
+            if (dx < 1.0 and dx > -1.0 and dy < 1.0 and dy > -1.0) {
+                if (side == 0) { return true; }
+                if (side == 1 and dy > 0.0) { return true; }
+            }
+        }
+        j = j + 1;
+    }
+    return false;
+}
+
+function move(b: Body(), i: int, dt: float, dir: float): void {
+        var x = b[i].x + dir * 3.0 * dt;
+    var vy = b[i].vy + 9.8 * dt;
+    var y = b[i].y + vy * dt;
+    if (y > 100.0) { y = 100.0; vy = 0.0; }
+    b[i].x = x; b[i].y = y; b[i].vy = vy;
+}
+
+function checkWalk(b: Body(), m: MoverMachine(), i: int, dt: float): bool {
+    if (touching(b, i, 1)) { m[i].leaf = MoverState.Hit; m[i].t0 = 0.0; m[i].t1 = 0.0; return true; }
+    if (b[i].y > 1000.0) { m[i].leaf = MoverState.Fell; m[i].t0 = 0.0; m[i].t1 = 0.0; return true; }
+    return false;
+}
+
+function update(b: Body(), m: MoverMachine(), i: int, dt: float): void {
+    if (m[i].leaf == MoverState.Idle) {
+        m[i].t0 = m[i].t0 + dt;
+        if (m[i].t0 > 0.5) { m[i].leaf = MoverState.Left; m[i].t0 = 0.0; m[i].t1 = 0.0; }
+        return;
+    }
+    if (m[i].leaf == MoverState.Left) {
+        m[i].t0 = m[i].t0 + dt;
+        m[i].t1 = m[i].t1 + dt;
+        if (checkWalk(b, m, i, dt)) { return; }
+        if (m[i].t1 > 2.0) { m[i].leaf = MoverState.Right; m[i].t1 = 0.0; return; }
+        move(b, i, dt, -1.0);
+        return;
+    }
+    if (m[i].leaf == MoverState.Right) {
+        m[i].t0 = m[i].t0 + dt;
+        m[i].t1 = m[i].t1 + dt;
+        if (checkWalk(b, m, i, dt)) { return; }
+        if (m[i].t1 > 2.0) { m[i].leaf = MoverState.Left; m[i].t1 = 0.0; return; }
+        move(b, i, dt, 1.0);
+        return;
+    }
+    if (m[i].leaf == MoverState.Hit) {
+        m[i].t0 = m[i].t0 + dt;
+        if (m[i].t0 > 1.0) { m[i].leaf = MoverState.Idle; m[i].t0 = 0.0; }
+        return;
+    }
+    if (m[i].leaf == MoverState.Fell) {
+        m[i].t0 = m[i].t0 + dt;
+        return;
+    }
+}
+
+function main(args: string[]): int {
+    let bodies: Body() = ();
+    let machines: MoverMachine() = ();
+    var i = 0;
+    while (i < 48) {
+        bodies.Add(Body { x: i * 5.0, y: 0.0, vx: 0.0, vy: 0.0, ground: false });
+        machines.Add(MoverMachine { leaf: MoverState.Idle, t0: 0.0, t1: 0.0 });
+        i = i + 1;
+    }
+    var frame = 0;
+    var walking = 0;
+    while (frame < 60) {
+        i = 0;
+        while (i < 48) { update(bodies, machines, i, 0.016); i = i + 1; }
+        i = 0;
+        while (i < 48) { if (isActive(machines, i, MoverState.Walk)) { walking = walking + 1; } i = i + 1; }
+        frame = frame + 1;
+    }
+    print(walking);
+    return 0;
+}
+"""),
     ];
 }

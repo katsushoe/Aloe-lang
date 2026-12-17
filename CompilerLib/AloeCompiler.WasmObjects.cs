@@ -30,6 +30,25 @@ public sealed partial class AloeCompiler
                 throw Error(token, "Direct WASM supports reference type tests and casts only between class, interface, object and box types.");
         }
 
+        /// <summary>
+        /// Decision 0091 (13c-2): the runtime name of a List, Set or Map ("list:int[]", "set:class:Node[]",
+        /// "map:string[]|int[]") whose elements, keys and values direct WASM can hold; otherwise null.
+        /// </summary>
+        private string? WasmCollectionName(ExprType type, string? className)
+        {
+            if (!_forWasm || type != ExprType.Object || className == null) return null;
+            if (className.EndsWith("()", StringComparison.Ordinal) || className.EndsWith("{}", StringComparison.Ordinal))
+                return IsWasmElementArray(className[..^2] + "[]") ? RuntimeArrayName(className) : null;
+            if (!TryGetMapTypes(className, out var keyType, out var keyName, out var valueType, out var valueName)) return null;
+            var runtimeKey = keyType is ExprType.Enum or ExprType.Object ? keyName : FormatType(keyType);
+            var runtimeValue = valueType is ExprType.Enum or ExprType.Object ? valueName : FormatType(valueType);
+            return IsWasmElementArray(runtimeKey + "[]") && IsWasmElementArray(runtimeValue + "[]")
+                ? RuntimeMapName(runtimeKey, runtimeValue) : null;
+        }
+
+        private bool IsWasmElementArray(string arrayName)
+            => TypeMetadataKind(ExprType.Object, arrayName) is >= EnumValueKind.IntArray and <= EnumValueKind.ObjectArray;
+
         /// <summary>Decision 0091 (13c-1): object and the named boxes are records too.</summary>
         private bool IsWasmRecordType(string? name) => name == null || IsWasmObjectType(name) || TryGetNamedBoxType(name, out _);
     }

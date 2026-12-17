@@ -27,8 +27,6 @@ public sealed partial class AloeCompiler
         {
             var name = Advance();
             var (syscall, result) = NumericConversions[name.Lexeme];
-            if (_forWasm && result == ExprType.Decimal)
-                throw Error(name, "Direct WASM does not support decimal values.");
             Expect(TokenKind.LParen);
             if (Check(TokenKind.RParen)) throw Error(name, $"{name.Lexeme} takes exactly one argument.");
             var argumentToken = Current;
@@ -45,8 +43,6 @@ public sealed partial class AloeCompiler
                 ExprType.Decimal => EnumValueKind.Decimal,
                 _ => EnumValueKind.Null
             };
-            if (_forWasm && kind == EnumValueKind.Decimal)
-                throw Error(argumentToken, "Direct WASM does not support decimal values.");
             if (!AloeNumericConversion.Accepts(syscall, kind))
                 throw Error(argumentToken,
                     $"{name.Lexeme} does not accept a {(source == ExprType.Object && sourceName != null ? sourceName : FormatType(source))} argument; " +

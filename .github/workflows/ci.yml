@@ -27,6 +27,18 @@ jobs:
             8.0.x
             10.0.x
 
+      # Direct WASM pipes switch contexts with JSPI (WebAssembly.Suspending, decision 0093); the runner's Node 22 lacks it.
+      - name: Set up Node.js 26 for direct WASM tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: Check that Node.js supports JSPI
+        shell: pwsh
+        run: |
+          node -v
+          node -e "if (typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function') { console.error('Node.js lacks JSPI (WebAssembly.Suspending/promising).'); process.exit(1); }"
+
       - name: Set isolated validation directory
         shell: pwsh
         run: |

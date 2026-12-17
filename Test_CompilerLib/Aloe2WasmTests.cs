@@ -73,8 +73,8 @@ function main(args: string[]): int {
     }
 
     [TestCase("decimal", "1.5:d")]
-    public void Const_UnsupportedWasmTypesRemainRejected(string type, string literal)
-        => Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(
+    public void Const_DecimalCompilesForWasm(string type, string literal) // decision 0091 (13c-3)
+        => Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(
             "function main(args: string[]): int { const a: " + type + "=" + literal + "; return 0; }"));
 
 
@@ -83,6 +83,7 @@ function main(args: string[]): int {
     [TestCase("byte","0","255")]
     [TestCase("char","'A'","'字'")]
     [TestCase("float","1.5","-2.5")]
+    [TestCase("decimal","1.50:d","-2.5:d")] // decision 0091 (13c-3)
     public void Swap_ScalarValuesMatchVmAndWasm(string type,string first,string second)
     {
         var source=$$"""
@@ -833,16 +834,8 @@ function main(args: string[]): int {
     [Test]
     public void SourceMetadata_RejectsUnsupportedTypesAndMainArgumentUsage()
     {
-        var bodies = new[]
-        {
-            "var value = 1.5:d; return 0;", "var value = (1, 2); return 0;"
-        };
-        foreach (var body in bodies)
-        {
-            var source = "function main(args: string[]): int { " + body + " }";
-            Assert.DoesNotThrow(() => new AloeCompiler().Compile(source));
-            Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(source));
-        }
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var value = 1.5:d; return 0; }")); // decision 0091 (13c-3)
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var value = (1, 2); return 0; }")); // decision 0091 (13c-2)
         foreach (var body in new[] { "var value = args; return 0;", "args = args; return 0;" })
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { " + body + " }"));
         const string classSource = "class Box {} function main(args: string[]): int { return 0; }";
@@ -850,7 +843,7 @@ function main(args: string[]): int {
         const string interfaceSource = "interface I { method run(): void; } function main(args: string[]): int { return 0; }";
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(interfaceSource));
         const string unusedFunction = "function helper(value: decimal): void {} function main(args: string[]): int { return 0; }";
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(unusedFunction));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(unusedFunction)); // decision 0091 (13c-3)
     }
 
     [Test]
@@ -1128,7 +1121,7 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void Compile_DecimalConstant_IsRejectedExplicitly()
+    public void Compile_DecimalConstant_IsSupported() // decision 0091 (13c-3)
     {
         var module = new Module(
             constants: new[] { AloeValue.FromDecimal(1.5m) },
@@ -1139,6 +1132,6 @@ function main(args: string[]): int {
             },
             entryPointIndex: 0);
 
-        Assert.Throws<NotSupportedException>(() => new AloeWasmCompiler().Compile(module));
+        Assert.DoesNotThrow(() => new AloeWasmCompiler().Compile(module));
     }
 }

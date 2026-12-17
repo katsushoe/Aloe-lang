@@ -105,7 +105,9 @@ namespace Aloe.CompilerLib
             bool IsFieldInitializer = false,
             bool IsGuarded = false,
             bool IsExtern = false,
-            bool IsPublicSync = false);
+            bool IsPublicSync = false,
+            int LambdaCaptureCount = 0,
+            bool IsExpressionLambda = false);
 
 
         private sealed record FieldSignature(string Name, int Index, ExprType Type, string? ClassName = null,
@@ -254,8 +256,12 @@ namespace Aloe.CompilerLib
                 var functionInfos = new FunctionInfo[_functions.Count];
 
 
-                foreach (var function in _functions)
+                // decision 0094: lambdas found while compiling are appended to _functions and compiled in this loop too
+                for (var functionNumber = 0; functionNumber < _functions.Count; functionNumber++)
                 {
+                    var function = _functions[functionNumber];
+                    if (functionInfos.Length < _functions.Count)
+                        Array.Resize(ref functionInfos, _functions.Count);
                     _position = function.BodyStart;
                     _nextLocalSlot = 0;
                     _localTypes.Clear();
@@ -281,8 +287,13 @@ namespace Aloe.CompilerLib
                         DeclareImplicitLocal("this", _classes[function.DeclaringClass].IsTask ? ExprType.Task : ExprType.Object, function.DeclaringClass);
                     else if (function.DeclaringStruct != null)
                         DeclareImplicitLocal("this", ExprType.Struct, function.DeclaringStruct);
-                    foreach (var parameter in function.Parameters)
-                        DeclareLocal(parameter.Name, parameter.Type, parameter.ClassName);
+                    for (var parameterNumber = 0; parameterNumber < function.Parameters.Count; parameterNumber++)
+                    {
+                        var parameter = function.Parameters[parameterNumber];
+                        var parameterLocal = DeclareLocal(parameter.Name, parameter.Type, parameter.ClassName);
+                        if (parameterNumber < function.LambdaCaptureCount)
+                            _immutableLocalSlots.Add(parameterLocal.Slot); // decision 0094: captures are read-only
+                    }
                     if (function.IsMain)
                         EmitStaticInitialization();
 
@@ -292,7 +303,12 @@ namespace Aloe.CompilerLib
                         EmitExternBody(function);
                     var isStructConstructor = !isExtern && (CompileStructConstructor(function) || CompileFieldInitializer(function));
                     var bodyCanFallThrough = !isStructConstructor && !isExtern;
-                    while (!isExtern && _position < function.BodyEnd)
+                    if (function.IsExpressionLambda)
+                    {
+                        CompileExpressionLambdaBody(function);
+                        bodyCanFallThrough = false;
+                    }
+                    while (!isExtern && !function.IsExpressionLambda && _position < function.BodyEnd)
                     {
                         if (Check(TokenKind.EndOfFile))
                             throw Error(Current, $"Unexpected end of file in function '{function.Name}'.");
@@ -309,7 +325,8 @@ namespace Aloe.CompilerLib
                     }
 
 
-                    if (!isExtern && !function.IsFieldInitializer && (_position != function.BodyEnd || !Check(TokenKind.RBrace)))
+                    if (!isExtern && !function.IsFieldInitializer && !function.IsExpressionLambda &&
+                        (_position != function.BodyEnd || !Check(TokenKind.RBrace)))
                         throw Error(Current, $"Function '{function.Name}' body did not end as expected.");
 
 
@@ -344,6 +361,12 @@ namespace Aloe.CompilerLib
                         var kinds = locals.Select(kind => kind!.Value).ToArray();
                         functionInfos[function.Index] = new FunctionInfo(function.Name, entryIp,
                             kinds.Take(parameterCount).ToArray(), kinds, returnKind);
+                        var localNames = Enumerable.Range(0, _nextLocalSlot) // decision 0091 (13c-2): element types of collections
+                            .Select(slot => _localTypes.TryGetValue(slot, out var localType)
+                                ? WasmCollectionName(localType, _declaredLocals.GetValueOrDefault(slot)?.ClassName) : null).ToArray();
+                        var returnName = WasmCollectionName(function.ReturnType, function.ReturnClassName);
+                        if (returnName != null || localNames.Any(name => name != null))
+                            functionInfos[function.Index] = functionInfos[function.Index].WithTypeNames(localNames, returnName);
                     }
                     else
                         functionInfos[function.Index] = new FunctionInfo(function.Name, entryIp, parameterCount, _nextLocalSlot);
@@ -1100,6 +1123,8 @@ namespace Aloe.CompilerLib
                         var fieldType = ScanType(ref position, allowVoid: false, out var fieldClassName);
                         if (sawReadonly && IsPipeTypeName(fieldClassName))
                             throw Error(fieldName, "readonly class fields do not support pipe values.");
+                        if (classInfo.IsTask && IsFunctionTypeName(fieldClassName))
+                            throw Error(fieldName, "Task fields do not support function types (decision 0094).");
                         FunctionSignature? fieldInitializer = null;
                         if (TokenAt(position).Kind == TokenKind.Assign)
                         {
@@ -1386,8 +1411,6 @@ namespace Aloe.CompilerLib
                 {
                     var list = TokenAt(position).Kind == TokenKind.LParen;
                     var set = IsSetTypeSuffixAt(position);
-                    if (list && _forWasm) throw Error(TokenAt(position), "Lists are unsupported by direct WASM.");
-                    if (set && _forWasm) throw Error(TokenAt(position), "Sets are unsupported by direct WASM.");
                     if (set && (type == ExprType.Struct || type == ExprType.Object &&
                         !IsClassOrInterface(className)))
                         throw Error(TokenAt(position), "Set currently supports primitive, string, enum and class/interface-reference values only.");
@@ -1402,6 +1425,7 @@ namespace Aloe.CompilerLib
             {
                 var token = TokenAt(position++);
                 className = null;
+                if (token.Kind == TokenKind.LParen) return ScanFunctionType(ref position, token, out className);
                 switch (token.Lexeme)
                 {
                     case "int": return ExprType.Int;
@@ -1461,7 +1485,6 @@ namespace Aloe.CompilerLib
                     default:
                         if (token.Lexeme == "Result" && TokenAt(position).Kind == TokenKind.Less && !_structs.ContainsKey("Result"))
                         {
-                            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
                             className = ScanResultType(ref position, out var resultGreaterConsumed);
                             if (resultGreaterConsumed)
                                 throw Error(token, "Result<T> is supported as a value type and as a pipe<Result<T>> element.");
@@ -1703,6 +1726,7 @@ namespace Aloe.CompilerLib
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                     EmitIntConstant(field.Index);
                     var expressionStart = _code.Count;
+                    _expectedGuardedOwner = context.TypeName;
                     var actualType = ParseExpectedExpression(field.Type, field.ClassName);
                     actualType = AdaptByteLiteral(member, field.Type, actualType, expressionStart);
                     RequireAssignable(member, field.Type, actualType, field.ClassName, _lastExpressionClassName);
@@ -2080,6 +2104,7 @@ namespace Aloe.CompilerLib
                 Emit(EnumOpcode.LoadLocal, 0);
                 EmitIntConstant(field.Index);
                 var expressionStart = _code.Count;
+                _expectedGuardedOwner = function.DeclaringClass;
                 var actualType = ParseExpectedExpression(field.Type, field.ClassName);
                 actualType = AdaptByteLiteral(fieldToken, field.Type, actualType, expressionStart);
                 var actualClassName = _lastExpressionClassName;
@@ -2530,6 +2555,7 @@ namespace Aloe.CompilerLib
                 EnterScope();
                 var itemLocal = DeclareLocal(itemName, elementType, GetPipeElementClassName(source.ClassName));
                 var hasValueSlot = _nextLocalSlot++;
+                _localTypes[hasValueSlot] = ExprType.Bool; // typed for direct WASM (decision 0093)
 
                 Emit(EnumOpcode.LoadLocal, source.Slot);
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.PipeTryRead);
@@ -2808,6 +2834,7 @@ namespace Aloe.CompilerLib
                         else
                         {
                             outputSlot = _nextLocalSlot++;
+                            _localTypes[outputSlot] = ExprType.Object; // typed for direct WASM (decision 0093)
                             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(filter.OutputPipeType)));
                             EmitIntConstant(-1); // unbounded intermediate pipe
                             Emit(EnumOpcode.Syscall, (int)EnumSyscall.PipeCreate);
@@ -3387,6 +3414,8 @@ namespace Aloe.CompilerLib
 
                 if (leftType == ExprType.Struct || rightType == ExprType.Struct)
                     throw Error(op, "Struct comparisons are not supported by the current subset.");
+                if (IsFunctionTypeName(leftClassName) || IsFunctionTypeName(rightClassName))
+                    throw Error(op, "Function values cannot be compared; only == invalid and != invalid are allowed (decision 0094).");
 
 
                 switch (op.Kind)
@@ -3557,6 +3586,20 @@ namespace Aloe.CompilerLib
 
                 Expect(TokenKind.Dot);
                 var member = Expect(TokenKind.Identifier);
+                if (_classes.TryGetValue(target.ClassName, out var functionOwner) && !functionOwner.IsTask &&
+                    FindMethod(functionOwner.Name, member.Lexeme) == null &&
+                    IsFunctionTypeName(FindField(functionOwner.Name, member.Lexeme)?.ClassName)) // decision 0094: x.f(...);
+                {
+                    var guardedValue = DecodeFunctionType(FindField(functionOwner.Name, member.Lexeme)!.ClassName!).IsGuarded;
+                    Emit(EnumOpcode.LoadLocal, target.Slot);
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
+                    if (guardedValue) Emit(EnumOpcode.LoadLocal, target.Slot);
+                    ParseOwnedFieldRead(target, targetToken, member);
+                    if (ParseFunctionValueCall(member, _lastExpressionClassName!, requireValue: false, guardedValue ? target.Slot : null) != ExprType.Void)
+                        throw Error(member, "Ignoring a non-void function value result is not supported by the current compiler subset.");
+                    Expect(TokenKind.Semicolon);
+                    return;
+                }
                 if (_classes.TryGetValue(target.ClassName, out var classInfo))
                 {
                     ParseInstanceMethodCallStatement(target, classInfo.Name, FindMethod(classInfo.Name, member.Lexeme), member);
@@ -3604,6 +3647,14 @@ namespace Aloe.CompilerLib
 
             private ExprType ParseFunctionCall(bool requireValue)
             {
+                if (TryResolveLocal(Current.Lexeme, out var functionValue) && IsFunctionTypeName(functionValue.ClassName))
+                {
+                    var valueName = Advance();
+                    if (DecodeFunctionType(functionValue.ClassName!).IsGuarded)
+                        throw Error(valueName, $"guarded function value '{valueName.Lexeme}' needs its owner: call it as x.f() inside lock (x) (spec 19.18).");
+                    Emit(EnumOpcode.LoadLocal, functionValue.Slot);
+                    return ParseFunctionValueCall(valueName, functionValue.ClassName!, requireValue);
+                }
                 var name = Expect(TokenKind.Identifier);
                 var isInstanceSelfCall = false;
                 FunctionSignature? function = null;
@@ -3741,6 +3792,13 @@ namespace Aloe.CompilerLib
 
             private ExprType ParsePrimaryValue()
             {
+                var expectedFunctionType = _expectedFunctionType; // decision 0094: only the first primary of the expression
+                var expectedGuardedOwner = _expectedGuardedOwner;
+                _expectedFunctionType = null;
+                _expectedGuardedOwner = null;
+                if (IsLambdaStart()) return ParseLambda(expectedFunctionType);
+                if (Current.Lexeme == "guarded" && Peek(1).Kind == TokenKind.LParen)
+                    return ParseLambda(expectedFunctionType, expectedGuardedOwner, guarded: true);
                 if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Dot &&
                     TryResolveLocal(Current.Lexeme, out var boxLocal) && TryGetNamedBoxType(boxLocal.ClassName, out _))
                 {
@@ -3832,6 +3890,16 @@ namespace Aloe.CompilerLib
 
                 if (Current.Lexeme == "pipe" && Peek(1).Kind == TokenKind.Less)
                     return ParsePipeCreate();
+
+                // decision 0094 (spec 19.18): this as a value in class instance code, as in let self = this;
+                if (Current.Lexeme == "this" && Peek(1).Kind != TokenKind.Dot && !InTask &&
+                    _currentFunction is { DeclaringClass: { } thisClass, IsStaticMethod: false, DeclaringStruct: null })
+                {
+                    Advance();
+                    Emit(EnumOpcode.LoadLocal, 0);
+                    _lastExpressionClassName = thisClass;
+                    return ExprType.Object;
+                }
 
                 if (IsStaticMemberAccess())
                     return ParseStaticPropertyRead();
@@ -3951,6 +4019,8 @@ namespace Aloe.CompilerLib
                 if (Check(TokenKind.Identifier) && TryParseStandardConstant(out var standardConstantType))
                     return standardConstantType;
 
+                if (IsFunctionReference()) return ParseFunctionReference(); // decision 0094, after locals, static fields and constants
+
                 if (Check(TokenKind.Identifier))
                 {
                     var name = Advance();
@@ -4046,6 +4116,7 @@ namespace Aloe.CompilerLib
                     if (Check(TokenKind.Comma))
                         throw Error(Current, "pipe<T>.create accepts at most one capacity argument.");
                     capacitySlot = _nextLocalSlot++;
+                    _localTypes[capacitySlot.Value] = ExprType.Int; // typed for direct WASM (decision 0093)
                     Emit(EnumOpcode.StoreLocal, capacitySlot.Value);
                 }
                 Expect(TokenKind.RParen);
@@ -4135,6 +4206,14 @@ namespace Aloe.CompilerLib
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                 Expect(TokenKind.Dot);
                 var member = Expect(TokenKind.Identifier);
+                if (Check(TokenKind.LParen) && !classInfo.IsTask && FindMethod(classInfo.Name, member.Lexeme) == null &&
+                    IsFunctionTypeName(FindField(classInfo.Name, member.Lexeme)?.ClassName)) // decision 0094: x.f(...)
+                {
+                    var guardedValue = DecodeFunctionType(FindField(classInfo.Name, member.Lexeme)!.ClassName!).IsGuarded;
+                    if (guardedValue) Emit(EnumOpcode.LoadLocal, target.Slot); // the receiver below stays as the owner
+                    ParseOwnedFieldRead(target, targetToken, member);
+                    return ParseFunctionValueCall(member, _lastExpressionClassName!, requireValue: true, guardedValue ? target.Slot : null);
+                }
                 if (Check(TokenKind.LParen) && !classInfo.IsTask)
                     return ParsePublicMethodValue(classInfo.Name, member);
                 var property = FindProperty(classInfo.Name, member.Lexeme);
@@ -4353,6 +4432,13 @@ namespace Aloe.CompilerLib
 
             private ExprType ParseTypeName(out string? className)
             {
+                if (Check(TokenKind.LParen)) // decision 0094: function types
+                {
+                    var position = _position;
+                    var functionType = ScanType(ref position, allowVoid: false, out className);
+                    _position = position;
+                    return functionType;
+                }
                 var type = ParseSingleTypeName(out className);
                 if (!Check(TokenKind.LBracket) && !IsSetTypeSuffixAt(_position) && !(Check(TokenKind.LParen) && Peek(1).Kind == TokenKind.RParen)) return type;
                 if (type == ExprType.Object && (className?.StartsWith("pipe<", StringComparison.Ordinal) == true || IsMapType(className)))
@@ -4364,8 +4450,6 @@ namespace Aloe.CompilerLib
                 {
                     var list = Check(TokenKind.LParen);
                     var set = IsSetTypeSuffixAt(_position);
-                    if (list && _forWasm) throw Error(Current, "Lists are unsupported by direct WASM.");
-                    if (set && _forWasm) throw Error(Current, "Sets are unsupported by direct WASM.");
                     if (set && (type == ExprType.Struct || type == ExprType.Object &&
                         !IsClassOrInterface(className)))
                         throw Error(Current, "Set currently supports primitive, string, enum and class/interface-reference values only.");
@@ -4440,7 +4524,6 @@ namespace Aloe.CompilerLib
                     default:
                         if (token.Lexeme == "Result" && Check(TokenKind.Less) && !_structs.ContainsKey("Result"))
                         {
-                            if (_forWasm) throw Error(token, "Direct WASM does not support struct values.");
                             className = ScanResultType(ref _position, out var resultGreaterConsumed);
                             if (resultGreaterConsumed)
                                 throw Error(token, "Result<T> is supported as a value type and as a pipe<Result<T>> element.");
@@ -4492,11 +4575,14 @@ namespace Aloe.CompilerLib
                 ExprType.Bool => EnumValueKind.Bool,
                 ExprType.Byte => EnumValueKind.Byte,
                 ExprType.Char => EnumValueKind.Char,
+                ExprType.Decimal when _forWasm => EnumValueKind.Decimal, // decision 0091 (13c-3)
                 ExprType.String when _forWasm => EnumValueKind.String,
                 ExprType.Struct when _forWasm => EnumValueKind.Struct, // exception values only (decision 0082)
                 ExprType.Task when _forWasm => EnumValueKind.Task, // decision 0090 (13b)
                 ExprType.Object when _forWasm && IsWasmObjectType(className) => EnumValueKind.Object, // decision 0089 (13a)
                 ExprType.Object when _forWasm && (className == null || TryGetNamedBoxType(className, out _)) => EnumValueKind.Object, // object and boxes (decision 0091)
+                ExprType.Object when _forWasm && IsPipeTypeName(className) => EnumValueKind.Object, // pipes (decision 0093)
+                ExprType.Object when _forWasm && IsFunctionTypeName(className) => EnumValueKind.Object, // function values (decision 0094)
                 ExprType.Object when _forWasm && className?.EndsWith("[]", StringComparison.Ordinal) == true &&
                     TryGetArrayElementType(className, out var element) => element switch
                 {
@@ -4509,6 +4595,9 @@ namespace Aloe.CompilerLib
                     ExprType.Object when className == "object[]" || IsWasmRecordType(className[..^2]) => EnumValueKind.ObjectArray, // decision 0091
                     _ => null
                 },
+                ExprType.Object when _forWasm && WasmCollectionName(type, className) is { } collection => // decision 0091 (13c-2)
+                    collection.StartsWith("map:", StringComparison.Ordinal) ? EnumValueKind.Map :
+                    collection.StartsWith("set:", StringComparison.Ordinal) ? EnumValueKind.Set : EnumValueKind.List,
                 _ => null
             };
 
@@ -4669,6 +4758,12 @@ namespace Aloe.CompilerLib
                 if (_forWasm && expected == ExprType.Object && expectedClassName == null && !IsWasmRecordType(actualClassName))
                     throw Error(token, $"Direct WASM cannot store {actualClassName} in object yet.");
 
+                if (expected == ExprType.Object && IsFunctionTypeName(expectedClassName) && IsFunctionTypeName(actualClassName))
+                {
+                    if (!IsFunctionTypeAssignable(expectedClassName!, actualClassName!))
+                        throw Error(token, $"Type mismatch: expected {expectedClassName}, found {actualClassName}.");
+                    return;
+                }
                 if (expected == ExprType.Object && expectedClassName != null)
                 {
                     if (actualClassName == null ||

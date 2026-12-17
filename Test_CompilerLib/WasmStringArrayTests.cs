@@ -80,10 +80,13 @@ result = { output, value, exports: Object.keys(instance.exports) };
 
     [TestCase("var v=[[1]];")]
     [TestCase("var v=[1.5:d];")]
-    [TestCase("var v=(1,2);")]
-    [TestCase("var v={1,2};")]
     public void UnsupportedCollectionsRemainCompileErrors(string body)
         => Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(Program(body)));
+
+    [TestCase("var v=(1,2);")]
+    [TestCase("var v={1,2};")]
+    public void ListsAndSetsCompileForWasm(string body) // decision 0091 (13c-2)
+        => Assert.DoesNotThrow(() => new AloeWasmCompiler().Compile(new AloeCompiler().CompileForWasm(Program(body))));
 
     [Test]
     public void ArrayLiteralLimitIsReportedExplicitly()

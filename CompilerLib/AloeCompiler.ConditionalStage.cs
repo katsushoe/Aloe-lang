@@ -186,7 +186,7 @@ public sealed partial class AloeCompiler
                     if (elementType is ExprType.Struct or ExprType.Object)
                         throw Error(dot, $"'.' cannot be used directly for {elementName} elements; use '.Field'.");
                     type = elementType;
-                    return new JsonObject { ["op"] = "elem" };
+                    return Typed(new JsonObject { ["op"] = "elem" }, elementType);
                 }
                 var fieldToken = Advance();
                 if (elementType != ExprType.Struct || !_structs.TryGetValue(elementName, out var structSignature))
@@ -199,7 +199,7 @@ public sealed partial class AloeCompiler
                     throw Error(Current, "Conditions accept only one direct field name.");
                 type = field.Type;
                 className = field.ClassName;
-                return new JsonObject { ["op"] = "field", ["i"] = fieldIndex };
+                return Typed(new JsonObject { ["op"] = "field", ["i"] = fieldIndex }, field.Type);
             }
             if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Dot &&
                 _enumMembers.TryGetValue(Current.Lexeme, out var members))
@@ -332,6 +332,27 @@ public sealed partial class AloeCompiler
                 throw Error(Current, "A switch stage needs at least one value branch.");
             var schema = new JsonObject { ["branches"] = branches, ["else"] = defaultAction ?? Action("keep") };
             return new FilterSignature("switch", pipelineType, pipelineType, null, -44, schema.ToJsonString());
+        }
+
+        /// <summary>
+        /// Decision 0093 (W16 part 3): '.' and '.Field' carry their value kind ("t"), so direct WASM can compile the
+        /// stage to typed code. The VM ignores it.
+        /// </summary>
+        private static JsonObject Typed(JsonObject node, ExprType type)
+        {
+            var kind = type switch
+            {
+                ExprType.Int or ExprType.Enum => "int",
+                ExprType.Byte => "byte",
+                ExprType.Bool => "bool",
+                ExprType.String => "string",
+                ExprType.Char => "char",
+                ExprType.Float => "float",
+                ExprType.Decimal => "decimal",
+                _ => null
+            };
+            if (kind != null) node["t"] = kind;
+            return node;
         }
 
         private static JsonObject Literal(string kind, string value)

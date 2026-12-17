@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Aloe.CommonLib.Constants;
 
 namespace Aloe.CommonLib
@@ -40,6 +41,32 @@ namespace Aloe.CommonLib
 
         /// <summary>戻り値型。null は void。HasTypeMetadata=false の場合は未指定。</summary>
         public EnumValueKind? ReturnType { get; }
+
+        /// <summary>
+        /// 決定0091（13c-2）: 直接WASMで要素の型が要るローカルスロット（引数を含む）の完全な型名（例 "list:int[]"、
+        /// "map:string[]|int[]"）。要らないスロットは null。空なら全スロットで型名なし。
+        /// </summary>
+        public IReadOnlyList<string?> LocalTypeNames { get; private set; } = Array.Empty<string?>();
+
+        /// <summary>決定0091（13c-2）: 戻り値の完全な型名。要らない場合は null。</summary>
+        public string? ReturnTypeName { get; private set; }
+
+        /// <summary>型名を持つかどうか。</summary>
+        public bool HasTypeNames => ReturnTypeName != null || LocalTypeNames.Any(name => name != null);
+
+        /// <summary>型名を付けた写しを返します。localTypeNames の長さは LocalCount と同じです。</summary>
+        public FunctionInfo WithTypeNames(IReadOnlyList<string?> localTypeNames, string? returnTypeName)
+        {
+            if (!HasTypeMetadata) throw new InvalidOperationException("Type names need type metadata.");
+            if (localTypeNames == null) throw new ArgumentNullException(nameof(localTypeNames));
+            if (localTypeNames.Count != 0 && localTypeNames.Count != LocalCount)
+                throw new ArgumentException("LocalTypeNames must cover every local slot.", nameof(localTypeNames));
+            return new FunctionInfo(Name, EntryIp, ParameterTypes, LocalTypes, ReturnType)
+            {
+                LocalTypeNames = localTypeNames.ToArray(),
+                ReturnTypeName = returnTypeName
+            };
+        }
 
         public FunctionInfo(
             string name,

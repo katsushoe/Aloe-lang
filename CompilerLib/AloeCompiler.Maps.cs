@@ -52,7 +52,6 @@ public sealed partial class AloeCompiler
 
         private ExprType ScanMapType(ref int position, AloeToken token, out string? name, out bool outerGreaterConsumed)
         {
-            if (_forWasm) throw Error(token, "Maps are unsupported by direct WASM.");
             ExpectAt(ref position, TokenKind.Less);
             var firstType = ScanSingleType(ref position, allowVoid: false, out var firstName);
             var keyType = ExprType.String;
@@ -106,7 +105,6 @@ public sealed partial class AloeCompiler
         private ExprType ParseMapLiteral()
         {
             var token = Expect(TokenKind.LBracket);
-            if (_forWasm) throw Error(token, "Maps are unsupported by direct WASM.");
             var expected = _arrayLiteralContext;
             _arrayLiteralContext = null;
             var hasExpected = TryGetMapTypes(expected, out var keyType, out var keyName, out var valueType, out var valueName);

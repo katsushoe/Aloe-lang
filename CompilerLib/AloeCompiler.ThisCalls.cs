@@ -24,8 +24,22 @@ public sealed partial class AloeCompiler
             return (member, method, className);
         }
 
+        /// <summary>Decision 0094: this.f(...) where f is a field of a function type and not a method.</summary>
+        private bool IsThisFunctionFieldCall()
+            => _currentFunction is { DeclaringClass: { } className, IsStaticMethod: false } &&
+               FindMethod(className, Peek(2).Lexeme) == null && IsFunctionTypeName(FindField(className, Peek(2).Lexeme)?.ClassName);
+
+        private ExprType ParseThisFunctionFieldCall(bool requireValue)
+        {
+            var guarded = DecodeFunctionType(FindField(_currentFunction!.DeclaringClass!, Peek(2).Lexeme)!.ClassName!).IsGuarded;
+            if (guarded) Emit(EnumOpcode.LoadLocal, 0); // the owner
+            ParseThisFieldRead();
+            return ParseFunctionValueCall(Previous, _lastExpressionClassName!, requireValue, guarded ? 0 : null);
+        }
+
         private ExprType ParseThisClassMethodValue()
         {
+            if (IsThisFunctionFieldCall()) return ParseThisFunctionFieldCall(requireValue: true);
             var target = ParseThisClassMethodTarget();
             if (target.Method.Function is { IsPublicSync: true, IsVirtual: true })
             {
@@ -37,6 +51,14 @@ public sealed partial class AloeCompiler
 
         private void ParseThisClassMethodStatement()
         {
+            if (IsThisFunctionFieldCall())
+            {
+                var member = Peek(2);
+                if (ParseThisFunctionFieldCall(requireValue: false) != ExprType.Void)
+                    throw Error(member, "Ignoring a non-void function value result is not supported by the current compiler subset.");
+                Expect(TokenKind.Semicolon);
+                return;
+            }
             var target = ParseThisClassMethodTarget();
             if (target.Method.Function is { IsPublicSync: true, IsVirtual: true })
             {

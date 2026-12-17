@@ -15,6 +15,7 @@ public sealed partial class AloeCompiler
             var previous = _expectedUnboxPrimitive;
             var previousResult = (_expectedResultName, _expectedResultPosition);
             _expectedUnboxPrimitive = IsPrimitiveCastType(expected) ? expected : null;
+            _expectedFunctionType = IsFunctionTypeName(name) ? name : null; // decision 0094: lambdas take their types from here
             (_expectedResultName, _expectedResultPosition) = expected == ExprType.Struct && IsResultTypeName(name)
                 ? (name, _position) : (null, -1);
             try

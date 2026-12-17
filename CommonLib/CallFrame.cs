@@ -12,7 +12,8 @@ namespace Aloe.CommonLib
     }
 
     /// <summary>Runtime state for one active structured-control label.</summary>
-    public sealed class ControlFrame
+    // Decision 0092 stage 3: a value type, so entering IF/BLOCK/LOOP does not allocate.
+    public readonly struct ControlFrame
     {
         public ControlFrame(ControlFrameKind kind, int startIp, int endIp, int elseIp = -1)
         {
