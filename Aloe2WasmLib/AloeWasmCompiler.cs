@@ -16,8 +16,9 @@ public sealed partial class AloeWasmCompiler
     {
         ArgumentNullException.ThrowIfNull(module);
         s_collections = new List<CollectionInfo>(); // decision 0091 (13c-2)
+        s_floatPrint = s_floatPrintFound = false; // decision 0096
         try { return CompileModule(WithCollectionKinds(module)); }
-        finally { s_collections = null; }
+        finally { s_collections = null; s_floatPrint = s_floatPrintFound = false; }
     }
 
     private byte[] CompileModule(Module module)
@@ -29,6 +30,15 @@ public sealed partial class AloeWasmCompiler
         var printImports = new List<HostImport>();
         for (var i = 0; i < module.Functions.Count; i++)
             EmitFunctionBody(new CodeStream(layout.Exceptions) { CollectionScratch = 0, DecimalScratch = 0, PipeScratch = 0 }, module, i, printImports, collectPrintImports: true);
+        if (s_floatPrintFound && !s_floatPrint)
+        {
+            // decision 0096: a printed float becomes text in the module, with the decimal helpers
+            s_floatPrint = true;
+            layout = Layout.Create(module);
+            printImports.Clear();
+            for (var i = 0; i < module.Functions.Count; i++)
+                EmitFunctionBody(new CodeStream(layout.Exceptions) { CollectionScratch = 0, DecimalScratch = 0, PipeScratch = 0 }, module, i, printImports, collectPrintImports: true);
+        }
         if (layout.Exceptions?.Pipes is { } pipes) // decision 0093: the scheduler's host imports
         {
             pipes.SwitchImport = ImportIndex(printImports, PipeSwitchImport, collect: true);
@@ -501,6 +511,18 @@ public sealed partial class AloeWasmCompiler
                         if (kind == EnumValueKind.Decimal)
                         {
                             EmitDecimalHelper(s, DecToString); // decision 0091 (13c-3)
+                            kind = EnumValueKind.String;
+                        }
+                        if (kind == EnumValueKind.Float) // decision 0096: the VM's text, not the host's
+                        {
+                            if (!UsesDecimals(module))
+                            {
+                                if (!collectPrintImports) throw new InvalidOperationException("A float print needs the decimal helpers.");
+                                s_floatPrintFound = true;
+                                s.WriteByte(0x1A); // drop; the module is laid out again with the helpers
+                                break;
+                            }
+                            EmitDecimalHelper(s, FloatToString);
                             kind = EnumValueKind.String;
                         }
                         if (kind == EnumValueKind.Task)
