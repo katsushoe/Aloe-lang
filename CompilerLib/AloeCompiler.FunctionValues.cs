@@ -337,9 +337,19 @@ public sealed partial class AloeCompiler
             }
             if (requireValue && type.ReturnType == ExprType.Void)
                 throw Error(name, $"Void function value '{name.Lexeme}' cannot be used as a value.");
-            Expect(TokenKind.LParen);
+            var piped = TakePipeForwardArgument();
+            var hasParentheses = piped == null || Check(TokenKind.LParen);
+            if (hasParentheses)
+                Expect(TokenKind.LParen);
             var argumentIndex = 0;
-            if (!Check(TokenKind.RParen))
+            if (piped is { } pipedArgument)
+            {
+                if (type.Parameters.Count == 0)
+                    throw Error(pipedArgument.Token, $"Function value '{name.Lexeme}' takes no arguments, so it cannot be the right side of |>.");
+                EmitPipeForwardArgument(pipedArgument, type.Parameters[0].Type, type.Parameters[0].ClassName);
+                argumentIndex = 1;
+            }
+            if (hasParentheses && !Check(TokenKind.RParen))
             {
                 while (true)
                 {
@@ -357,7 +367,8 @@ public sealed partial class AloeCompiler
                     Advance();
                 }
             }
-            Expect(TokenKind.RParen);
+            if (hasParentheses)
+                Expect(TokenKind.RParen);
             if (argumentIndex != type.Parameters.Count)
                 throw Error(name, $"Function value '{name.Lexeme}' expects {type.Parameters.Count} arguments, found {argumentIndex}.");
             EmitIntConstant(argumentIndex);

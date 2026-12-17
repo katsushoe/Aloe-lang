@@ -3242,7 +3242,10 @@ namespace Aloe.CompilerLib
             private ExprType ParseExpression()
             {
                 _lastExpressionClassName = null;
-                return ParseLogicalOr();
+                var type = ParseLogicalOr();
+                while (Check(TokenKind.PipeGreater))
+                    type = ParsePipeForward(type);
+                return type;
             }
 
 
@@ -3698,12 +3701,22 @@ namespace Aloe.CompilerLib
                 if (requireValue && function.ReturnType == ExprType.Void)
                     throw Error(name, $"Void function '{name.Lexeme}' cannot be used as a value.");
 
-                Expect(TokenKind.LParen);
+                var piped = TakePipeForwardArgument();
+                var hasParentheses = piped == null || Check(TokenKind.LParen);
+                if (hasParentheses)
+                    Expect(TokenKind.LParen);
                 if (isInstanceSelfCall)
                     Emit(EnumOpcode.LoadLocal, 0); // implicit this
 
                 var argumentIndex = 0;
-                if (!Check(TokenKind.RParen))
+                if (piped is { } pipedArgument)
+                {
+                    if (function.Parameters.Count == 0)
+                        throw Error(pipedArgument.Token, $"Function '{function.Name}' takes no arguments, so it cannot be the right side of |>.");
+                    EmitPipeForwardArgument(pipedArgument, function.Parameters[0].Type, function.Parameters[0].ClassName);
+                    argumentIndex = 1;
+                }
+                if (hasParentheses && !Check(TokenKind.RParen))
                 {
                     while (true)
                     {
@@ -3725,7 +3738,8 @@ namespace Aloe.CompilerLib
                     }
                 }
 
-                Expect(TokenKind.RParen);
+                if (hasParentheses)
+                    Expect(TokenKind.RParen);
                 if (argumentIndex != function.Parameters.Count)
                     throw Error(name, $"Function '{function.Name}' expects {function.Parameters.Count} arguments, found {argumentIndex}.");
 

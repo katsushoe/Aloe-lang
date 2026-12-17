@@ -61,6 +61,7 @@ namespace Aloe.CompilerLib.Lexer
         AmpAmp,         // &&
         Pipe,           // |
         PipePipe,       // ||
+        PipeGreater,    // |> (decision 0095)
         Caret,          // ^
         ShiftLeft,      // <<
         ShiftRight,     // >>
@@ -780,6 +781,11 @@ namespace Aloe.CompilerLib.Lexer
                         {
                             Advance();
                             return MakeToken(TokenKind.PipePipe, "||", startPos, startLine, startColumn);
+                        }
+                        if (Peek() == '>')
+                        {
+                            Advance();
+                            return MakeToken(TokenKind.PipeGreater, "|>", startPos, startLine, startColumn);
                         }
                         return MakeToken(TokenKind.Pipe, "|", startPos, startLine, startColumn);
 

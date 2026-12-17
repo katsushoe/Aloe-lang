@@ -141,6 +141,7 @@
         <li><a href="#filter-on-error">18.2.2 Filter on error</a></li>
         <li><a href="#result-pass-through">18.2.3 Failure pass-through</a></li>
         <li><a href="#unbox-operator">15.3 unbox operator</a></li>
+        <li><a href="#pipe-forward-operator">15.4 |&gt; operator</a></li>
       </ul>
     </nav>
   </aside>
@@ -1894,7 +1895,24 @@ let i: int = unbox o;        // i = 123, o becomes invalid
 
 
 
-    <hr>
+        <h3 id="pipe-forward-operator">15.4 |&gt; operator (pass a value as the first argument)</h3>
+    <p>
+      <code>x |&gt; f(a, b)</code> means <code>f(x, a, b)</code>, and <code>x |&gt; f</code> means <code>f(x)</code> (decision 0095).
+    </p>
+    <ul>
+      <li>It has the lowest precedence of the binary operators and is left associative: <code>a + b |&gt; f</code> is <code>f(a + b)</code>, and <code>x |&gt; f |&gt; g(1)</code> is <code>g(f(x), 1)</code>.</li>
+      <li>The left expression is evaluated first, once; the arguments on the right follow from left to right (the same order as <code>f(x, a)</code>).</li>
+      <li>The right side is a function name (a top-level function, or the short form of a method of the same class or struct) or a local of a function type. Without parentheses only the left value is passed. <code>obj.m</code>, <code>Class.m</code>, lambdas and built-ins such as <code>print</code> are compile errors.</li>
+      <li>The left value must be assignable to the first parameter. A function without parameters, a void left side, and a void function used as a value are compile errors.</li>
+      <li><code>|&gt;</code> does not connect pipes (pipes use <code>|</code> and <code>|:</code>, chapter 18). Direct WASM gives the same results.</li>
+    </ul>
+<pre><code>function twice(x: int): int { return x * 2; }
+function sub(a: int, b: int): int { return a - b; }
+print(10 |&gt; sub(3));               // sub(10, 3) = 7
+print(3 |&gt; twice |&gt; sub(1));      // sub(twice(3), 1) = 5
+</code></pre>
+
+<hr>
 
 
 

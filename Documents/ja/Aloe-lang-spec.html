@@ -2138,7 +2138,24 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
 
 
 
-    <hr>
+        <h3 id="pipe-forward-operator">15.4 |&gt; 演算子（値を最初の引数として渡す）</h3>
+    <p>
+      <code>x |&gt; f(a, b)</code> は <code>f(x, a, b)</code> と、<code>x |&gt; f</code> は <code>f(x)</code> と同じ意味である（決定0095）。
+    </p>
+    <ul>
+      <li>二項演算子の中で最も優先順位が低く、左結合である。<code>a + b |&gt; f</code> は <code>f(a + b)</code>、<code>x |&gt; f |&gt; g(1)</code> は <code>g(f(x), 1)</code> である。</li>
+      <li>左の式を先に1回だけ評価し、その後に右の引数を左から順に評価する（<code>f(x, a)</code> と同じ順序）。</li>
+      <li>右に書けるのは、関数名（トップレベルの関数、同じクラス・構造体のメソッドの省略形）と関数型のローカル変数である。かっこを省くと左の値だけを渡す。<code>obj.m</code>、<code>Class.m</code>、ラムダ、組み込み（<code>print</code> など）はコンパイルエラーである。</li>
+      <li>左の値は最初の引数の型に代入できなければならない。引数のない関数、void の左、void を返す関数を値として使う場合はコンパイルエラーである。</li>
+      <li><code>|&gt;</code> は pipe の接続には使わない（pipe は 18章の <code>|</code> と <code>|:</code>）。直接WASMでも同じ結果になる。</li>
+    </ul>
+<pre><code>function twice(x: int): int { return x * 2; }
+function sub(a: int, b: int): int { return a - b; }
+print(10 |&gt; sub(3));               // sub(10, 3) = 7
+print(3 |&gt; twice |&gt; sub(1));      // sub(twice(3), 1) = 5
+</code></pre>
+
+<hr>
 
 
 
