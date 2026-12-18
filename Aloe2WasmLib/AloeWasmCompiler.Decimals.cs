@@ -35,6 +35,9 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesDecimals(Module module)
         => s_floatPrint || module.Functions.Any(f => f.LocalTypes.Contains(EnumValueKind.Decimal) || f.ReturnType == EnumValueKind.Decimal) ||
            module.Constants.Any(c => c.Kind == EnumValueKind.Decimal) ||
+           // decision 0097 item 5: decimal elements of arrays, Lists, Sets and Maps
+           s_collections?.Any(c => c.Element == EnumValueKind.Decimal || c.Value == EnumValueKind.Decimal) == true ||
+           module.Code.Any(i => IsSyscall(i, EnumSyscall.ArrayGet) && i.Operand1 == (int)EnumValueKind.Decimal) ||
            module.Code.Any(i => IsSyscall(i, EnumSyscall.NumericToDecimal)) ||
            // decision 0093 part 3: decimal values in pipeline stage schemas
            UsesPipes(module) && module.Constants.Any(c => c.Kind == EnumValueKind.String && c.AsString.Contains("\"decimal\"", StringComparison.Ordinal));

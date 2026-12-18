@@ -88,7 +88,6 @@ function main(args: string[]): int { var a = new Account(10.50:d); a.deposit(0.2
 public sealed partial class WasmPrintTests
 {
     [TestCase("function main(args: string[]): int { var xs: decimal[] = new decimal[2]; print(xs.Length); return 0; }", TestName = "WasmDecimal_ArrayUnsupported")]
-    [TestCase("function main(args: string[]): int { let xs: decimal() = (1.5:d, 2.5:d); print(xs.Length); return 0; }", TestName = "WasmDecimal_ListUnsupported")]
     [TestCase("function main(args: string[]): int { var s = \"v=\" + 1.5:d; print(s); return 0; }", TestName = "WasmDecimal_ConcatUnsupported")]
     public void UnsupportedDecimalUsesAreRejected(string source)
         => Assert.That(() => new Aloe.Aloe2Wasm.AloeWasmCompiler().Compile(Aloe.CommonLib.AloeBcCodec.Read(Aloe.CommonLib.AloeBcCodec.Write(new AloeCompiler().CompileForWasm(source)))),

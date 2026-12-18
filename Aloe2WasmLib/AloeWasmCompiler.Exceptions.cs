@@ -44,6 +44,8 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateObjectHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesObjectArrays(module)) // decision 0091: object arrays use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateObjectArrayHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesReferenceArrays(module)) // decision 0097 item 5
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateReferenceArrayHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesBoxes(module)) // decision 0091: boxes use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateBoxHelpers(layout.Exceptions!, layout.Helpers.Length, UsesDecimals(module))).ToArray() };
             if (UsesCollections(module)) // decision 0091 (13c-2): collections use the exception layout
@@ -104,6 +106,9 @@ public sealed partial class AloeWasmCompiler
 
         /// <summary>The element get and set helpers of object arrays (decision 0091), relative to the first helper, or -1.</summary>
         public int ObjectArrays { get; set; } = -1;
+
+        /// <summary>Decision 0097 item 5: the first helper of arrays with decimal, struct, array or List elements, or -1.</summary>
+        public int ReferenceArrays { get; set; } = -1;
 
         /// <summary>Set once the print imports are known.</summary>
         public int FirstHelper { get; set; }

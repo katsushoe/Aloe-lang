@@ -29,7 +29,7 @@ public sealed partial class AloeWasmCompiler
 
     // ReferenceRequireLive also checks arrays, which need no object support; an object always appears in some function type.
     private static bool UsesObjects(Module module)
-        => UsesTasks(module) || UsesPipes(module) || UsesBoxes(module) || UsesObjectArrays(module) || module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
+        => UsesTasks(module) || UsesPipes(module) || UsesBoxes(module) || UsesObjectArrays(module) || UsesReferenceArrays(module) || module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
            module.Code.Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 != (int)EnumSyscall.ReferenceRequireLive && ObjectSyscalls.Contains(i.Operand0));
 
     /// <summary>The object syscalls that can produce a float, so their functions need the float scratch locals.</summary>

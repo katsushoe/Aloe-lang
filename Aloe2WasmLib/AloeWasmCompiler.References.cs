@@ -20,7 +20,7 @@ public sealed partial class AloeWasmCompiler
     private const int ExternRef = 0x6F, I32 = 0x7F, I64 = 0x7E;
     private const int ConcatHelper = 0, EqualHelper = 1, LengthHelper = 2, CharHelper = 3, CheckIntsHelper = 4, FirstAccessHelper = 5;
 
-    private static bool IsArray(EnumValueKind kind) => kind is >= EnumValueKind.IntArray and <= EnumValueKind.ObjectArray;
+    private static bool IsArray(EnumValueKind kind) => kind is >= EnumValueKind.IntArray and <= EnumValueKind.ObjectArray or EnumValueKind.ReferenceArray;
 
     private static bool IsReference(EnumValueKind kind) => kind is EnumValueKind.String or EnumValueKind.Decimal or EnumValueKind.Struct or EnumValueKind.Object or EnumValueKind.Task || IsArray(kind) || IsCollection(kind);
 
@@ -39,6 +39,7 @@ public sealed partial class AloeWasmCompiler
         EnumValueKind.BoolArray or EnumValueKind.ByteArray or EnumValueKind.CharArray => Int32ArrayType,
         EnumValueKind.StringArray => StringArrayType,
         EnumValueKind.ObjectArray => RecordType, // decision 0091: (array (mut anyref)) of records
+        EnumValueKind.ReferenceArray => RecordType, // decision 0097 item 5
         _ => throw new InvalidOperationException($"{array} is not an array type.")
     };
 
@@ -68,6 +69,7 @@ public sealed partial class AloeWasmCompiler
             => EnumValueKind.ObjectArray, // decision 0091
         _ when runtimeName.StartsWith("enum:", StringComparison.Ordinal) && !runtimeName.EndsWith("[][]", StringComparison.Ordinal)
             => EnumValueKind.IntArray,
+        _ when IsReferenceArrayName(runtimeName) => EnumValueKind.ReferenceArray, // decision 0097 item 5
         _ => throw new NotSupportedException($"Direct WASM does not support arrays of type '{runtimeName}'.")
     };
 
@@ -277,16 +279,18 @@ public sealed partial class AloeWasmCompiler
         if (count.AsInt is < 0 or > MaxArrayLiteralLength)
             throw new NotSupportedException($"Direct WASM supports array literals of at most {MaxArrayLiteralLength} elements.");
         var array = ArrayKind(name.AsString);
-        for (var i = 0; i < count.AsInt; i++) RequirePop(stack, ElementKind(array), "ArrayCreate");
-        if (array == EnumValueKind.ObjectArray) RequireExceptions(s); // object arrays use the object layout
+        for (var i = 0; i < count.AsInt; i++) RequirePop(stack, ElementKindOfName(name.AsString), "ArrayCreate");
+        if (array is EnumValueKind.ObjectArray or EnumValueKind.ReferenceArray) RequireExceptions(s); // object arrays use the object layout
         EmitGc(s, 0x08, ArrayType(array), (int)count.AsInt); // array.new_fixed
         if (array == EnumValueKind.IntArray) EmitHelperCall(s, firstHelper, CheckIntsHelper);
+        if (array == EnumValueKind.ReferenceArray) EmitNestedElementsCheck(s, name.AsString);
         stack.Push(array);
         return true;
     }
 
-    private static bool TryEmitArraySyscall(Stream s, EnumSyscall syscall, Stack<EnumValueKind> stack, int firstHelper)
+    private static bool TryEmitArraySyscall(Stream s, Module module, Instruction instruction, Stack<EnumValueKind> stack, int firstHelper)
     {
+        var syscall = (EnumSyscall)instruction.Operand0;
         switch (syscall)
         {
             case EnumSyscall.ReferenceRequireLive:
@@ -294,6 +298,7 @@ public sealed partial class AloeWasmCompiler
                 if (stack.Count != 0 && stack.Peek() == EnumValueKind.Object) return false; // objects (decision 0089)
                 if (stack.Count == 0 || !IsArray(stack.Peek()))
                     throw new NotSupportedException("Direct WASM supports reference checks only for arrays.");
+                if (Exceptions(s)?.ReferenceArrays >= 0) EmitLiveArrayCheck(s, stack.Peek()); // an element array may be deleted
                 return true;
             case EnumSyscall.ArrayLength:
                 PopArray(stack, syscall);
@@ -305,6 +310,14 @@ public sealed partial class AloeWasmCompiler
             {
                 RequirePop(stack, EnumValueKind.Int, "ArrayGet index");
                 var array = PopArray(stack, syscall);
+                if (array == EnumValueKind.ReferenceArray)
+                {
+                    var element = OperandElementKind(module, instruction);
+                    EmitCallHelper(s, RequireExceptions(s).ReferenceArrays);
+                    EmitUnbox(s, element);
+                    stack.Push(element);
+                    return true;
+                }
                 if (array == EnumValueKind.ObjectArray) EmitCallHelper(s, RequireExceptions(s).ObjectArrays); // decision 0091
                 else EmitHelperCall(s, firstHelper, FirstAccessHelper + 2 * (ArrayType(array) - Int64ArrayType));
                 stack.Push(ElementKind(array));
@@ -316,6 +329,13 @@ public sealed partial class AloeWasmCompiler
                 var value = stack.Pop();
                 RequirePop(stack, EnumValueKind.Int, "ArraySet index");
                 var array = PopArray(stack, syscall);
+                if (array == EnumValueKind.ReferenceArray)
+                {
+                    if (!IsReference(value) && value != EnumValueKind.Null) throw new InvalidOperationException($"ArraySet expected a reference element, got {value}.");
+                    if (IsArray(value) || IsCollection(value)) EmitLiveElement(s, IsCollection(value));
+                    EmitCallHelper(s, RequireExceptions(s).ReferenceArrays + 1);
+                    return true;
+                }
                 if (value != ElementKind(array) && !(value == EnumValueKind.Null && IsReference(ElementKind(array))))
                     throw new InvalidOperationException($"ArraySet expected {ElementKind(array)}, got {value}.");
                 if (array == EnumValueKind.ObjectArray) EmitCallHelper(s, RequireExceptions(s).ObjectArrays + 1); // decision 0091

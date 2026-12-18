@@ -578,7 +578,7 @@ public sealed partial class AloeWasmCompiler
                         break;
                     }
                     if (TryEmitCollectionSyscall(s, (EnumSyscall)ins.Operand0, stack)) break; // decision 0091 (13c-2)
-                    if (TryEmitArraySyscall(s, (EnumSyscall)ins.Operand0, stack, firstHelper)) break;
+                    if (TryEmitArraySyscall(s, module, ins, stack, firstHelper)) break;
                     if (ins.Operand0 == (int)EnumSyscall.LogWrite)
                     {
                         EmitLogWrite(s, module, ip, stack, printImports, collectPrintImports, firstHelper,
@@ -1087,7 +1087,7 @@ public sealed partial class AloeWasmCompiler
         if (stack.Count == 0) throw new InvalidOperationException($"Stack underflow at {op}.");
         var actual = stack.Pop();
         if (actual == EnumValueKind.Null && IsReference(expected)) return; // decision 0091: the invalid reference
-        if (actual == EnumValueKind.ObjectArray && expected == EnumValueKind.Object) return; // the same WASM type
+        if (actual is EnumValueKind.ObjectArray or EnumValueKind.ReferenceArray && expected == EnumValueKind.Object) return; // the same WASM type
         if (actual != expected) throw new InvalidOperationException($"{op} expected {expected}, got {actual}.");
     }
 

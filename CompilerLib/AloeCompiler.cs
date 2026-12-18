@@ -4611,6 +4611,8 @@ namespace Aloe.CompilerLib
                     ExprType.Char => EnumValueKind.CharArray,
                     ExprType.String => EnumValueKind.StringArray,
                     ExprType.Object when className == "object[]" || IsWasmRecordType(className[..^2]) => EnumValueKind.ObjectArray, // decision 0091
+                    ExprType.Decimal or ExprType.Struct => EnumValueKind.ReferenceArray, // decision 0097 item 5
+                    ExprType.Object when IsWasmNestedElement(className[..^2]) => EnumValueKind.ReferenceArray,
                     _ => null
                 },
                 ExprType.Object when _forWasm && WasmCollectionName(type, className) is { } collection => // decision 0091 (13c-2)

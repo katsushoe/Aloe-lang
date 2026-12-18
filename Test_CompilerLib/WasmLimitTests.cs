@@ -114,4 +114,43 @@ class Box {
     [Test]
     public void CollectionResultUsedDirectlyMatchesVm()
         => AssertTaskParity("function main(args: string[]): int { let f: () -> string() = (): string() => (\"a\", \"b\"); print(f().Length); return 0; }");
+
+    private const string ElementTypes = """
+struct Pair { field a: int; field b: int; }
+struct Outer { field p: Pair; field s: string; }
+class Base { field v: int = 1; public property V: int { get { return this.v; } } }
+exception Failed { field code: int; }
+class Grid {
+    field rows: int[][] = [[1, 2], [3]];
+    field prices: decimal[] = [1.5:d, 2.5:d];
+    public method sum(): int { var t = 0; foreach (r in this.rows) { foreach (c in r) { t = t + c; } } return t; }
+    public method price(i: int): decimal { return this.prices[i]; }
+}
+function total(a: decimal[]): decimal { var t = 0:d; foreach (x in a) { t = t + x; } return t; }
+function rows(n: int): int[][] { return [[n], [n, n]]; }
+
+""";
+
+    [TestCase("let o: object = 1.5:d; print(o); let os: object[] = [1, 2.5:d]; print(os[1]); let d: decimal = os[1] as decimal; print(d);", "decimal|decimal|2.5", TestName = "WasmLimit_DecimalInObject")]
+    [TestCase("let a: decimal[] = [1.5:d, 2.5:d]; a[0] = a[1] + 1:d; print(a[0]); print(a.Length); print(total(a)); let e: decimal[] = []; print(e.Length); print(a); print(a == a); print(a == e);", "3.5|2|6.0|0|decimal[]|true|false", TestName = "WasmLimit_DecimalArray")]
+    [TestCase("let a: Pair[] = [Pair { a: 1, b: 2 }]; a[0].b = 9; let c: Pair = a[0]; a[0].b = 10; print(c.b); print(a[0].b); a[0] = Pair { a: 3, b: 4 }; print(a[0].a); foreach (p in a) { print(p.b); } print(a[0]); let o: Outer[] = [Outer { p: c, s: \"t\" }]; print(o[0].p.b); print(o[0].s);", "9|10|3|4|Pair|9|t", TestName = "WasmLimit_StructArray")]
+    [TestCase("let a: Failed[] = [Failed { Message: \"m\", code: 7 }]; print(a[0].Message); print(a[0].code); try { throw a[0]; } catch (e: Failed) { print(e.code); }", "m|7|7", TestName = "WasmLimit_ExceptionArray")]
+    [TestCase("let a: int[][] = [[1, 2], [3]]; print(a[1][0]); print(a[0].Length); let r: int[] = a[0]; r[0] = 5; print(a[0][0]); a[0] = [7]; a[1][0] = 8; print(a[0][0] + a[1][0]); print(r == a[0]); print(a[1]); print(rows(4)[1].Length); let g: Grid = new Grid(); print(g.sum()); print(g.price(1));", "3|2|5|15|false|int[]|2|6|2.5", TestName = "WasmLimit_NestedArrays")]
+    [TestCase("let s: string[][] = [[\"x\"], [\"y\", \"z\"]]; foreach (r in s) { print(r[r.Length - 1]); } let o: object[][] = [[1, \"s\"]]; print(o[0][1]); let c: int[][][] = [[[1], [2, 3]]]; print(c[0][1][1]); let b: Base[][] = [[new Base()]]; let x: Base = b[0][0]; print(x.V); let d: decimal[][] = [[1.25:d]]; print(d[0][0]);", "x|z|string|3|1|1.25", TestName = "WasmLimit_NestedArrayKinds")]
+    [TestCase("let l: object[]() = ([1, \"s\"], [true]); print(l[0][1]); print(l[1][0]); let b: Base[]() = ([new Base()], [new Base()]); print(b[1][0].V);", "string|bool|1", TestName = "WasmLimit_ObjectArraysInLists")]
+    [TestCase("let a: int()[] = [(1, 2), (3, 4)]; print(a[1][0]); let l: int() = a[0]; l.Add(9); print(a[0].Length); foreach (x in a) { print(x[0]); } let b: int[]() = ([1, 2], [3]); b.Add([4, 5, 6]); print(b.Length); print(b[2].Length); b[0] = [9]; print(b[0][0]); let n: int()() = ((1, 2), (3, 4)); print(n[1][0]); n[1][0] = 8; print(n[1][0]); print(n);", "3|3|1|3|3|3|9|3|8|int()()", TestName = "WasmLimit_ListsAndArrays")]
+    [TestCase("let l: decimal() = (1.5:d, 2.5:d); l.Add(3:d); print(l[2]); l.RemoveAt(0); print(l[0]); let p: Pair() = (Pair { a: 1, b: 2 }, Pair { a: 3, b: 4 }); print(p[1].a); foreach (q in p) { print(q.b); }", "3|2.5|3|2|4", TestName = "WasmLimit_DecimalAndStructLists")]
+    [TestCase("let s: decimal{} = {1.5:d, 1.50:d, 2:d}; print(s.Count); print(s.Contains(2.0:d)); foreach (x in s) { print(x); } let m: map<decimal/int> = [1.5:d: 3]; print(m[1.50:d]); m.Set(1.500:d, 4); print(m.Count); let v: map<string/decimal> = [\"a\": 1.5:d]; print(v[\"a\"]); let z: map<string/decimal> = []; print(z.Count);", "2|true|1.5|2|3|1|1.5|0", TestName = "WasmLimit_DecimalSetAndMap")]
+    [TestCase("let a: int[][] = [[1], [2]]; delete a[0]; print(a[0] == invalid); try { print(a[0].Length); } catch (e: InvalidReferenceException) { print(e.Message); } try { print(a[5].Length); } catch (e: VmException) { print(e.Message); } let gone: int[] = [1]; delete gone; try { a[1] = gone; } catch (e: VmException) { print(e.Message); } try { let n: int[][] = [gone]; } catch (e: VmException) { print(e.Message); } print(a[1][0]);", null, TestName = "WasmLimit_NestedArrayFailures")]
+    [TestCase("let f: (decimal[]) -> decimal = total; print(f([1:d, 2:d])); let a: int[][] = [[1], [2, 3]]; let g: (int) -> int[] = (i: int) => a[i]; print(g(1).Length);", "3|2", TestName = "WasmLimit_ElementArraysInFunctionValues")]
+    public void ReferenceElementsMatchVm(string body, string? expected)
+    {
+        var source = ElementTypes + "function main(args: string[]): int { " + body + " return 0; }";
+        var output = new List<string>();
+        var vm = QuietVm(new AloeCompiler().Compile(source));
+        vm.OutputWriter = output.Add;
+        vm.RunFromEntryPoint();
+        if (expected != null) Assert.That(string.Join("|", output), Is.EqualTo(expected));
+        AssertTaskParity(source);
+    }
 }

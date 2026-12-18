@@ -204,7 +204,7 @@ public sealed partial class AloeCompiler
             if (elementType == null) throw Error(token, "An empty array literal requires a supported array declaration or assignment context.");
             var name = (elementType is ExprType.Enum or ExprType.Struct || elementType == ExprType.Object && elementName != null ? elementName : FormatType(elementType.Value)) + (isList ? "()" : isSet ? "{}" : "[]");
             if (_forWasm && TypeMetadataKind(ExprType.Object, name) == null)
-                throw Error(token, "Direct WASM supports arrays, Lists and Sets of int, float, bool, byte, char, enum, string and class, interface, object or box references only.");
+                throw Error(token, "Direct WASM does not support this array, List or Set element type.");
             var runtimeName = RuntimeArrayName(name);
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(runtimeName)));
             EmitIntConstant(count);
@@ -240,12 +240,12 @@ public sealed partial class AloeCompiler
                     Emit(EnumOpcode.StoreLocal, array.Slot);
                     Emit(EnumOpcode.LoadLocal, array.Slot);
                     Emit(EnumOpcode.LoadLocal, index.Slot);
-                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayGet);
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayGet, WasmElementOperand(arrayName));
                     _arrayStructAssignmentTarget = (array, index, value);
                     _lastExpressionClassName = elementName;
                     return ExprType.Struct;
                 }
-                Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayGet);
+                Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayGet, WasmElementOperand(arrayName));
                 _lastExpressionClassName = elementName;
                 if (elementType == ExprType.Object && Current.Kind is TokenKind.LBracket or TokenKind.Dot &&
                     TryGetArrayElementType(elementName, out var childType)) return ParseArrayResultRead(childType);
@@ -413,7 +413,7 @@ public sealed partial class AloeCompiler
             var item = DeclareLocal(itemName, elementType, elementType is ExprType.Enum or ExprType.Struct or ExprType.Object && arrayName != "object[]" ? arrayName[..^2] : null);
             Emit(EnumOpcode.LoadLocal, target.Slot);
             Emit(EnumOpcode.LoadLocal, index.Slot);
-            Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayGet);
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayGet, WasmElementOperand(arrayName));
             Emit(EnumOpcode.StoreLocal, item.Slot);
             Emit(EnumOpcode.LoadLocal, index.Slot);
             EmitIntConstant(1);
