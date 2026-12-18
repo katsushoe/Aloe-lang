@@ -26,4 +26,4 @@ Spec: 言語仕様 scalar-class-property-setters・interface-property-contracts�
 ## 実装の状況
 
 1. 2026-12-18 実装: クラスのプロパティの set（CompilerLib/AloeCompiler.PropertySetters.cs の拒否を削除。set は通常の関数呼び出し）と interface のプロパティの set（Aloe2WasmLib/AloeWasmCompiler.Objects.cs の拒否を削除。get と同じ振り分けの補助関数）。テスト Test_CompilerLib/WasmLimitTests.cs。
-2. （一部）2026-12-18 実装: `ifnot` を使うキャストの代替と、スカラーの同じ型以外へのキャスト（CompilerLib/AloeCompiler.Casts.cs の拒否を削除し、VM と同じ PrimitiveCast・PrimitiveTryCast を出す。型の合わないスカラーの PrimitiveTryCast は失敗として既定値と false を積み、`ifnot` の代替が動く。Aloe2WasmLib/AloeWasmCompiler.Boxes.cs）。テスト WasmLimitTests の5件。`main` の呼び出しは未着手。
+2. （一部）2026-12-18 実装: `ifnot` を使うキャストの代替と、スカラーの同じ型以外へのキャスト（CompilerLib/AloeCompiler.Casts.cs の拒否を削除し、VM と同じ PrimitiveCast・PrimitiveTryCast を出す。型の合わないスカラーの PrimitiveTryCast は失敗として既定値と false を積み、`ifnot` の代替が動く。Aloe2WasmLib/AloeWasmCompiler.Boxes.cs）。テスト WasmLimitTests の5件。`main` の呼び出しは、VM の言語でも書けない（`main()` は「Expected a literal, local variable, or parenthesized expression.」のコンパイルエラー）ため、直接WASMの制限ではありません。CompilerLib/AloeCompiler.cs の直接WASM向けの検査は到達しない防御として残します（2026-12-18 確認）。

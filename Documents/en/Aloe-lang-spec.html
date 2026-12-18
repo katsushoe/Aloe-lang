@@ -252,7 +252,7 @@ function measure(point: Point): int { return point.sum(1); }</code></pre>
       <li>Identifiers are case-sensitive.</li>
       <li>Keywords cannot be used as identifiers.</li>
       <li>A standalone <code>_</code> is not a valid identifier. Underscores remain allowed inside identifiers such as <code>_name</code> and <code>foo_bar</code>.</li>
-      <li>Unicode characters may be used (excluding whitespace and separators).</li>
+      <li>Characters outside ASCII (Japanese, accented letters, full-width letters and digits, emoji and so on) cannot be used in identifiers. They may appear only in comments, string literals and char literals; anywhere else they are a compile error (decision 0098).</li>
     </ul>
 
 

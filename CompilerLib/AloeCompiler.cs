@@ -237,6 +237,9 @@ namespace Aloe.CompilerLib
 
             public Module CompileProgram()
             {
+                // Decision 0098: a character outside ASCII may appear only in comments, strings and chars.
+                if (_tokens.FirstOrDefault(token => token.Kind == TokenKind.Identifier && token.Lexeme.Any(ch => ch > 0x7F)) is { } invalid)
+                    throw Error(invalid, $"Identifiers may use only ASCII letters, digits and '_'; '{invalid.Lexeme}' is not allowed outside comments, strings and chars.");
                 if (_tokens.Any(token => token.Kind == TokenKind.Keyword && token.Lexeme == "task"))
                 {
                     _taskDeclarations = TaskDeclarationReader.Read(_tokens);

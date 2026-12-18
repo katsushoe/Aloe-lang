@@ -189,6 +189,7 @@ namespace Aloe.CompilerLib.Lexer
         public static List<AloeToken> Parse(string source)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
+            if (source.StartsWith('\uFEFF')) source = source[1..]; // a UTF-8 BOM is not part of the program (decision 0098)
 
 
             var state = new LexerState(source);
@@ -258,7 +259,7 @@ namespace Aloe.CompilerLib.Lexer
 
 
                 // 数値（負数もここでまとめて扱う: -5, -0xFF など）
-                if (char.IsDigit(c) || (c == '-' && IsStartOfNumber()))
+                if (char.IsAsciiDigit(c) || (c == '-' && IsStartOfNumber()))
                 {
                     return ReadNumber(startPos, startLine, startColumn);
                 }
@@ -392,15 +393,16 @@ namespace Aloe.CompilerLib.Lexer
             // ---------- 識別子 / キーワード ----------
 
 
+            // Decision 0098: identifiers are ASCII only (comments, strings and chars may hold any character).
             private static bool IsIdentifierStart(char c)
             {
-                return char.IsLetter(c) || c == '_';
+                return char.IsAsciiLetter(c) || c == '_';
             }
 
 
             private static bool IsIdentifierPart(char c)
             {
-                return char.IsLetterOrDigit(c) || c == '_';
+                return char.IsAsciiLetterOrDigit(c) || c == '_';
             }
 
 
@@ -461,7 +463,7 @@ namespace Aloe.CompilerLib.Lexer
 
 
                 char next = Peek(1);
-                if (char.IsDigit(next)) return true;
+                if (char.IsAsciiDigit(next)) return true;
 
 
                 // -0xFF / -0b1010 など
@@ -529,18 +531,18 @@ namespace Aloe.CompilerLib.Lexer
 
 
                 // 整数部
-                while (char.IsDigit(Peek()))
+                while (char.IsAsciiDigit(Peek()))
                 {
                     sb.Append(Advance());
                 }
 
 
                 // 小数点
-                if (Peek() == '.' && char.IsDigit(Peek(1)))
+                if (Peek() == '.' && char.IsAsciiDigit(Peek(1)))
                 {
                     hasDot = true;
                     sb.Append(Advance()); // '.'
-                    while (char.IsDigit(Peek()))
+                    while (char.IsAsciiDigit(Peek()))
                     {
                         sb.Append(Advance());
                     }
@@ -571,7 +573,7 @@ namespace Aloe.CompilerLib.Lexer
 
             private static bool IsHexDigit(char c)
             {
-                return char.IsDigit(c)
+                return char.IsAsciiDigit(c)
                        || (c >= 'a' && c <= 'f')
                        || (c >= 'A' && c <= 'F');
             }
@@ -800,7 +802,10 @@ namespace Aloe.CompilerLib.Lexer
 
                     default:
                         // 不明な文字はとりあえず単一トークンとして返す（エラーは上位で扱う）
+                        // Decision 0098: a run of non-ASCII characters stays one token, so the error shows the whole word.
                         string text = c.ToString();
+                        if (c > 0x7F)
+                            while (!IsAtEnd() && Peek() > 0x7F && !char.IsWhiteSpace(Peek())) text += Advance();
                         return MakeToken(TokenKind.Identifier, text, startPos, startLine, startColumn);
                 }
             }
