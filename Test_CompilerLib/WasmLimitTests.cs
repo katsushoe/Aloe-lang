@@ -40,4 +40,34 @@ class Counter {
     public void FormerlyRejectedCodeMatchesTheVm(string body)
         => AssertTaskParity(LimitTypes + "function main(args: string[]): int { " + body + " return 0; }");
 
+    private const string PrintTypes = """
+interface Named { method id(): int; }
+class Base implements Named { field v: int = 1; public method id(): int { return this.v; } }
+class Derived extends Base { }
+enum Color { Red, Green }
+struct Pair { field a: int; field b: int; }
+exception Failed { field code: int; }
+exception Worse : Failed { field more: int; }
+function twice(x: int): int { return x * 2; }
+
+""";
+
+    [TestCase("let a: int[] = [1, 2]; print(a); let s: string[] = [\"x\"]; print(s); let c: Color[] = [Color.Red]; print(c); let f: float[] = [1.5]; print(f); let n: Base[] = [new Base()]; print(n);", "int[]|string[]|Color[]|float[]|Base[]", TestName = "WasmLimit_PrintArrays")]
+    [TestCase("let l: int() = (1, 2); print(l); let s: string{} = {\"x\"}; print(s); let m: map<string/int> = [\"k\": 1]; print(m); let n: map<Color/Base> = []; print(n);", "int()|string{}|map<string/int>|map<Color/Base>", TestName = "WasmLimit_PrintCollections")]
+    [TestCase("let b: Base = new Base(); print(b); b = new Derived(); print(b); let i: Named = new Derived(); print(i); let o: object = new Base(); print(o);", "Base|Derived|Derived|Base", TestName = "WasmLimit_PrintObjects")]
+    [TestCase("let o: object = 5; print(o); o = \"s\"; print(o); o = 1.5; print(o); o = true; print(o); o = 'c'; print(o); o = 1:d; print(o); let n: Integer = 3; print(n); o = new Base(); print(o);", "int|string|float|bool|char|decimal|int|Base", TestName = "WasmLimit_PrintBoxes")]
+    [TestCase("let p: Pair = Pair { a: 1, b: 2 }; print(p); print(p.a);", "Pair|1", TestName = "WasmLimit_PrintStruct")]
+    [TestCase("try { throw Failed { Message: \"m\", code: 1 }; } catch (e: Failed) { print(e); } try { throw Worse { Message: \"w\", code: 1, more: 2 }; } catch (e: Exception) { print(e); } try { let z: int = 0; print(1 / z); } catch (e: Exception) { print(e); print(e.TypeName == \"DivideByZeroException\"); }", null, TestName = "WasmLimit_PrintExceptions")]
+    [TestCase("var b: Base; print(b); var o: object; print(o); let a: int[] = [1]; delete a; print(a); var c = new Base(); delete c; print(c);", "null|null|null|null", TestName = "WasmLimit_PrintInvalid")]
+    [TestCase("let f: (int) -> int = twice; print(f); let g: (string, int) -> void = (s: string, n: int) => print(s); print(g); let show: (int[]) -> void = (x: int[]) => print(x); show([1]);", "(int) -> int|(string, int) -> void|int[]", TestName = "WasmLimit_PrintFunctions")]
+    public void PrintShowsTypeNames(string body, string? expected)
+    {
+        var source = PrintTypes + "function main(args: string[]): int { " + body + " return 0; }";
+        var output = new List<string>();
+        var vm = QuietVm(new AloeCompiler().Compile(source));
+        vm.OutputWriter = output.Add;
+        vm.RunFromEntryPoint();
+        if (expected != null) Assert.That(string.Join("|", output), Is.EqualTo(expected));
+        AssertTaskParity(source);
+    }
 }

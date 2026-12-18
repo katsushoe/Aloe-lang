@@ -1544,6 +1544,10 @@ namespace Aloe.RuntimeLib
                   case EnumSyscall.ReferenceFieldGet:
                       InvokeReferenceSlot(syscallId);
                       break;
+                case EnumSyscall.TypeNameText:
+                    PushTypeNameText();
+                    break;
+
                 case EnumSyscall.Print:
                     {
                         // スタックトップを取り出して、そのまま ToString() して出力

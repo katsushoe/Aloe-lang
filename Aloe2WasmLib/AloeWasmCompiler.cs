@@ -535,6 +535,11 @@ public sealed partial class AloeWasmCompiler
                         s.WriteByte(0x10); WriteU32(s, (uint)ImportIndex(printImports, PrintImport(kind), collectPrintImports));
                         break;
                     }
+                    if (ins.Operand0 == (int)EnumSyscall.TypeNameText)
+                    {
+                        EmitTypeNameText(s, module, ip, stack, firstRecord);
+                        break;
+                    }
                     if (ins.Operand0 == (int)EnumSyscall.CaughtExceptionInfo)
                     {
                         EmitCaught(s, controls); // its first fields are those of ExceptionInfo

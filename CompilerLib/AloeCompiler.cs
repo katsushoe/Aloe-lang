@@ -3080,10 +3080,11 @@ namespace Aloe.CompilerLib
             {
                 Advance(); // print
                 Expect(TokenKind.LParen);
-                ParseExpression();
+                var type = ParseExpression();
+                var className = _lastExpressionClassName;
                 Expect(TokenKind.RParen);
                 Expect(TokenKind.Semicolon);
-                Emit(EnumOpcode.Syscall, (int)EnumSyscall.Print);
+                EmitPrint(type, className);
             }
 
 

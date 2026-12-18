@@ -392,9 +392,10 @@ public sealed partial class AloeCompiler
                 {
                     Advance();
                     Expect(TokenKind.LParen);
-                    ParseExpression();
+                    var type = ParseExpression();
+                    var className = _lastExpressionClassName;
                     Expect(TokenKind.RParen);
-                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.Print);
+                    EmitPrint(type, className);
                 }
                 else if (Peek(1).Kind == TokenKind.LParen && HostIntrinsicCatalog.TryGet(Current.Lexeme, out var host) &&
                          host.ReturnType == AloeHostValueType.Void)
