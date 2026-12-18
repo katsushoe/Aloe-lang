@@ -178,9 +178,15 @@ public sealed partial class AloeWasmCompiler
         if (!fromReference && source != target)
         {
             s.WriteByte(0x1A);
-            EmitFailure(s, PrimitiveCastFailure);
             stack.Push(target);
-            if (syscall == EnumSyscall.PrimitiveTryCast) stack.Push(EnumValueKind.Bool);
+            if (syscall == EnumSyscall.PrimitiveTryCast)
+            {
+                // decision 0097: the cast fails, so ifnot runs its fallback
+                EmitDefault(s, target);
+                EmitI32(s, 0);
+                stack.Push(EnumValueKind.Bool);
+            }
+            else EmitFailure(s, PrimitiveCastFailure);
             return true;
         }
         if (syscall == EnumSyscall.PrimitiveTryCast)

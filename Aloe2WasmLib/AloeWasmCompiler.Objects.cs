@@ -316,8 +316,6 @@ public sealed partial class AloeWasmCompiler
                 EmitSyncDepth(s, -1);
                 return true;
             }
-            case EnumSyscall.InterfacePropertyDispatch when ConstantInt(module, module.Code[ip - 1]) != 0:
-                throw new NotSupportedException("Direct WASM does not support interface property setters.");
             case EnumSyscall.InstanceDispatchCall or EnumSyscall.InterfacePropertyDispatch:
             {
                 var descriptorIndex = ConstantInt(module, module.Code[ip - 2]);
