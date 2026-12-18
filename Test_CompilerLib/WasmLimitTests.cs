@@ -70,4 +70,48 @@ function twice(x: int): int { return x * 2; }
         if (expected != null) Assert.That(string.Join("|", output), Is.EqualTo(expected));
         AssertTaskParity(source);
     }
+
+    private const string CollectionFunctions = """
+class Base { field v: int = 1; public method id(): int { return this.v; } }
+class Derived extends Base { }
+enum Color { Red, Green }
+function sum(l: int()): int { var t = 0; foreach (v in l) { t = t + v; } return t; }
+function pair(a: int, b: int): int() { let l: int() = (a, b); return l; }
+function grow(l: int()): int() { l.Add(99); return l; }
+function counter(): (string) -> int {
+    let seen: map<string/int> = [];
+    return (w: string): int => { if (seen.ContainsKey(w)) { seen.Set(w, seen[w] + 1); } else { seen.Set(w, 1); } return seen[w]; };
+}
+class Box {
+    field make: (int) -> int() = (n: int): int() => { let l: int() = (n, n); return l; };
+    guarded field total: int = 0;
+    guarded field onAdd: (int()) -> guarded void = guarded (l: int()) => { this.total = this.total + l.Length; };
+    public method run(): void { let f: (int) -> int() = this.make; print(sum(f(4))); let l: int() = (1, 2, 3); lock (this) { this.onAdd(l); print(this.total); } }
+}
+
+""";
+
+    [TestCase("let l: int() = (5, 6); let f: () -> int = () => l[0]; print(f()); l[0] = 7; print(f()); let push: (int) -> void = (v: int) => { l.Add(v); }; push(1); push(2); print(l.Length); print(l[3]);", "5|7|4|2", TestName = "WasmLimit_CaptureList")]
+    [TestCase("let s: string{} = {\"a\"}; let has: (string) -> bool = (k: string) => s.Contains(k); print(has(\"b\")); s.Add(\"b\"); print(has(\"b\")); let c: (string) -> int = counter(); let d: (string) -> int = counter(); print(c(\"x\")); print(c(\"x\")); print(c(\"y\")); print(d(\"x\"));", "false|true|1|2|1|1", TestName = "WasmLimit_CaptureSetAndMap")]
+    [TestCase("let f: (int()) -> int = sum; let l: int() = (5, 6); print(f(l)); let first: (int()) -> int = (x: int()) => x[0]; print(first(l)); let g: (int()) -> int() = grow; let r: int() = g(l); print(r == l); print(l.Length);", "11|5|true|3", TestName = "WasmLimit_ListParameter")]
+    [TestCase("let p: (int, int) -> int() = pair; let l: int() = p(3, 4); print(l[0] + l[1]); print(sum(p(8, 9))); foreach (v in p(1, 2)) { print(v); }", "7|17|1|2", TestName = "WasmLimit_ListResult")]
+    [TestCase("let count: (string{}) -> int = (s: string{}) => s.Count; let s: string{} = {\"a\", \"b\"}; print(count(s)); let look: (map<string/int>, string) -> int = (m: map<string/int>, k: string) => m[k]; let m: map<string/int> = [\"k\": 5]; print(look(m, \"k\")); let make: () -> map<string/int> = (): map<string/int> => { let n: map<string/int> = [\"z\": 8]; return n; }; let z: map<string/int> = make(); print(z[\"z\"]);", "2|5|8", TestName = "WasmLimit_SetAndMapSignatures")]
+    [TestCase("let bs: Base() = (new Derived(), new Base()); let f: (Base()) -> int = (l: Base()) => l.Length; print(f(bs)); let cs: Color() = (Color.Green, Color.Red); let h: (Color()) -> bool = (l: Color()) => l[0] == Color.Green; print(h(cs)); let fs: float() = (1.5, 2.5); let k: () -> float = () => fs[0] + fs[1]; print(k());", "2|true|4", TestName = "WasmLimit_CollectionElementKinds")]
+    [TestCase("let b: Box = new Box(); b.run();", "8|3", TestName = "WasmLimit_CollectionFunctionFields")]
+    [TestCase("let l: int() = (1, 2); let outer: (int) -> () -> int = (a: int) => () => l[0] + a; let inner: () -> int = outer(10); l[0] = 5; print(inner()); try { let bad: (int) -> int = (i: int) => l[i]; print(bad(9)); } catch (e: VmException) { print(e.Message); }", null, TestName = "WasmLimit_CollectionCaptureNestedAndFailure")]
+    public void CollectionsWorkWithFunctionValues(string body, string? expected)
+    {
+        var source = CollectionFunctions + "function main(args: string[]): int { " + body + " return 0; }";
+        var output = new List<string>();
+        var vm = QuietVm(new AloeCompiler().Compile(source));
+        vm.OutputWriter = output.Add;
+        vm.RunFromEntryPoint();
+        if (expected != null) Assert.That(string.Join("|", output), Is.EqualTo(expected));
+        AssertTaskParity(source);
+    }
+
+    // The only List in the module is a function value's result that is used at once, with no local of the type.
+    [Test]
+    public void CollectionResultUsedDirectlyMatchesVm()
+        => AssertTaskParity("function main(args: string[]): int { let f: () -> string() = (): string() => (\"a\", \"b\"); print(f().Length); return 0; }");
 }

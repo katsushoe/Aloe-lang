@@ -152,10 +152,11 @@ public sealed partial class AloeCompiler
             return ExprType.Object;
         }
 
-        /// <summary>The value kind of a function value's parameter or result in a direct WASM call signature.</summary>
+        /// <summary>The value kind of a function value's parameter or result in a direct WASM call signature; a List, Set or
+        /// Map is written as its runtime name ("list:int[]", decision 0097 item 4).</summary>
         private string WasmKindName(ExprType type, string? className)
-            => TypeMetadataKind(type, className) is { } kind && kind is not (EnumValueKind.List or EnumValueKind.Set or EnumValueKind.Map)
-                ? kind.ToString()
+            => WasmCollectionName(type, className) is { } collection ? collection
+                : TypeMetadataKind(type, className) is { } kind ? kind.ToString()
                 : throw new AloeCompileException(
                     $"Direct WASM does not support function values with {className ?? FormatType(type)} parameters or results.");
 
@@ -290,9 +291,6 @@ public sealed partial class AloeCompiler
                 _lambdas.Add(bodyStart, signature);
             }
             _position = expressionBody ? bodyEnd : bodyEnd + 1;
-            // direct WASM keeps Lists, Sets and Maps in locals only (decision 0091, 13c-2), so a lambda cannot hold them
-            if (_forWasm && captures.FirstOrDefault(c => WasmCollectionName(c.Local.Type, c.Local.ClassName) != null) is { Name: { } captured })
-                throw Error(open, $"Direct WASM does not support capturing the List, Set or Map '{captured.Lexeme}' in a lambda.");
             EmitFunctionValue(signature.Index, captures.Select(c => c.Local).ToList(), guarded);
             _lastExpressionClassName = FunctionTypeName(parameters.Select(p => (p.Type, p.ClassName)), returnType, returnClassName, guarded);
             return ExprType.Object;
@@ -316,7 +314,9 @@ public sealed partial class AloeCompiler
                 Emit(EnumOpcode.LoadLocal, slot);
                 EmitIntConstant(i + 1);
                 Emit(EnumOpcode.LoadLocal, captures[i].Slot);
-                Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectFieldSet);
+                // operand 1 marks a captured List, Set or Map; class fields of these types stay unsupported in direct WASM
+                Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectFieldSet,
+                    WasmCollectionName(captures[i].Type, captures[i].ClassName) != null ? 1 : 0);
             }
             Emit(EnumOpcode.LoadLocal, slot);
         }

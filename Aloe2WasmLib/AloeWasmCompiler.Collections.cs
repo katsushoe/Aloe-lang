@@ -51,7 +51,8 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesCollections(Module module)
         => module.Functions.Any(f => f.LocalTypes.Any(IsCollection) || f.ReturnType is { } r && IsCollection(r)) ||
            module.Code.Any(i => i.Opcode == EnumOpcode.Syscall && CollectionSyscalls.Contains(i.Operand0)) ||
-           Enumerable.Range(0, module.Code.Count).Any(ip => IsCollectionLiteral(module, ip));
+           Enumerable.Range(0, module.Code.Count).Any(ip => IsCollectionLiteral(module, ip)) ||
+           CallsWithCollections(module);
 
     /// <summary>Whether the instruction at ip is the ArrayCreate of a List or Set literal.</summary>
     private static bool IsCollectionLiteral(Module module, int ip)

@@ -24,10 +24,20 @@ public sealed partial class AloeWasmCompiler
     private static (EnumValueKind[] Parameters, EnumValueKind? Result) ParseFunctionValueSignature(string signature)
     {
         var arrow = signature.IndexOf("->", StringComparison.Ordinal);
-        var parameters = signature[..arrow].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Enum.Parse<EnumValueKind>).ToArray();
-        var result = arrow + 2 == signature.Length ? (EnumValueKind?)null : Enum.Parse<EnumValueKind>(signature[(arrow + 2)..]);
+        var parameters = signature[..arrow].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(SignatureKind).ToArray();
+        var result = arrow + 2 == signature.Length ? (EnumValueKind?)null : SignatureKind(signature[(arrow + 2)..]);
         return (parameters, result);
     }
+
+    /// <summary>A kind name, or the runtime name of a List, Set or Map (decision 0097 item 4).</summary>
+    private static EnumValueKind SignatureKind(string name)
+        => name.Contains(':') ? CollectionKind(name) : Enum.Parse<EnumValueKind>(name);
+
+    /// <summary>Whether the module calls a function value whose signature names a List, Set or Map.</summary>
+    private static bool CallsWithCollections(Module module)
+        => module.Code.Any(i => i.Opcode == EnumOpcode.Syscall &&
+            i.Operand0 is (int)EnumSyscall.FunctionValueCall or (int)EnumSyscall.FunctionValueCallWithOwner &&
+            FunctionValueSignature(module, i).Contains(':'));
 
     /// <summary>The functions the module turns into values: PushConst type name, count, ObjectAllocate, StoreLocal, LoadLocal,
     /// 0, function index, ObjectFieldSet (see the compiler's EmitFunctionValue).</summary>

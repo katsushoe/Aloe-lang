@@ -204,6 +204,7 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Decimal: EmitGc(s, 0x16, DecimalType); break;
             case EnumValueKind.Object or EnumValueKind.Struct or EnumValueKind.Task: EmitGc(s, 0x17, RecordType); break;
             case var array when IsArray(array): EmitGc(s, 0x17, ArrayType(array)); break;
+            case var collection when IsCollection(collection): EmitGc(s, 0x17, RecordType); break; // decision 0097 item 4
             default: throw new NotSupportedException($"Direct WASM does not support {kind} fields.");
         }
     }
@@ -289,7 +290,8 @@ public sealed partial class AloeWasmCompiler
             }
             case EnumSyscall.ObjectFieldSet:
                 if (stack.Count == 0) throw new InvalidOperationException("Stack underflow at ObjectFieldSet.");
-                EmitBox(s, stack.Pop());
+                var stored = stack.Pop();
+                if (instruction.Operand1 == 0 || !IsCollection(stored)) EmitBox(s, stored); // a captured collection is its record
                 RequirePop(stack, EnumValueKind.Int, "ObjectFieldSet");
                 RequirePop(stack, EnumValueKind.Object, "ObjectFieldSet");
                 EmitHelperCall(s, first, SetFieldHelper);
