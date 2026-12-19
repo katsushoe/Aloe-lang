@@ -111,6 +111,20 @@ class Box {
     }
 
     // The only List in the module is a function value's result that is used at once, with no local of the type.
+    // Decision 0099: a lambda that captured an invalid reference fails with InvalidReferenceException when it uses it.
+    [TestCase("var b = new Base(); delete b; let f: () -> int = () => b.id(); try { print(f()); } catch (e: Exception) { print(e.TypeName); print(e.Message); } var c = new Base(); let g: () -> int = () => c.id(); delete c; print(g());", TestName = "CapturedInvalidReference_Class")]
+    [TestCase("let l: int() = (1, 2); delete l; let f: () -> int = () => l[0]; try { print(f()); } catch (e: InvalidReferenceException) { print(e.TypeName); print(e.Message); } let m: int() = (3, 4); let g: () -> int = () => m[0]; delete m; print(g());", TestName = "CapturedInvalidReference_List")]
+    public void CapturedInvalidReferenceFailsLikeADirectRead(string body)
+    {
+        var source = "class Base { field v: int = 1; public method id(): int { return this.v; } }\nfunction main(args: string[]): int { " + body + " return 0; }";
+        var vm = QuietVm(new AloeCompiler().Compile(source));
+        var output = new List<string>();
+        vm.OutputWriter = output.Add;
+        vm.RunFromEntryPoint();
+        Assert.That(output.Take(2), Is.EqualTo(new[] { "InvalidReferenceException", "Reference variable is invalid or does not identify a live heap object." }));
+        AssertTaskParity(source);
+    }
+
     [Test]
     public void CollectionResultUsedDirectlyMatchesVm()
         => AssertTaskParity("function main(args: string[]): int { let f: () -> string() = (): string() => (\"a\", \"b\"); print(f().Length); return 0; }");

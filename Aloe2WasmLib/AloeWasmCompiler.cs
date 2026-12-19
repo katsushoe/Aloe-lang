@@ -228,7 +228,7 @@ public sealed partial class AloeWasmCompiler
             var function = module.Functions[functionIndex];
             var usesScratch = module.Code.Skip(function.EntryIp).Take(
                 (functionIndex + 1 < module.Functions.Count ? module.Functions[functionIndex + 1].EntryIp : module.Code.Count) - function.EntryIp)
-                .Any(i => IsBitwise(i.Opcode) || IsNumericConversion(i) || IsSyscall(i, EnumSyscall.LogWrite) || i.Opcode is EnumOpcode.Add or EnumOpcode.Sub or EnumOpcode.Mul or EnumOpcode.Div or EnumOpcode.Mod
+                .Any(i => IsBitwise(i.Opcode) || IsNumericConversion(i) || IsSyscall(i, EnumSyscall.LogWrite) || IsSyscall(i, EnumSyscall.HostSleep) || i.Opcode is EnumOpcode.Add or EnumOpcode.Sub or EnumOpcode.Mul or EnumOpcode.Div or EnumOpcode.Mod
                     or EnumOpcode.CmpEq or EnumOpcode.CmpNe or EnumOpcode.CmpLt or EnumOpcode.CmpLe or EnumOpcode.CmpGt or EnumOpcode.CmpGe);
             var usesFloat = function.ParameterTypes.Contains(EnumValueKind.Float) || function.LocalTypes.Contains(EnumValueKind.Float) ||
                 function.ReturnType == EnumValueKind.Float || module.Code.Skip(function.EntryIp).Take(
@@ -560,7 +560,7 @@ public sealed partial class AloeWasmCompiler
                     }
                     if (ins.Operand0 == (int)EnumSyscall.Tick && Exceptions(s)?.Tasks is { } tickTasks)
                     {
-                        EmitCallHelper(s, tickTasks.Tick); // decision 0090
+                        EmitTickWithFlag(s, tickTasks.Tick); // decision 0090; decision 0097 item 6
                         break;
                     }
                     if (ins.Operand0 is (int)EnumSyscall.Tick or (int)EnumSyscall.GCRequire or (int)EnumSyscall.GCFinish)
@@ -594,6 +594,21 @@ public sealed partial class AloeWasmCompiler
                     if (TryEmitBoxSyscall(s, module, ip, stack, firstRecord)) break;
                     if (TryEmitObjectSyscall(s, module, ip, stack, printImports.Count)) break;
                     if (TryEmitPipeSyscall(s, module, function, ip, end, stack)) break; // decision 0093
+                    if (ins.Operand0 == (int)EnumSyscall.ErrorHandlerSet) // decision 0097 item 6
+                    {
+                        EmitErrorHandlerSet(s, stack);
+                        break;
+                    }
+                    if (ins.Operand0 == (int)EnumSyscall.HostReadLine)
+                    {
+                        EmitReadLine(s, stack, printImports, collectPrintImports);
+                        break;
+                    }
+                    if (ins.Operand0 == (int)EnumSyscall.HostSleep)
+                    {
+                        EmitSleep(s, stack, printImports, collectPrintImports, function.LocalTypes.Count);
+                        break;
+                    }
                     throw new NotSupportedException("aloe2wasm v0.1 does not yet lower this Syscall; other runtime imports are pending.");
                 default:
                     throw new NotSupportedException($"aloe2wasm v0.1 does not support opcode {ins.Opcode}.");

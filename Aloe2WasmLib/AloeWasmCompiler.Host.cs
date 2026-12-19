@@ -28,6 +28,8 @@ public sealed partial class AloeWasmCompiler
     private static readonly HostImport LogImport = new("aloe", "log", new[] { I32, ExternRef }, null, TakesStrings: true);
     private static readonly HostImport ExitImport = new("aloe", "exit", new[] { I32 }, null);
     private static readonly HostImport ErrorMessageImport = new("aloe", "error_message", new[] { ExternRef }, ExternRef);
+    private static readonly HostImport ReadLineImport = new("aloe", "read_line", Array.Empty<int>(), ExternRef);
+    private static readonly HostImport SleepImport = new("aloe", "sleep", new[] { I32 }, null);
 
     /// <summary>The function index of an import; the first (discovery) pass adds imports in the order they are used.</summary>
     private static int ImportIndex(List<HostImport> imports, HostImport import, bool collect)
@@ -116,6 +118,7 @@ public sealed partial class AloeWasmCompiler
         const string typeName = nameof(Aloe.CommonLib.Exceptions.HostException);
         EmitI32(s, context.Offset(typeName)); EmitI32(s, typeName.Length); EmitGc(s, 0x09, StringType, 0); // array.new_data
         EmitGc(s, 0x08, RecordType, 2); // array.new_fixed: Message, TypeName
+        EmitUserThrowFlag(s, 0);
         EmitThrow(s);
     }
 
@@ -180,8 +183,146 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x00); // unreachable
     }
 
+    /// <summary>
+    /// Decision 0097 item 6: readLine() calls aloe.read_line, which returns a string made with aloe_string_new. Like the
+    /// VM at the end of input, a null result is the empty string.
+    /// </summary>
+    private static void EmitReadLine(Stream s, Stack<EnumValueKind> stack, List<HostImport> imports, bool collect)
+    {
+        s.WriteByte(0x02); WriteValueType(s, NullableReference(StringType)); // block: the string
+        s.WriteByte(0x02); s.WriteByte(0x40); // block: a null result
+        s.WriteByte(0x10); WriteU32(s, (uint)ImportIndex(imports, ReadLineImport, collect));
+        EmitGc(s, 0x1A); // any.convert_extern
+        EmitGc(s, 0x17, StringType); // ref.cast null
+        s.WriteByte(0xD6); WriteU32(s, 1); // br_on_non_null to the outer block
+        s.WriteByte(0x0B);
+        EmitI32(s, 0); EmitGc(s, 0x07, StringType); // array.new_default: the empty string
+        s.WriteByte(0x0B);
+        stack.Push(EnumValueKind.String);
+    }
+
+    /// <summary>Decision 0097 item 6: sleep(ms) checks the duration like the VM, then calls aloe.sleep.</summary>
+    private static void EmitSleep(Stream s, Stack<EnumValueKind> stack, List<HostImport> imports, bool collect, int scratch)
+    {
+        RequirePop(stack, EnumValueKind.Int, "sleep");
+        EmitLocal(s, 0x22, scratch); // local.tee
+        s.WriteByte(0x42); WriteS64(s, int.MaxValue); s.WriteByte(0x56); // i64.gt_u: negative values are large unsigned
+        EmitTrapIf(s, new Failure("VmException", "sleep(ms) expects a non-negative int within Int32 range."));
+        EmitLocal(s, 0x20, scratch); s.WriteByte(0xA7); // i32.wrap_i64
+        s.WriteByte(0x10); WriteU32(s, (uint)ImportIndex(imports, SleepImport, collect));
+    }
+
+    private static bool UsesErrorHandler(Module module) => module.Code.Any(i => IsSyscall(i, EnumSyscall.ErrorHandlerSet));
+
+    /// <summary>Functions that set_error_handler accepts: (level: LogLevel, message: string, ex: ExceptionInfo): void.</summary>
+    private static bool IsReportHandlerShape(FunctionInfo function)
+        => function.ReturnType == null && function.ParameterTypes.SequenceEqual(new[] { EnumValueKind.Int, EnumValueKind.String, EnumValueKind.Struct });
+
+    /// <summary>Stack: function index (-1 clears), LogLevel mask. The last registration wins, as in the VM.</summary>
+    private static void EmitErrorHandlerSet(Stream s, Stack<EnumValueKind> stack)
+    {
+        var context = RequireExceptions(s);
+        RequirePop(stack, EnumValueKind.Int, "set_error_handler levels");
+        RequirePop(stack, EnumValueKind.Int, "set_error_handler handler");
+        if (context.ReportTickActive >= 0)
+        {
+            EmitGlobal(s, 0x23, context.ReportTickActive); s.WriteByte(0xA7); // i32.wrap_i64
+            EmitTrapIf(s, new Failure("VmException", "The error handler cannot be changed while tick() is processing the CallBuffer."));
+        }
+        EmitGlobal(s, 0x24, context.ReportLevels);
+        EmitGlobal(s, 0x24, context.ReportHandler);
+    }
+
+    /// <summary>Calls the Tick helper with the tick-active flag set, clearing it however the Tick ends.</summary>
+    private static void EmitTickWithFlag(Stream s, int tick)
+    {
+        if (Exceptions(s) is not { ReportTickActive: >= 0 } context)
+        {
+            EmitCallHelper(s, tick);
+            return;
+        }
+        s.Write(new byte[] { 0x02, 0x40 }); // block: done
+        s.WriteByte(0x02); WriteValueType(s, NullableReference(RecordType)); // block: the exception
+        s.Write(new byte[] { 0x1F, 0x40, 0x01, 0x00 }); WriteU32(s, (uint)context.AloeTag); s.WriteByte(0x00);
+        EmitI64(s, 1); EmitGlobal(s, 0x24, context.ReportTickActive);
+        EmitCallHelper(s, tick);
+        s.WriteByte(0x0B);
+        EmitI64(s, 0); EmitGlobal(s, 0x24, context.ReportTickActive);
+        s.Write(new byte[] { 0x0C, 0x01 }); // br to done
+        s.WriteByte(0x0B);
+        EmitI64(s, 0); EmitGlobal(s, 0x24, context.ReportTickActive);
+        EmitThrow(s);
+        s.WriteByte(0x0B);
+    }
+
+    /// <summary>Records whether the exception being thrown comes from Aloe code (1) or from the runtime (0).</summary>
+    private static void EmitUserThrowFlag(Stream s, long value)
+    {
+        if (Exceptions(s) is not { ReportUserThrow: >= 0 } context) return;
+        EmitI64(s, value);
+        EmitGlobal(s, 0x24, context.ReportUserThrow);
+    }
+
+    /// <summary>Stack: the uncaught exception record. Reports it to the registered handler, if any; the caller then traps.</summary>
+    private static void EmitReportFatal(Stream s)
+    {
+        if (Exceptions(s) is not { ReportHelper: >= 0 } context) return;
+        EmitHelperCall(s, context.FirstHelper, context.ReportHelper);
+    }
+
+    /// <summary>
+    /// Decision 0097 item 6: an exception that leaves a function the host called is reported to the handler at
+    /// LogLevel.Fatal when its mask includes Fatal, with the VM's message (TypeName: Message for exceptions thrown by
+    /// Aloe code, the Message for runtime failures) and an ExceptionInfo copy. Any exception inside the handler is ignored.
+    /// </summary>
+    private static (int[] Parameters, int? Result, Action<Stream> Body)[] CreateErrorHandlerHelpers(Module module, ExceptionContext context, int firstHelper)
+    {
+        var objects = context.Objects ??= new ObjectContext { FirstHelper = firstHelper };
+        context.ReportHandler = objects.AddGlobal(I64, -1);
+        context.ReportLevels = objects.AddGlobal(I64, 0);
+        context.ReportUserThrow = objects.AddGlobal(I64, 0);
+        context.ReportHelper = firstHelper;
+        if (UsesTasks(module)) context.ReportTickActive = objects.AddGlobal(I64, 0); // like the VM, not while tick() runs
+        var handlers = Enumerable.Range(0, module.Functions.Count).Where(i => IsReportHandlerShape(module.Functions[i])).ToArray();
+        return new (int[], int?, Action<Stream>)[]
+        {
+            (new[] { NullableReference(RecordType) }, null, s =>
+            {
+                s.WriteByte(0);
+                EmitGlobal(s, 0x23, context.ReportHandler); EmitI64(s, 0); s.WriteByte(0x53); // i64.lt_s: no handler
+                EmitGlobal(s, 0x23, context.ReportLevels); EmitI64(s, 1); s.WriteByte(0x83); s.WriteByte(0x50); // Fatal not in the mask
+                s.WriteByte(0x72); // i32.or
+                s.Write(new byte[] { 0x04, 0x40, 0x0F, 0x0B }); // if return end
+                s.Write(new byte[] { 0x02, 0x40, 0x1F, 0x40, 0x01, 0x02, 0x00 }); // block, try_table (catch_all -> block)
+                foreach (var handler in handlers)
+                {
+                    EmitGlobal(s, 0x23, context.ReportHandler); EmitI64(s, handler); s.WriteByte(0x51); // i64.eq
+                    s.Write(new byte[] { 0x04, 0x40 });
+                    EmitI64(s, 1); // LogLevel.Fatal
+                    EmitGlobal(s, 0x23, context.ReportUserThrow); s.WriteByte(0x50); // i64.eqz
+                    s.WriteByte(0x04); WriteValueType(s, NullableReference(StringType));
+                    EmitLocal(s, 0x20, 0); EmitFieldGet(s, 0, EnumValueKind.String);
+                    s.WriteByte(0x05); // else: TypeName: Message
+                    EmitLocal(s, 0x20, 0); EmitFieldGet(s, 1, EnumValueKind.String);
+                    EmitI32(s, context.Offset(": ")); EmitI32(s, 2); EmitGc(s, 0x09, StringType, 0); // array.new_data
+                    EmitHelperCall(s, context.FirstHelper, ConcatHelper);
+                    EmitLocal(s, 0x20, 0); EmitFieldGet(s, 0, EnumValueKind.String);
+                    EmitHelperCall(s, context.FirstHelper, ConcatHelper);
+                    s.WriteByte(0x0B);
+                    EmitLocal(s, 0x20, 0); EmitI32(s, 2); EmitHelperCall(s, context.FirstHelper, CopyHelper); // ExceptionInfo
+                    s.WriteByte(0x10); WriteU32(s, (uint)(context.FirstHelper - module.Functions.Count + handler));
+                    s.WriteByte(0x0B);
+                }
+                s.Write(new byte[] { 0x0B, 0x0B }); // try_table end, block end
+            })
+        };
+    }
+
+    private static bool UsesReadLine(Module module) => module.Code.Any(i => IsSyscall(i, EnumSyscall.HostReadLine));
+
     private static bool NeedsStringBuilders(Module module, Layout layout)
-        => Enumerable.Range(0, module.Functions.Count).Any(i => TryReadExtern(module, i, out _, out var signature) &&
+        => UsesReadLine(module) ||
+           Enumerable.Range(0, module.Functions.Count).Any(i => TryReadExtern(module, i, out _, out var signature) &&
             (signature[^1] == 's' || layout.Exceptions != null));
 
     private static readonly (int[] Parameters, int? Result, Action<Stream> Body)[] StringBuilderHelpers =

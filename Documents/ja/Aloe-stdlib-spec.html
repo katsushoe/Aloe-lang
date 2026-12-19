@@ -751,6 +751,7 @@ function main(args: string[]): int {
       <li><code>sleep(ms: int): void</code> はミリ秒単位の非負 signed int32 値を受け取り、設定された Host タイマーハンドラー（既定値: <code>Thread.Sleep</code>）を呼び出し元のVM thread 上で同期実行する。</li>
       <li><code>readLine</code> は <code>AloeHostCapability.ConsoleInput</code>、<code>sleep</code> は <code>AloeHostCapability.Timer</code> を必要とする。<code>AloeVmSettings.AllowedHostCapabilities</code> でアクセスを制御し、既定値は <code>AloeHostCapability.All</code> とする。必要な capability が許可されていない場合、Host handler の呼び出し前にVM例外を送出する。</li>
       <li>Browser REPL では Host capability を無効化するため、両 intrinsic は拒否される。<a href="../decisions/0019-browser-repl-host-capabilities.md">Browser REPL のHost capability決定</a>を参照。</li>
+      <li>直接WASM（決定0097 項目6）では、両 intrinsic は同期のホストの import <code>aloe.read_line()</code>・<code>aloe.sleep(ms)</code> を呼ぶ。用意するかどうかはホストが決める。言語仕様の直接WASMの実行時の機能の注記を参照。</li>
     </ul>
 
 

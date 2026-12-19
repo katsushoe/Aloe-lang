@@ -109,11 +109,15 @@ namespace Aloe.RuntimeLib
         }
 
         public AloeValue GetField(long objectId, int fieldIndex)
+            => GetField(objectId, fieldIndex, allowUninitialized: false);
+
+        /// <summary>allowUninitialized: a null field is returned instead of failing (an invalid reference held in the field).</summary>
+        internal AloeValue GetField(long objectId, int fieldIndex, bool allowUninitialized)
         {
             lock (_gate)
             {
             var entry = GetEntry(objectId);
-            return entry.GetCurrentField(fieldIndex);
+            return entry.GetCurrentField(fieldIndex, allowUninitialized);
             }
         }
 

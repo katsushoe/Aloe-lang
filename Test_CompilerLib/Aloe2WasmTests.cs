@@ -847,10 +847,11 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void SourceMetadata_HostSyscallsRemainExplicitlyUnsupported()
+    public void SourceMetadata_HostCallWithoutBindingRemainsExplicitlyUnsupported()
     {
+        // Decision 0097 item 6: HostSleep and HostReadLine are host imports now; a HostCall without an extern binding is still rejected.
         var module = new Module(new[] { AloeValue.FromInt(0) },
-            new[] { new Instruction(EnumOpcode.PushConst, 0), new Instruction(EnumOpcode.Syscall, (int)EnumSyscall.HostSleep), new Instruction(EnumOpcode.PushConst, 0), new Instruction(EnumOpcode.Return) },
+            new[] { new Instruction(EnumOpcode.PushConst, 0), new Instruction(EnumOpcode.Syscall, (int)EnumSyscall.HostCall), new Instruction(EnumOpcode.PushConst, 0), new Instruction(EnumOpcode.Return) },
             new[] { new FunctionInfo("main", 0, Array.Empty<EnumValueKind>(), Array.Empty<EnumValueKind>(), EnumValueKind.Int) }, 0);
         Assert.Throws<NotSupportedException>(() => new AloeWasmCompiler().Compile(module));
     }
