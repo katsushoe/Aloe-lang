@@ -25,6 +25,15 @@ public sealed partial class AloeCompiler
             "ALOE_OS", "ALOE_TARGET", "ALOE_BINDIR", "ALOE_PLUGINDIR", "ALOE_DIR_SEPARATOR", "ALOE_MAX_PATHLEN"
         };
 
+        /// <summary>Decision 0097 item 6: the values AloeVm.GetRuntimeConstant gives when it runs in a browser.</summary>
+        private static AloeValue WasmRuntimeConstant(string name) => name switch
+        {
+            "ALOE_OS" => AloeValue.FromString("Unknown"),
+            "ALOE_TARGET" => AloeValue.FromString("wasm"),
+            "ALOE_MAX_PATHLEN" => AloeValue.FromInt(0),
+            _ => AloeValue.FromString(string.Empty)
+        };
+
         internal static bool IsReservedStandardName(string name)
             => name.StartsWith("ALOE_", StringComparison.Ordinal) ||
                name.Length > 4 && name.StartsWith("__", StringComparison.Ordinal) && name.EndsWith("__", StringComparison.Ordinal);
@@ -46,10 +55,16 @@ public sealed partial class AloeCompiler
             if (RuntimeConstantNames.Contains(name))
             {
                 Advance();
-                Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(name)));
-                Emit(EnumOpcode.Syscall, (int)EnumSyscall.RuntimeConstant);
                 _lastExpressionClassName = null;
                 type = name == "ALOE_MAX_PATHLEN" ? ExprType.Int : ExprType.String;
+                if (_forWasm)
+                {
+                    // Decision 0097 item 6: direct WASM has the values the VM gives in a browser.
+                    Emit(EnumOpcode.PushConst, AddConstant(WasmRuntimeConstant(name)));
+                    return true;
+                }
+                Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(name)));
+                Emit(EnumOpcode.Syscall, (int)EnumSyscall.RuntimeConstant);
                 return true;
             }
 

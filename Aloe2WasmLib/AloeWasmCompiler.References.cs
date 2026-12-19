@@ -28,7 +28,7 @@ public sealed partial class AloeWasmCompiler
         => function.ParameterTypes.Any(IsReference) || function.ReturnType is { } returnType && IsReference(returnType);
 
     private static bool UsesReferences(Module module)
-        => module.Functions.Any(f => HasReferenceSignature(f) || f.LocalTypes.Any(IsReference)) ||
+        => module.Functions.Any(f => HasReferenceSignature(f) || f.LocalTypes.Any(IsReference)) || UsesReadLine(module) ||
            module.Code.Any(i => i.Opcode == EnumOpcode.PushConst && (uint)i.Operand0 < (uint)module.Constants.Count &&
                module.Constants[i.Operand0].Kind == EnumValueKind.String);
 

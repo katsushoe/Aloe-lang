@@ -58,6 +58,8 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateResultHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesPipes(module)) // decision 0093: the pipe scheduler uses the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreatePipeHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesErrorHandler(module)) // decision 0097 item 6
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateErrorHandlerHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (!NeedsStringBuilders(module, layout)) return layout;
             return layout with { Helpers = layout.Helpers.Concat(StringBuilderHelpers).ToArray(), StringBuilders = layout.Helpers.Length };
         }
@@ -97,6 +99,16 @@ public sealed partial class AloeWasmCompiler
 
         /// <summary>Objects, static fields and virtual calls (decision 0089), or null.</summary>
         public ObjectContext? Objects { get; set; }
+
+        /// <summary>
+        /// Decision 0097 item 6: the globals of set_error_handler (handler function index, LogLevel mask, and whether
+        /// the last exception was thrown by Aloe code) and the helper that reports to it, or -1.
+        /// </summary>
+        public int ReportHandler { get; set; } = -1;
+        public int ReportLevels { get; set; } = -1;
+        public int ReportUserThrow { get; set; } = -1;
+        public int ReportHelper { get; set; } = -1;
+        public int ReportTickActive { get; set; } = -1;
 
         /// <summary>The Task runtime (decision 0090), or null.</summary>
         public TaskContext? Tasks { get; set; }
@@ -166,7 +178,7 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesExceptions(Module module)
         => module.Code.Any(i => i.Opcode is EnumOpcode.TryBegin or EnumOpcode.StructCreate || IsSyscall(i, EnumSyscall.ExceptionThrow)) ||
            module.Functions.Any(f => f.ReturnType == EnumValueKind.Struct || f.LocalTypes.Contains(EnumValueKind.Struct)) ||
-           UsesObjects(module) || UsesCollections(module) || UsesDecimals(module) || UsesPipes(module);
+           UsesObjects(module) || UsesCollections(module) || UsesDecimals(module) || UsesPipes(module) || UsesErrorHandler(module);
 
     private static bool IsSyscall(Instruction instruction, EnumSyscall syscall)
         => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 == (int)syscall;
@@ -188,6 +200,7 @@ public sealed partial class AloeWasmCompiler
             (new[] { I32, I32, I32, I32 }, null, s => // message offset and length, type name offset and length
             {
                 s.WriteByte(0);
+                EmitUserThrowFlag(s, 0);
                 EmitLocal(s, 0x20, 0); EmitLocal(s, 0x20, 1); EmitGc(s, 0x09, StringType, 0); // array.new_data
                 EmitLocal(s, 0x20, 2); EmitLocal(s, 0x20, 3); EmitGc(s, 0x09, StringType, 0);
                 EmitGc(s, 0x08, RecordType, 2); // array.new_fixed
@@ -446,6 +459,7 @@ public sealed partial class AloeWasmCompiler
         {
             case EnumSyscall.ExceptionThrow when count == 1:
                 RequirePop(stack, EnumValueKind.Struct, "ExceptionThrow");
+                EmitUserThrowFlag(s, 1);
                 EmitThrow(s);
                 return count;
             case EnumSyscall.CaughtExceptionValue when count == 2:
@@ -497,6 +511,7 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x0B);
         s.WriteByte(0x0F); // return
         s.WriteByte(0x0B);
+        EmitReportFatal(s);
         s.WriteByte(0x00); // unreachable
     }
 }

@@ -463,6 +463,7 @@ function createAloePipeScheduler() {
         s.WriteByte(0x0B);
         s.Write(new byte[] { 0x0C, 0x01 });
         s.WriteByte(0x0B);
+        EmitReportFatal(s);
         s.WriteByte(0x00);
         s.WriteByte(0x0B);
     }
