@@ -3329,8 +3329,10 @@ namespace Aloe.RuntimeLib
             var caller = CurrentFrame ?? throw new VmException("Function value call requires an active caller frame.");
             if (guarded)
                 Push(owner);
+            // Decision 0099: a captured invalid reference reaches the lambda as an invalid reference, so using it fails
+            // with InvalidReferenceException like a direct read (every capture field is written when the value is made).
             for (var field = 1; field < entry.FieldCount; field++)
-                Push(Heap.GetField(target.AsObjectId, field));
+                Push(Heap.GetField(target.AsObjectId, field, allowUninitialized: true));
             foreach (var argument in arguments)
                 Push(argument);
             var instruction = new Instruction(EnumOpcode.Call, functionIndex);
