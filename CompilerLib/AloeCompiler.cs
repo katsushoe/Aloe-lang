@@ -237,6 +237,9 @@ namespace Aloe.CompilerLib
 
             public Module CompileProgram()
             {
+                // Decision 0098: a character outside ASCII may appear only in comments, strings and chars.
+                if (_tokens.FirstOrDefault(token => token.Kind == TokenKind.Identifier && token.Lexeme.Any(ch => ch > 0x7F)) is { } invalid)
+                    throw Error(invalid, $"Identifiers may use only ASCII letters, digits and '_'; '{invalid.Lexeme}' is not allowed outside comments, strings and chars.");
                 if (_tokens.Any(token => token.Kind == TokenKind.Keyword && token.Lexeme == "task"))
                 {
                     _taskDeclarations = TaskDeclarationReader.Read(_tokens);
@@ -3077,10 +3080,11 @@ namespace Aloe.CompilerLib
             {
                 Advance(); // print
                 Expect(TokenKind.LParen);
-                ParseExpression();
+                var type = ParseExpression();
+                var className = _lastExpressionClassName;
                 Expect(TokenKind.RParen);
                 Expect(TokenKind.Semicolon);
-                Emit(EnumOpcode.Syscall, (int)EnumSyscall.Print);
+                EmitPrint(type, className);
             }
 
 
@@ -3242,7 +3246,10 @@ namespace Aloe.CompilerLib
             private ExprType ParseExpression()
             {
                 _lastExpressionClassName = null;
-                return ParseLogicalOr();
+                var type = ParseLogicalOr();
+                while (Check(TokenKind.PipeGreater))
+                    type = ParsePipeForward(type);
+                return type;
             }
 
 
@@ -3698,12 +3705,22 @@ namespace Aloe.CompilerLib
                 if (requireValue && function.ReturnType == ExprType.Void)
                     throw Error(name, $"Void function '{name.Lexeme}' cannot be used as a value.");
 
-                Expect(TokenKind.LParen);
+                var piped = TakePipeForwardArgument();
+                var hasParentheses = piped == null || Check(TokenKind.LParen);
+                if (hasParentheses)
+                    Expect(TokenKind.LParen);
                 if (isInstanceSelfCall)
                     Emit(EnumOpcode.LoadLocal, 0); // implicit this
 
                 var argumentIndex = 0;
-                if (!Check(TokenKind.RParen))
+                if (piped is { } pipedArgument)
+                {
+                    if (function.Parameters.Count == 0)
+                        throw Error(pipedArgument.Token, $"Function '{function.Name}' takes no arguments, so it cannot be the right side of |>.");
+                    EmitPipeForwardArgument(pipedArgument, function.Parameters[0].Type, function.Parameters[0].ClassName);
+                    argumentIndex = 1;
+                }
+                if (hasParentheses && !Check(TokenKind.RParen))
                 {
                     while (true)
                     {
@@ -3725,7 +3742,8 @@ namespace Aloe.CompilerLib
                     }
                 }
 
-                Expect(TokenKind.RParen);
+                if (hasParentheses)
+                    Expect(TokenKind.RParen);
                 if (argumentIndex != function.Parameters.Count)
                     throw Error(name, $"Function '{function.Name}' expects {function.Parameters.Count} arguments, found {argumentIndex}.");
 
@@ -4593,6 +4611,8 @@ namespace Aloe.CompilerLib
                     ExprType.Char => EnumValueKind.CharArray,
                     ExprType.String => EnumValueKind.StringArray,
                     ExprType.Object when className == "object[]" || IsWasmRecordType(className[..^2]) => EnumValueKind.ObjectArray, // decision 0091
+                    ExprType.Decimal or ExprType.Struct => EnumValueKind.ReferenceArray, // decision 0097 item 5
+                    ExprType.Object when IsWasmNestedElement(className[..^2]) => EnumValueKind.ReferenceArray,
                     _ => null
                 },
                 ExprType.Object when _forWasm && WasmCollectionName(type, className) is { } collection => // decision 0091 (13c-2)

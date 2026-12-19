@@ -16,8 +16,9 @@ public sealed partial class AloeWasmCompiler
     {
         ArgumentNullException.ThrowIfNull(module);
         s_collections = new List<CollectionInfo>(); // decision 0091 (13c-2)
+        s_floatPrint = s_floatPrintFound = false; // decision 0096
         try { return CompileModule(WithCollectionKinds(module)); }
-        finally { s_collections = null; }
+        finally { s_collections = null; s_floatPrint = s_floatPrintFound = false; }
     }
 
     private byte[] CompileModule(Module module)
@@ -29,6 +30,15 @@ public sealed partial class AloeWasmCompiler
         var printImports = new List<HostImport>();
         for (var i = 0; i < module.Functions.Count; i++)
             EmitFunctionBody(new CodeStream(layout.Exceptions) { CollectionScratch = 0, DecimalScratch = 0, PipeScratch = 0 }, module, i, printImports, collectPrintImports: true);
+        if (s_floatPrintFound && !s_floatPrint)
+        {
+            // decision 0096: a printed float becomes text in the module, with the decimal helpers
+            s_floatPrint = true;
+            layout = Layout.Create(module);
+            printImports.Clear();
+            for (var i = 0; i < module.Functions.Count; i++)
+                EmitFunctionBody(new CodeStream(layout.Exceptions) { CollectionScratch = 0, DecimalScratch = 0, PipeScratch = 0 }, module, i, printImports, collectPrintImports: true);
+        }
         if (layout.Exceptions?.Pipes is { } pipes) // decision 0093: the scheduler's host imports
         {
             pipes.SwitchImport = ImportIndex(printImports, PipeSwitchImport, collect: true);
@@ -503,6 +513,18 @@ public sealed partial class AloeWasmCompiler
                             EmitDecimalHelper(s, DecToString); // decision 0091 (13c-3)
                             kind = EnumValueKind.String;
                         }
+                        if (kind == EnumValueKind.Float) // decision 0096: the VM's text, not the host's
+                        {
+                            if (!UsesDecimals(module))
+                            {
+                                if (!collectPrintImports) throw new InvalidOperationException("A float print needs the decimal helpers.");
+                                s_floatPrintFound = true;
+                                s.WriteByte(0x1A); // drop; the module is laid out again with the helpers
+                                break;
+                            }
+                            EmitDecimalHelper(s, FloatToString);
+                            kind = EnumValueKind.String;
+                        }
                         if (kind == EnumValueKind.Task)
                         {
                             EmitTaskText(s, firstRecord, firstHelper);
@@ -511,6 +533,11 @@ public sealed partial class AloeWasmCompiler
                         if (IsArray(kind) || IsCollection(kind) || kind is EnumValueKind.Struct or EnumValueKind.Object) throw new NotSupportedException("Direct WASM cannot print arrays, objects or exception values.");
                         if (kind == EnumValueKind.String) EmitGc(s, 0x1B); // extern.convert_any
                         s.WriteByte(0x10); WriteU32(s, (uint)ImportIndex(printImports, PrintImport(kind), collectPrintImports));
+                        break;
+                    }
+                    if (ins.Operand0 == (int)EnumSyscall.TypeNameText)
+                    {
+                        EmitTypeNameText(s, module, ip, stack, firstRecord);
                         break;
                     }
                     if (ins.Operand0 == (int)EnumSyscall.CaughtExceptionInfo)
@@ -551,7 +578,7 @@ public sealed partial class AloeWasmCompiler
                         break;
                     }
                     if (TryEmitCollectionSyscall(s, (EnumSyscall)ins.Operand0, stack)) break; // decision 0091 (13c-2)
-                    if (TryEmitArraySyscall(s, (EnumSyscall)ins.Operand0, stack, firstHelper)) break;
+                    if (TryEmitArraySyscall(s, module, ins, stack, firstHelper)) break;
                     if (ins.Operand0 == (int)EnumSyscall.LogWrite)
                     {
                         EmitLogWrite(s, module, ip, stack, printImports, collectPrintImports, firstHelper,
@@ -1060,7 +1087,7 @@ public sealed partial class AloeWasmCompiler
         if (stack.Count == 0) throw new InvalidOperationException($"Stack underflow at {op}.");
         var actual = stack.Pop();
         if (actual == EnumValueKind.Null && IsReference(expected)) return; // decision 0091: the invalid reference
-        if (actual == EnumValueKind.ObjectArray && expected == EnumValueKind.Object) return; // the same WASM type
+        if (actual is EnumValueKind.ObjectArray or EnumValueKind.ReferenceArray && expected == EnumValueKind.Object) return; // the same WASM type
         if (actual != expected) throw new InvalidOperationException($"{op} expected {expected}, got {actual}.");
     }
 

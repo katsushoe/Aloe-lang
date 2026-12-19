@@ -28,9 +28,16 @@ public sealed partial class AloeWasmCompiler
         DecOvfl = 24, DecMod = 25, DecCmp = 26, DecFromInt = 27, DecToString = 28, DecTrunc = 29, DecToFloat = 30, DecFromFloat = 31,
         BnShl = 32, BnBitLength = 33;
 
+    /// <summary>Decision 0096: set during Compile when the module prints a float (the text comes from FloatToString).</summary>
+    [ThreadStatic] private static bool s_floatPrint;
+    [ThreadStatic] private static bool s_floatPrintFound;
+
     private static bool UsesDecimals(Module module)
-        => module.Functions.Any(f => f.LocalTypes.Contains(EnumValueKind.Decimal) || f.ReturnType == EnumValueKind.Decimal) ||
+        => s_floatPrint || module.Functions.Any(f => f.LocalTypes.Contains(EnumValueKind.Decimal) || f.ReturnType == EnumValueKind.Decimal) ||
            module.Constants.Any(c => c.Kind == EnumValueKind.Decimal) ||
+           // decision 0097 item 5: decimal elements of arrays, Lists, Sets and Maps
+           s_collections?.Any(c => c.Element == EnumValueKind.Decimal || c.Value == EnumValueKind.Decimal) == true ||
+           module.Code.Any(i => IsSyscall(i, EnumSyscall.ArrayGet) && i.Operand1 == (int)EnumValueKind.Decimal) ||
            module.Code.Any(i => IsSyscall(i, EnumSyscall.NumericToDecimal)) ||
            // decision 0093 part 3: decimal values in pipeline stage schemas
            UsesPipes(module) && module.Constants.Any(c => c.Kind == EnumValueKind.String && c.AsString.Contains("\"decimal\"", StringComparison.Ordinal));
@@ -519,10 +526,11 @@ public sealed partial class AloeWasmCompiler
                 a.Get(2).I32(0).Op(I32GeS).IfElse(x => x.Get(4).Get(2).Call(BnScaleUp), x => x.Get(3).I32(0).Get(2).Op(I32Sub).Call(BnScaleUp));
                 a.Get(3).Get(4).Call(BnCmp);
             }),
+            (new[] { 0x7D }, text, s => EmitFloatToString(new Asm(s), s, arr, text)), // FloatToString (decision 0096)
         };
     }
 
-    private const int BnDropDigits = 34, DecSign = 35, DecOverflowUnscale = 36, BnRatioToFloat = 37, BnCmpPow10 = 38;
+    private const int BnDropDigits = 34, DecSign = 35, DecOverflowUnscale = 36, BnRatioToFloat = 37, BnCmpPow10 = 38, FloatToString = 39;
 
     /// <summary>
     /// DecAdd(x, y): .NET DecAddSub. A zero mantissa with the smaller scale returns the other operand unchanged; an exact
@@ -719,7 +727,8 @@ public sealed partial class AloeWasmCompiler
         a.Get(6);
     }
 
-    /// <summary>num / den (both nonzero, inside the normal float range) rounded half to even, as float.Parse does with exact text.</summary>
+    /// <summary>num / den (both nonzero, at most the float range) rounded half to even, as float.Parse does with exact text;
+    /// below the normal range the result is subnormal (decision 0096).</summary>
     private static void EmitRatioToFloat(Asm a, Stream s, int arr)
     {
         DecimalLocals(s, I32, arr, arr, arr, I64, I32); // 3 e, 4 N, 5 D, 6 Q, 7 q, 8 cmp
@@ -733,12 +742,23 @@ public sealed partial class AloeWasmCompiler
             x.Get(7).I64(1 << 24).Op(I64GeU).If(y => y.Get(3).I32(1).Op(I32Add).Set(3).Br(1));
             x.Get(7).I64(1 << 23).Op(I64LtU).If(y => y.Get(3).I32(1).Op(I32Sub).Set(3).Br(1));
         });
+        a.Get(3).I32(-149).Op(I32LtS).If(x => // subnormal: q = num * 2^149 / den
+        {
+            x.I32(-149).Set(3);
+            x.Get(0).Call(BnCopy).Set(4).Get(1).Call(BnCopy).Set(5);
+            x.Get(4).I32(149).Call(BnShl);
+            x.Get(4).Get(5).Call(BnDivMod).Set(6);
+            x.Limb(6, y => y.I32(1)).I64(32).Op(I64Shl).Limb(6, y => y.I32(0)).Op(I64Or).Set(7);
+        });
         a.Get(4).I64(2).Call(BnMulSmall);
         a.Get(4).Get(5).Call(BnCmp).Tee(8).I32(0).Op(I32GtS).Get(8).Op(I32Eqz).Get(7).Op(I32WrapI64).I32(1).Op(I32And).Op(I32And).Op(I32Or)
             .If(x => x.Get(7).I64(1).Op(I64Add).Set(7));
         a.Get(7).I64(1 << 24).Op(I64Eq).If(x => x.I64(1 << 23).Set(7).Get(3).I32(1).Op(I32Add).Set(3));
-        a.Get(2).I32(31).Op(I32Shl).Get(3).I32(150).Op(I32Add).I32(23).Op(I32Shl).Op(I32Or)
-            .Get(7).Op(I32WrapI64).I32(0x7FFFFF).Op(I32And).Op(I32Or).Op(0xBE); // f32.reinterpret_i32
+        a.Get(7).I64(1 << 23).Op(I64LtU).IfValue(I32,
+            x => x.Get(2).I32(31).Op(I32Shl).Get(7).Op(I32WrapI64).Op(I32Or),
+            x => x.Get(2).I32(31).Op(I32Shl).Get(3).I32(150).Op(I32Add).I32(23).Op(I32Shl).Op(I32Or)
+                .Get(7).Op(I32WrapI64).I32(0x7FFFFF).Op(I32And).Op(I32Or))
+            .Op(0xBE); // f32.reinterpret_i32
     }
 
     /// <summary>DecToFloat(d): float.Parse of the decimal's invariant text (a zero, even negative, gives +0).</summary>
@@ -804,5 +824,101 @@ public sealed partial class AloeWasmCompiler
             x => x.Get(8).I32(0).Get(13).Op(I32Sub).Get(2).Call(DecReduce).Set(15));
         a.Get(15).Call(DecIsZero).If(x => x.Fail(DecimalFloatTooSmall));
         a.Get(15);
+    }
+
+    /// <summary>
+    /// FloatToString(f) (decision 0096): float.ToString(CultureInfo.InvariantCulture) of .NET Core 3.0 and later. The digits
+    /// are the shortest that convert back to f (as in DecFromFloat); with n digits and the value 0.d1..dn * 10^k, the text is
+    /// d.ddddE+XX when k &gt; 9 or k &lt; -3 and a plain decimal otherwise. Zero keeps its sign ("-0"); NaN and the
+    /// infinities print as .NET does. The rules were checked against .NET on 4.8 million floats.
+    /// </summary>
+    private static void EmitFloatToString(Asm a, Stream s, int arr, int text)
+    {
+        // 1 bits, 2 sign, 3 num, 4 den, 5 E, 6 p, 7 t, 8 N, 9 D, 10 Q, 11 digits, 12 cmp, 13 x, 14 exponent, 15 n, 16 point,
+        // 17 scientific, 18 fraction digits, 19 streamed digits, 20 tail, 21 length, 22 text, 23 position, 24 i, 25 e, 26 rest
+        DecimalLocals(s, I32, I32, arr, arr, I32, I32, I32, arr, arr, arr, I64, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, text,
+            I32, I32, I32, I64);
+        void Text(Asm x, string value)
+        {
+            x.I32(value.Length); EmitGc(s, 0x07, StringType); x.Set(22);
+            for (var i = 0; i < value.Length; i++) { x.Get(22).I32(i).I32(value[i]); EmitGc(s, 0x0E, StringType); }
+            x.Get(22).Return();
+        }
+        void Put(Asm x, Action<Asm> ch)
+        {
+            x.Get(22).Get(23); ch(x); EmitGc(s, 0x0E, StringType);
+            x.Get(23).I32(1).Op(I32Sub).Set(23);
+        }
+        a.Get(0).Op(0xBC).Set(1); // i32.reinterpret_f32
+        a.Get(1).I32(31).Op(I32ShrU).Set(2);
+        a.Get(1).I32(0x7FFFFFFF).Op(I32And).I32(0x7F800000).Op(0x4B).If(x => Text(x, "NaN")); // i32.gt_u
+        a.Get(1).I32(0x7FFFFFFF).Op(I32And).I32(0x7F800000).Op(I32Eq).If(x => x.Get(2).IfElse(y => Text(y, "-Infinity"), y => Text(y, "Infinity")));
+        a.Get(1).I32(0x7FFFFFFF).Op(I32And).Op(I32Eqz).If(x => x.Get(2).IfElse(y => Text(y, "-0"), y => Text(y, "0")));
+        // |f| = m * 2^k (subnormals have no implicit bit)
+        a.Call(BnNew).Set(3).Call(BnNew).Set(4);
+        a.Get(1).I32(23).Op(I32ShrU).I32(0xFF).Op(I32And).Tee(14).Op(I32Eqz).IfElse(
+            x => x.SetLimb(3, y => y.I32(0), y => y.Get(1).I32(0x7FFFFF).Op(I32And).Op(I64ExtendI32U)).I32(-149).Set(14),
+            x => x.SetLimb(3, y => y.I32(0), y => y.Get(1).I32(0x7FFFFF).Op(I32And).I32(0x800000).Op(I32Or).Op(I64ExtendI32U))
+                .Get(14).I32(150).Op(I32Sub).Set(14));
+        a.SetLimb(4, y => y.I32(0), y => y.I64(1));
+        a.Get(14).I32(0).Op(I32GeS).IfElse(x => x.Get(3).Get(14).Call(BnShl), x => x.Get(4).I32(0).Get(14).Op(I32Sub).Call(BnShl));
+        // E with 10^E <= |f| < 10^(E+1)
+        a.Get(14).I32(23).Op(I32Add).I32(77).Op(I32Mul).I32(8).Op(I32ShrS).Set(5);
+        a.Loop(x => x.Get(3).Get(4).Get(5).Call(BnCmpPow10).I32(0).Op(I32GeS).BrIf(1).Get(5).I32(1).Op(I32Sub).Set(5).Br(0));
+        a.Loop(x => x.Get(3).Get(4).Get(5).I32(1).Op(I32Add).Call(BnCmpPow10).I32(0).Op(I32LtS).BrIf(1).Get(5).I32(1).Op(I32Add).Set(5).Br(0));
+        a.For(6, 1, x => x.I32(10), x =>
+        {
+            x.Get(6).I32(1).Op(I32Sub).Get(5).Op(I32Sub).Set(7);
+            x.Get(3).Call(BnCopy).Set(8).Get(4).Call(BnCopy).Set(9);
+            x.Get(7).I32(0).Op(I32GeS).IfElse(y => y.Get(8).Get(7).Call(BnScaleUp), y => y.Get(9).I32(0).Get(7).Op(I32Sub).Call(BnScaleUp));
+            x.Get(8).Get(9).Call(BnDivMod).Set(10);
+            x.Limb(10, y => y.I32(1)).I64(32).Op(I64Shl).Limb(10, y => y.I32(0)).Op(I64Or).Set(11);
+            x.Get(8).I64(2).Call(BnMulSmall);
+            x.Get(8).Get(9).Call(BnCmp).Tee(12).I32(0).Op(I32GtS).Get(12).Op(I32Eqz).Get(11).Op(I32WrapI64).I32(1).Op(I32And).Op(I32And).Op(I32Or)
+                .If(y => y.Get(11).I64(1).Op(I64Add).Set(11));
+            x.Get(5).Get(6).Op(I32Sub).I32(1).Op(I32Add).Set(13); // the candidate is digits * 10^x
+            x.Call(BnNew).Set(8).Call(BnNew).Set(9);
+            x.SetLimb(8, y => y.I32(0), y => y.Get(11).I64(0xFFFFFFFFL).Op(I64And)).SetLimb(8, y => y.I32(1), y => y.Get(11).I64(32).Op(I64ShrU));
+            x.SetLimb(9, y => y.I32(0), y => y.I64(1));
+            x.Get(13).I32(0).Op(I32GeS).IfElse(y => y.Get(8).Get(13).Call(BnScaleUp), y => y.Get(9).I32(0).Get(13).Op(I32Sub).Call(BnScaleUp));
+            x.Get(8).Get(9).I32(0).Call(BnRatioToFloat).Get(0).Op(0x8B).Op(0x5B).BrIf(1); // f32.eq: the shortest digits round-trip
+        });
+        a.Loop(x => x.Get(11).I64(10).Op(I64RemU).I64(0).Op(I64Ne).BrIf(1).Get(11).I64(10).Op(I64DivU).Set(11).Get(13).I32(1).Op(I32Add).Set(13).Br(0));
+        // n digits; the point k = x + n
+        a.I32(0).Set(15).Get(11).Set(26);
+        a.Loop(x => x.Get(15).I32(1).Op(I32Add).Set(15).Get(26).I64(10).Op(I64DivU).Tee(26).Op(I64Eqz).BrIf(1).Br(0));
+        a.Get(13).Get(15).Op(I32Add).Set(16);
+        a.Get(16).I32(9).Op(I32GtS).Get(16).I32(-3).Op(I32LtS).Op(I32Or).Set(17);
+        // fraction digits: scientific n - 1; k > 0 max(n - k, 0); otherwise n - k (with the leading zeros)
+        a.Get(17).IfValue(I32, x => x.Get(15).I32(1).Op(I32Sub),
+            x => x.Get(16).I32(0).Op(I32GtS).IfValue(I32,
+                y => y.Get(15).Get(16).Op(I32Sub).Tee(18).I32(0).Get(18).I32(0).Op(I32GtS).Op(0x1B), // select
+                y => y.Get(15).Get(16).Op(I32Sub))).Set(18);
+        a.Get(17).Get(16).I32(0).Op(I32GtS).Op(I32Or).IfValue(I32, x => x.Get(15), x => x.Get(15).Get(16).Op(I32Sub)).Set(19);
+        // tail: "E+XX" or the zeros after the digits
+        a.Get(17).IfValue(I32, x => x.I32(4), x => x.Get(16).Get(15).Op(I32Sub).Tee(20).I32(0).Get(20).I32(0).Op(I32GtS).Op(0x1B)).Set(20);
+        a.Get(2).Get(20).Op(I32Add).Get(19).Op(I32Add).Get(18).I32(0).Op(I32GtS).Op(I32Add)
+            .Get(17).Op(I32Eqz).Get(16).I32(0).Op(I32LeS).Op(I32And).Op(I32Add).Set(21);
+        a.Get(21); EmitGc(s, 0x07, StringType); a.Set(22);
+        a.Get(21).I32(1).Op(I32Sub).Set(23);
+        a.Get(17).IfElse(x =>
+        {
+            x.Get(16).I32(1).Op(I32Sub).Set(25);
+            x.Get(25).I32(0).Op(I32LtS).IfValue(I32, y => y.I32(0).Get(25).Op(I32Sub), y => y.Get(25)).Set(24);
+            Put(x, y => y.Get(24).I32(10).Op(0x70).I32('0').Op(I32Add)); // i32.rem_u
+            Put(x, y => y.Get(24).I32(10).Op(0x6E).I32('0').Op(I32Add)); // i32.div_u (|exponent| <= 45)
+            Put(x, y => y.Get(25).I32(0).Op(I32LtS).IfValue(I32, z => z.I32('-'), z => z.I32('+')));
+            Put(x, y => y.I32('E'));
+        }, x => x.For(24, 0, y => y.Get(20), y => Put(y, z => z.I32('0'))));
+        a.Get(11).Set(26);
+        a.For(24, 0, x => x.Get(19), x =>
+        {
+            x.Get(24).Get(18).Op(I32Eq).Get(24).I32(0).Op(I32GtS).Op(I32And).If(y => Put(y, z => z.I32('.')));
+            Put(x, y => y.Get(26).I64(10).Op(I64RemU).Op(I32WrapI64).I32('0').Op(I32Add));
+            x.Get(26).I64(10).Op(I64DivU).Set(26);
+        });
+        a.Get(17).Op(I32Eqz).Get(16).I32(0).Op(I32LeS).Op(I32And).If(x => { Put(x, y => y.I32('.')); Put(x, y => y.I32('0')); });
+        a.Get(2).If(x => Put(x, y => y.I32('-')));
+        a.Get(22);
     }
 }

@@ -108,7 +108,7 @@ function main(args: string[]): int {
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function wrong(): Other[] { return [Point { x: 1 }]; } function main(args: string[]): int { return 0; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function wrong(values: Other[]): int { return 0; } function main(args: string[]): int { return wrong([Point { x: 1 }]); }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("struct Bad { field values: int[]; } function main(args: string[]): int { return 0; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(declarations + " function main(args: string[]): int { var values = [Point { x: 1 }]; return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(declarations + " function main(args: string[]): int { var values = [Point { x: 1 }]; return 0; }")); // decision 0097 item 5
     }
 
     [Test]

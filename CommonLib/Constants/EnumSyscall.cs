@@ -240,6 +240,9 @@ namespace Aloe.CommonLib.Constants
         /// object whose guarded function field was read). A guarded function value ("&lt;guarded-function&gt;") receives the
         /// owner as this before its captured values; any other function value is called as by FunctionValueCall.</summary>
         FunctionValueCallWithOwner = 89,
+        /// <summary>Decision 0097 item 3: pop a type name and a reference or struct value; push the text print shows for it.
+        /// An invalid reference gives "null", an empty type name the runtime type name of the object.</summary>
+        TypeNameText = 90,
 
         // 将来拡張:
         // WriteStderr = 2,

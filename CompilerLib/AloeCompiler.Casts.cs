@@ -21,13 +21,13 @@ public sealed partial class AloeCompiler
                     !(type == ExprType.Object && IsWasmRecordType(sourceName)) &&
                     !(targetType == ExprType.Object && IsPrimitiveCastType(type) && IsWasmRecordType(targetName)))
                 {
-                    if (targetType != type || targetType is not (ExprType.Int or ExprType.Float or
-                        ExprType.Bool or ExprType.Byte or ExprType.Char))
-                        throw Error(token, "Direct WASM supports only identity casts for int, float, bool, byte, and char; numeric conversions and other cast forms are unsupported.");
-                    if (Current.Lexeme == "ifnot")
-                        throw Error(token, "Direct WASM does not support ifnot cast fallbacks.");
-                    _lastExpressionClassName = null;
-                    continue;
+                    // An identity cast of a scalar cannot fail; other casts and ifnot take the VM's path (decision 0097).
+                    if (targetType == type && targetType is ExprType.Int or ExprType.Float or ExprType.Bool or ExprType.Byte or ExprType.Char &&
+                        Current.Lexeme != "ifnot")
+                    {
+                        _lastExpressionClassName = null;
+                        continue;
+                    }
                 }
                 if (type == ExprType.Struct && IsExceptionValueType(sourceName) && targetType == ExprType.Struct &&
                     IsExceptionType(targetName))

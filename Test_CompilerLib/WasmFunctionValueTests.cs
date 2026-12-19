@@ -57,12 +57,6 @@ class Player {
     public void FunctionValuesMatchInVmAndDirectWasm(string body)
         => AssertTaskParity(FunctionValueTypes + "function main(args: string[]): int { " + body + " return 0; }");
 
-    [TestCase("let l: int() = (5, 6); let f: () -> int = () => l[0]; print(f());", "capturing the List, Set or Map 'l'", TestName = "WasmFunctionValue_CollectionCaptureRejected")]
-    [TestCase("let f: (int()) -> int = (l: int()) => l[0]; print(f((5, 6)));", "parameters or results", TestName = "WasmFunctionValue_CollectionParameterRejected")]
-    public void UnsupportedFunctionValuesAreRejected(string body, string message)
-        => Assert.That(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { " + body + " return 0; }"),
-            Throws.TypeOf<AloeCompileException>().With.Message.Contains(message));
-
     [Test]
     public void InvalidFunctionValueCallTrapsInDirectWasm()
     {

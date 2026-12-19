@@ -46,7 +46,12 @@ function main(args: string[]): int {
 const output = [], kinds = [];
 const instance = new WebAssembly.Instance(module, { aloe: {
  print_int(value) { kinds.push(typeof value); output.push(String(value)); },
- print_float(value) { kinds.push(typeof value); output.push(String(value)); },
+ print_string(value) { // decision 0096: floats arrive as the VM's text
+  kinds.push(typeof value);
+  let text = '';
+  for (let i = 0; i < instance.exports.aloe_string_length(value); i++) text += String.fromCharCode(instance.exports.aloe_string_char(value, i));
+  output.push(text);
+ },
  print_bool(value) { kinds.push(typeof value); output.push(value ? 'true' : 'false'); },
  print_byte(value) { kinds.push(typeof value); output.push(String(value)); },
  print_char(value) { kinds.push(typeof value); output.push(String.fromCharCode(value)); }
@@ -62,15 +67,15 @@ result = { imports: WebAssembly.Module.imports(module), output, kinds, first, se
             var imports = root.GetProperty("imports").EnumerateArray().ToArray();
             Assert.That(imports.Select(v => v.GetProperty("module").GetString()), Is.All.EqualTo("aloe"));
             Assert.That(imports.Select(v => v.GetProperty("kind").GetString()), Is.All.EqualTo("function"));
-            Assert.That(imports.Select(v => v.GetProperty("name").GetString()), Is.EquivalentTo(new[] { "print_int", "print_float", "print_bool", "print_byte", "print_char" }));
+            Assert.That(imports.Select(v => v.GetProperty("name").GetString()), Is.EquivalentTo(new[] { "print_int", "print_string", "print_bool", "print_byte", "print_char" }));
             Assert.That(root.GetProperty("kinds").EnumerateArray().Select(v => v.GetString()),
-                Is.EqualTo(new[] { "bigint", "bigint", "number", "number", "number", "number", "number" }.Concat(new[] { "bigint", "bigint", "number", "number", "number", "number", "number" })));
+                Is.EqualTo(new[] { "bigint", "bigint", "object", "number", "number", "number", "number" }.Concat(new[] { "bigint", "bigint", "object", "number", "number", "number", "number" })));
         }
     }
 
-    [TestCase("fraction() + 2", "3.5", "print_float")]
+    [TestCase("fraction() + 2", "3.5", "print_string")]
     [TestCase("fraction() < 2", "true", "print_bool")]
-    [TestCase("fraction() % 1", "0.5", "print_float")]
+    [TestCase("fraction() % 1", "0.5", "print_string")]
     public void PrintExpressionsUseFloatReturnTypesFromCalls(string expression, string expected, string importName)
     {
         var source = $$"""
@@ -85,7 +90,8 @@ function main(args: string[]): int { print({{expression}}); return 0; }
         Assert.That(output, Is.EqualTo(new[] { expected }));
         using var actual = RunNode(compiler.CompileForWasm(source), $$"""
 const output = [];
-const instance = new WebAssembly.Instance(module, { aloe: { {{importName}}(value) { output.push('{{importName}}' === 'print_bool' ? String(value === 1) : String(value)); } } });
+const read = value => { let t = ''; for (let i = 0; i < instance.exports.aloe_string_length(value); i++) t += String.fromCharCode(instance.exports.aloe_string_char(value, i)); return t; };
+const instance = new WebAssembly.Instance(module, { aloe: { {{importName}}(value) { output.push('{{importName}}' === 'print_bool' ? String(value === 1) : '{{importName}}' === 'print_string' ? read(value) : String(value)); } } });
 instance.exports.main(); result = output;
 """);
         Assert.That(actual.RootElement.EnumerateArray().Select(v => v.GetString()), Is.EqualTo(new[] { expected }));

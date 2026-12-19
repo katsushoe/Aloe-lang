@@ -31,8 +31,6 @@ function total(values: int()): int { var acc = 0; foreach (v in values) { acc = 
         => AssertTaskParity(CollectionTypes + "\nfunction main(args: string[]): int { " + body + " return 0; }");
 
     [TestCase("class Holder { field items: int(); construct() { this.items = (1, 2); } }\nfunction main(args: string[]): int { var h = new Holder(); return 0; }", TestName = "WasmCollection_FieldUnsupported")]
-    [TestCase("function main(args: string[]): int { let nested: int()() = ((1, 2), (3, 4)); print(nested.Length); return 0; }", TestName = "WasmCollection_NestedUnsupported")]
-    [TestCase("function main(args: string[]): int { let lst: int() = (1, 2); print(lst); return 0; }", TestName = "WasmCollection_PrintUnsupported")]
     public void UnsupportedCollectionUsesAreRejected(string source)
         => Assert.That(() => new AloeWasmCompiler().Compile(AloeBcCodec.Read(AloeBcCodec.Write(new AloeCompiler().CompileForWasm(source)))),
             Throws.InstanceOf<NotSupportedException>().Or.InstanceOf<AloeCompileException>());

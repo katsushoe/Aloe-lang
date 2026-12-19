@@ -56,6 +56,8 @@ namespace Aloe.CommonLib.Constants
         List = 27,
         Set = 28,
         Map = 29,
+        // 決定0097（第5項）: 要素が decimal・struct・例外・配列・List の配列（直接WASMの型情報だけで使う）。要素の型は ArrayGet の第2オペランドで表す。
+        ReferenceArray = 30,
 
         // 以降は将来拡張用（Task / Pipe / Result など）
         // Pipe   = 12,

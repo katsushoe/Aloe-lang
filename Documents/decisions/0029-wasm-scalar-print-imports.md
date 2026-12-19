@@ -1,6 +1,6 @@
 # Direct WASM Scalar Print Imports
 
-Status: Implemented (2026-10-22). The user adopted the proposal as written. Focused WASM tests pass 76/76, complete CompilerLib Release passes 1645/1645, and all 13 Release projects build with zero warnings/errors. Distribution refresh is in progress.
+Status: Implemented (2026-10-22); the float part was replaced by decision 0096 on 2026-12-18 (the module formats floats and calls print_string). The user adopted the proposal as written. Focused WASM tests pass 76/76, complete CompilerLib Release passes 1645/1645, and all 13 Release projects build with zero warnings/errors. Distribution refresh is in progress.
 
 ## Context
 

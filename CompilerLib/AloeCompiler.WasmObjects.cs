@@ -1,4 +1,5 @@
-﻿using Aloe.CommonLib.Constants;
+﻿using Aloe.CommonLib;
+using Aloe.CommonLib.Constants;
 using Aloe.CompilerLib.Lexer;
 
 namespace Aloe.CompilerLib;
@@ -47,7 +48,23 @@ public sealed partial class AloeCompiler
         }
 
         private bool IsWasmElementArray(string arrayName)
-            => TypeMetadataKind(ExprType.Object, arrayName) is >= EnumValueKind.IntArray and <= EnumValueKind.ObjectArray;
+            => TypeMetadataKind(ExprType.Object, arrayName) is >= EnumValueKind.IntArray and <= EnumValueKind.ObjectArray or EnumValueKind.ReferenceArray;
+
+        /// <summary>Decision 0097 item 5: an array or List that direct WASM can hold as an array or List element.</summary>
+        private bool IsWasmNestedElement(string name)
+            => TypeMetadataKind(ExprType.Object, name) is >= EnumValueKind.IntArray and <= EnumValueKind.ObjectArray or
+                EnumValueKind.ReferenceArray or EnumValueKind.List;
+
+        /// <summary>The second operand of ArrayGet for direct WASM: the element kind of a ReferenceArray, or minus the constant
+        /// index of a List element's runtime name minus 1. The VM ignores it, so VM code keeps 0.</summary>
+        private int WasmElementOperand(string? arrayName)
+        {
+            if (!_forWasm || TypeMetadataKind(ExprType.Object, arrayName) != EnumValueKind.ReferenceArray ||
+                !TryGetArrayElementType(arrayName, out var element)) return 0;
+            var elementName = arrayName![..^2];
+            return WasmCollectionName(element, elementName) is { } collection ? -AddConstant(AloeValue.FromString(collection)) - 1
+                : (int)TypeMetadataKind(element, elementName)!.Value;
+        }
 
         /// <summary>Decision 0091 (13c-1): object and the named boxes are records too.</summary>
         private bool IsWasmRecordType(string? name) => name == null || IsWasmObjectType(name) || TryGetNamedBoxType(name, out _);

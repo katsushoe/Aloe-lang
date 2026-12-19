@@ -12,8 +12,6 @@ public sealed partial class AloeCompiler
         {
             if (TokenAt(position).Lexeme != "set") return null;
             var token = TokenAt(position++);
-            if (_forWasm)
-                throw Error(token, "Scalar property setters require class instance VM execution.");
             if (!IsScalarSetterType(type))
                 throw Error(token, "Property setters currently support the seven scalar types only.");
             ExpectAt(ref position, TokenKind.LBrace);

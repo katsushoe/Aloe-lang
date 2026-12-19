@@ -29,7 +29,7 @@ public sealed partial class AloeWasmCompiler
 
     // ReferenceRequireLive also checks arrays, which need no object support; an object always appears in some function type.
     private static bool UsesObjects(Module module)
-        => UsesTasks(module) || UsesPipes(module) || UsesBoxes(module) || UsesObjectArrays(module) || module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
+        => UsesTasks(module) || UsesPipes(module) || UsesBoxes(module) || UsesObjectArrays(module) || UsesReferenceArrays(module) || module.Functions.Any(f => f.ReturnType == EnumValueKind.Object || f.LocalTypes.Contains(EnumValueKind.Object)) ||
            module.Code.Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 != (int)EnumSyscall.ReferenceRequireLive && ObjectSyscalls.Contains(i.Operand0));
 
     /// <summary>The object syscalls that can produce a float, so their functions need the float scratch locals.</summary>
@@ -204,6 +204,7 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Decimal: EmitGc(s, 0x16, DecimalType); break;
             case EnumValueKind.Object or EnumValueKind.Struct or EnumValueKind.Task: EmitGc(s, 0x17, RecordType); break;
             case var array when IsArray(array): EmitGc(s, 0x17, ArrayType(array)); break;
+            case var collection when IsCollection(collection): EmitGc(s, 0x17, RecordType); break; // decision 0097 item 4
             default: throw new NotSupportedException($"Direct WASM does not support {kind} fields.");
         }
     }
@@ -289,7 +290,8 @@ public sealed partial class AloeWasmCompiler
             }
             case EnumSyscall.ObjectFieldSet:
                 if (stack.Count == 0) throw new InvalidOperationException("Stack underflow at ObjectFieldSet.");
-                EmitBox(s, stack.Pop());
+                var stored = stack.Pop();
+                if (instruction.Operand1 == 0 || !IsCollection(stored)) EmitBox(s, stored); // a captured collection is its record
                 RequirePop(stack, EnumValueKind.Int, "ObjectFieldSet");
                 RequirePop(stack, EnumValueKind.Object, "ObjectFieldSet");
                 EmitHelperCall(s, first, SetFieldHelper);
@@ -316,8 +318,6 @@ public sealed partial class AloeWasmCompiler
                 EmitSyncDepth(s, -1);
                 return true;
             }
-            case EnumSyscall.InterfacePropertyDispatch when ConstantInt(module, module.Code[ip - 1]) != 0:
-                throw new NotSupportedException("Direct WASM does not support interface property setters.");
             case EnumSyscall.InstanceDispatchCall or EnumSyscall.InterfacePropertyDispatch:
             {
                 var descriptorIndex = ConstantInt(module, module.Code[ip - 2]);

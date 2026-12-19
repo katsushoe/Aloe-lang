@@ -24,7 +24,10 @@ public sealed partial class AloeWasmCompiler
     };
 
     private static bool UsesObjectArrays(Module module)
-        => module.Functions.Any(f => f.ReturnType == EnumValueKind.ObjectArray || f.LocalTypes.Contains(EnumValueKind.ObjectArray));
+        => module.Functions.Any(f => f.ReturnType == EnumValueKind.ObjectArray || f.LocalTypes.Contains(EnumValueKind.ObjectArray)) ||
+           // decision 0097 item 5: an object array read out of an array or List of arrays need not be held in a local
+           s_collections?.Any(c => c.Element == EnumValueKind.ObjectArray) == true ||
+           module.Code.Any(i => IsSyscall(i, EnumSyscall.ArrayGet) && i.Operand1 == (int)EnumValueKind.ObjectArray);
 
     /// <summary>Element get and set of an object array, with the index checks of the other arrays.</summary>
     private static (int[] Parameters, int? Result, Action<Stream> Body)[] CreateObjectArrayHelpers(ExceptionContext context, int firstHelper)
@@ -153,10 +156,10 @@ public sealed partial class AloeWasmCompiler
             case EnumSyscall.ReferenceArrayInvalidate:
             {
                 RequirePop(stack, EnumValueKind.Int, "ReferenceArrayInvalidate");
-                if (stack.Count == 0 || stack.Pop() is not (EnumValueKind.Object or EnumValueKind.ObjectArray))
+                if (stack.Count == 0 || stack.Pop() is not (EnumValueKind.Object or EnumValueKind.ObjectArray or EnumValueKind.ReferenceArray))
                     throw new NotSupportedException("Direct WASM invalidates elements of object arrays only.");
                 s.Write(new byte[] { 0xD0, 0x71 });
-                EmitCallHelper(s, RequireExceptions(s).ObjectArrays + 1);
+                EmitCallHelper(s, (RequireExceptions(s).ObjectArrays >= 0 ? RequireExceptions(s).ObjectArrays : RequireExceptions(s).ReferenceArrays) + 1);
                 return true;
             }
             case EnumSyscall.ReferenceFieldInvalidate:
@@ -178,9 +181,15 @@ public sealed partial class AloeWasmCompiler
         if (!fromReference && source != target)
         {
             s.WriteByte(0x1A);
-            EmitFailure(s, PrimitiveCastFailure);
             stack.Push(target);
-            if (syscall == EnumSyscall.PrimitiveTryCast) stack.Push(EnumValueKind.Bool);
+            if (syscall == EnumSyscall.PrimitiveTryCast)
+            {
+                // decision 0097: the cast fails, so ifnot runs its fallback
+                EmitDefault(s, target);
+                EmitI32(s, 0);
+                stack.Push(EnumValueKind.Bool);
+            }
+            else EmitFailure(s, PrimitiveCastFailure);
             return true;
         }
         if (syscall == EnumSyscall.PrimitiveTryCast)

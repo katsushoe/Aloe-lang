@@ -51,14 +51,15 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesCollections(Module module)
         => module.Functions.Any(f => f.LocalTypes.Any(IsCollection) || f.ReturnType is { } r && IsCollection(r)) ||
            module.Code.Any(i => i.Opcode == EnumOpcode.Syscall && CollectionSyscalls.Contains(i.Operand0)) ||
-           Enumerable.Range(0, module.Code.Count).Any(ip => IsCollectionLiteral(module, ip));
+           Enumerable.Range(0, module.Code.Count).Any(ip => IsCollectionLiteral(module, ip)) ||
+           CallsWithCollections(module);
 
     /// <summary>Whether the instruction at ip is the ArrayCreate of a List or Set literal.</summary>
     private static bool IsCollectionLiteral(Module module, int ip)
         => IsSyscall(module.Code[ip], EnumSyscall.ArrayCreate) && ip >= 2 && module.Code[ip - 2].Opcode == EnumOpcode.PushConst &&
            (uint)module.Code[ip - 2].Operand0 < (uint)module.Constants.Count &&
            module.Constants[module.Code[ip - 2].Operand0] is { Kind: EnumValueKind.String } name &&
-           (name.AsString.StartsWith("list:", StringComparison.Ordinal) || name.AsString.StartsWith("set:", StringComparison.Ordinal));
+           IsCollectionLiteralName(name.AsString);
 
     /// <summary>The kind of a collection runtime name, adding it to the module's collection types.</summary>
     private static EnumValueKind CollectionKind(string name)
@@ -67,12 +68,14 @@ public sealed partial class AloeWasmCompiler
         var index = collections.FindIndex(c => c.Name == name);
         if (index >= 0) return (EnumValueKind)(CollectionKindBase + index);
         CollectionInfo info;
-        if (name.StartsWith("list:", StringComparison.Ordinal))
-            info = new(name, 'l', ElementKind(ArrayKind(name[5..])), EnumValueKind.Unknown);
+        if (name.StartsWith(NestedList, StringComparison.Ordinal))
+            info = new(name, 'l', KindOfName(name[NestedList.Length..]), EnumValueKind.Unknown); // decision 0097 item 5
+        else if (name.StartsWith("list:", StringComparison.Ordinal))
+            info = new(name, 'l', ElementKindOfName(name[5..]), EnumValueKind.Unknown);
         else if (name.StartsWith("set:", StringComparison.Ordinal))
-            info = new(name, 's', ElementKind(ArrayKind(name[4..])), EnumValueKind.Unknown);
+            info = new(name, 's', ElementKindOfName(name[4..]), EnumValueKind.Unknown);
         else if (name.StartsWith("map:", StringComparison.Ordinal) && SplitMapName(name) is var (key, value))
-            info = new(name, 'm', ElementKind(ArrayKind(key)), ElementKind(ArrayKind(value)));
+            info = new(name, 'm', ElementKindOfName(key), ElementKindOfName(value));
         else
             throw new NotSupportedException($"Direct WASM does not support collections of type '{name}'.");
         collections.Add(info);
@@ -117,12 +120,13 @@ public sealed partial class AloeWasmCompiler
         return CollectionKind(name ?? throw new NotSupportedException($"Function '{function}' has a {kind} without its type name."));
     }
 
-    /// <summary>How Sets and Maps compare elements: 0 by reference (also i31 values), 1 boxed int, 2 boxed float, 3 string.</summary>
+    /// <summary>How Sets and Maps compare elements: 0 by reference (also i31 values), 1 boxed int, 2 boxed float, 3 string, 4 decimal.</summary>
     private static int EqualityKind(EnumValueKind kind) => kind switch
     {
         EnumValueKind.Int => 1,
         EnumValueKind.Float => 2,
         EnumValueKind.String => 3,
+        EnumValueKind.Decimal => 4, // decision 0097 item 5
         _ => 0
     };
 
@@ -157,6 +161,7 @@ public sealed partial class AloeWasmCompiler
     private static void EmitElementBox(Stream s, EnumValueKind kind)
     {
         if (kind == EnumValueKind.Int) EmitCollectionHelper(s, BoxIntHelper);
+        else if (IsArray(kind) || IsCollection(kind)) EmitLiveElement(s, inCollection: true); // decision 0097 item 5
         else EmitBox(s, kind);
     }
 
@@ -170,7 +175,7 @@ public sealed partial class AloeWasmCompiler
         var count = module.Constants[module.Code[ip + 1].Operand0];
         if (name.Kind != EnumValueKind.String || count.Kind != EnumValueKind.Int) return false;
         var isMap = module.Code[ip + 2].Operand0 == (int)EnumSyscall.MapCreate;
-        if (!isMap && !name.AsString.StartsWith("list:", StringComparison.Ordinal) && !name.AsString.StartsWith("set:", StringComparison.Ordinal))
+        if (!isMap && !IsCollectionLiteralName(name.AsString))
             return false;
         if (count.AsInt is < 0 or > MaxArrayLiteralLength)
             throw new NotSupportedException($"Direct WASM supports collection literals of at most {MaxArrayLiteralLength} elements.");
@@ -434,6 +439,13 @@ public sealed partial class AloeWasmCompiler
             (new[] { AnyRef, AnyRef, I32 }, I32, s => // EqualsHelperC: a, b, equality kind
             {
                 s.WriteByte(0);
+                if (s_collections!.Any(c => c.Element == EnumValueKind.Decimal)) // decision 0097 item 5: 1.5 equals 1.50, as in the VM
+                {
+                    Get(s, 2); EmitI32(s, 4); s.WriteByte(0x46); s.Write(new byte[] { 0x04, 0x40 });
+                    Get(s, 0); EmitGc(s, 0x16, DecimalType); Get(s, 1); EmitGc(s, 0x16, DecimalType);
+                    EmitDecimalHelper(s, DecCmp); s.WriteByte(0x45); s.WriteByte(0x0F); // i32.eqz, return
+                    s.WriteByte(0x0B);
+                }
                 Get(s, 2); EmitI32(s, 3); s.WriteByte(0x46); s.Write(new byte[] { 0x04, I32 });
                 Get(s, 0); EmitGc(s, 0x17, StringType); Get(s, 1); EmitGc(s, 0x17, StringType);
                 EmitHelperCall(s, RequireExceptions(s).FirstHelper, EqualHelper);
