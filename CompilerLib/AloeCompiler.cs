@@ -1128,6 +1128,8 @@ namespace Aloe.CompilerLib
                             throw Error(fieldName, "readonly class fields do not support pipe values.");
                         if (classInfo.IsTask && IsFunctionTypeName(fieldClassName))
                             throw Error(fieldName, "Task fields do not support function types (decision 0094).");
+                        if (_forWasm && !classInfo.IsTask && fieldType == ExprType.Object && IsCollectionFieldType(fieldClassName))
+                            throw Error(fieldName, $"Direct WASM cannot store {fieldClassName} in class fields yet.");
                         FunctionSignature? fieldInitializer = null;
                         if (TokenAt(position).Kind == TokenKind.Assign)
                         {

@@ -417,7 +417,7 @@ function main(args: string[]): int {
 - ✅ **言語設計**
   型システム / 制御構造 / pipe/filter / trait / 例外など、かなり細かいところまでドラフトあり
 - ✅ **VM 設計**
-  スタックモデル / バイトコード `AloeBC` / GC 方針 / WASM 対応に加え、Object ownership / CallBuffer / Volatile・Committed State / Tick Quiescence / Reference Group の実行モデルまでドラフトあり
+  スタックモデル / バイトコード `AloeBC` / GC 方針 / WASM 対応に加え、Object ownership / CallBuffer / Volatile・Committed State / Tick Quiescence / Reference Group の実行モデルまでドラフトあり。CallBuffer・Volatile・Committed State・Tick Quiescence は、のちに決定0088で削除しました
 - ⏳ **実装**
   一部のコンパイラ／VM機能を実装し、下記ロードマップに示しています。言語全体とWASM設計は未完です。
 - ⏳ **ツールチェーン**
@@ -517,11 +517,7 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 ### WASM
 
 
-直接バックエンドは、型付き`int`、`float`、`bool`、`byte`、UTF-16コード単位の`char`と構造化制御フローをサポートします。これらのスカラー型で型が変わらないidentity castはno-opとして扱います。`ifnot`によるcast失敗時の代替式は未対応です。`float`はIEEE 754 binary32へ対応し、`float`／`int`／`byte`オペランドの算術演算（`+`、`-`、`*`、`/`）と比較を行えます。混在算術はVMと同じbinary32へ昇格し、混在比較はint32の順序を保持します。非有限値、ゼロ除算、乗除算のunderflowはtrapになります。Float剰余はVMと同じbinary32で計算し、被除数の符号と符号付きゼロを保ちます。無限大の除数では有限な被除数を返し、NaNオペランドとゼロ除数はtrapになります。decimal演算と数値変換は未対応です。また、実装済みのint32算術／bitwise演算にも対応します。`byte`算術は検査付きint32へ昇格し、`byte`／`int`混在比較はintの規則を使います。export関数のint引数は符号付きint32、bool引数は0/1、byte引数は0..255、char引数はUTF-16コード単位の0..65535（サロゲートを含む）を入口で検査し、範囲外はtrapにします。引数なしの`tick()`・`GC.require()`・`GC.finish()`は、heap objectやasync call bufferを持たない現在のスカラー限定実装ではno-opです。`GC.debug`のbool状態は、初期値falseの非公開インスタンス別globalへ対応し、呼び出し間とtrap前に完了した書き込みを保持します。別インスタンスとは分離します。スカラー`print`は、hostが渡す同期callback `aloe.print_int(i64)`／`print_bool(i32)`／`print_byte(i32)`／`print_char(i32)`へ対応します（決定0029）。`float`の`print`は、VMと同じ文字をモジュールの中で作り`aloe.print_string`を呼びます（決定0096）。使用型だけをimportし、callback1回が1行を表します。文字列化と出力先はhostが担当し、printを使わなければimport不要です。GC phase／timingログ出力、host debug設定、他のruntime import、配列、object値は未対応です。
-
-export関数のchar引数は、surrogateを含む0..65535のUTF-16コード単位を受け付け、範囲外のi32値をtrapで拒否します。
-export関数のint引数もsigned-int32の範囲を検査し、範囲外のi64値をtrapで拒否します。
-heap objectを持たない現行範囲では、引数なしの`tick()`、`GC.require()`、`GC.finish()`をno-opへloweringします。`GC.debug`のbool状態をインスタンス別に保持します。スカラーprintは型別の明示的host callbackへ対応し、GC診断ログ出力と他のhost runtime importは未対応です。
+直接バックエンド（`aloe2wasm`）は、インタープリターを使わずに Aloe を WebAssembly へコンパイルし、VM と同じ結果を出します。対応範囲は、スカラー（`int`・`float`・`bool`・`byte`・`char`・列挙型）、文字列と配列（決定0081）、例外（決定0082）、クラス・interface・trait・`lock`（決定0089）、Task（決定0090）、struct・箱・List・Set・Map・`decimal`（決定0091）、pipe と filter（決定0093）、決定0097の項目（プロパティの set、`ifnot` を使うキャストの代替、型名の `print`、ラムダが取り込むコレクション、入れ子のコレクションと decimal の配列、`readLine`・`sleep`・実行環境の定数・`set_error_handler`）です。文字列などの参照を使うモジュールには WasmGC に対応した実行環境（Node.js 22、Chrome 119 以降）が要り、pipe を使うモジュールにはさらに JSPI（Node.js 24、Chrome 137 以降）が要ります。残っている制限は、クラスのフィールドや `object` に入れたコレクション、`LastTaskFailure` と並列の Task、公開する関数の境界の decimal と参照、`shuffle`・AES・zip/tar（決定0093）です。詳しくは言語仕様と VM 仕様の直接WASMの注記を見てください。
 
 - AloeからWASMへの対応コアサブセットを拡張し、直接実行の範囲を広げる
 

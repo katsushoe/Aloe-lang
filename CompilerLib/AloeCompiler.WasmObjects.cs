@@ -32,6 +32,14 @@ public sealed partial class AloeCompiler
         }
 
         /// <summary>
+        /// True for a List (int()), Set (int{}) or Map type name. Direct WASM does not hold these in class
+        /// instance fields yet, so the compiler reports it at the field instead of failing in the WASM backend.
+        /// </summary>
+        private bool IsCollectionFieldType(string? className)
+            => className != null && !IsFunctionTypeName(className) && (className.EndsWith("()", StringComparison.Ordinal) ||
+                className.EndsWith("{}", StringComparison.Ordinal) || TryGetMapTypes(className, out _, out _, out _, out _));
+
+        /// <summary>
         /// Decision 0091 (13c-2): the runtime name of a List, Set or Map ("list:int[]", "set:class:Node[]",
         /// "map:string[]|int[]") whose elements, keys and values direct WASM can hold; otherwise null.
         /// </summary>
