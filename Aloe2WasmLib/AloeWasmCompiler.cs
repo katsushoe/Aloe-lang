@@ -1103,6 +1103,7 @@ public sealed partial class AloeWasmCompiler
         var actual = stack.Pop();
         if (actual == EnumValueKind.Null && IsReference(expected)) return; // decision 0091: the invalid reference
         if (actual is EnumValueKind.ObjectArray or EnumValueKind.ReferenceArray && expected == EnumValueKind.Object) return; // the same WASM type
+        if (IsCollection(actual) && expected == EnumValueKind.Object) return; // a List, Set or Map stored in object is the same record
         if (actual != expected) throw new InvalidOperationException($"{op} expected {expected}, got {actual}.");
     }
 

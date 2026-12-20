@@ -24,20 +24,21 @@ public sealed partial class AloeCompiler
             _declaredLocals[slot] = new LocalInfo(slot, type, className);
         }
 
-        /// <summary>Direct WASM type tests and casts support class and interface targets only.</summary>
+        /// <summary>Direct WASM type tests and casts support class, interface, object, box and List, Set and Map targets.</summary>
         private void RequireWasmObjectCast(AloeToken token, ExprType operandType, string? operandName, string? targetName)
         {
-            if (operandType != ExprType.Object || !IsWasmRecordType(operandName) || !IsWasmRecordType(targetName))
-                throw Error(token, "Direct WASM supports reference type tests and casts only between class, interface, object and box types.");
+            if (operandType != ExprType.Object || !IsWasmRecordType(operandName) ||
+                !IsWasmRecordType(targetName) && WasmCollectionName(ExprType.Object, targetName) == null)
+                throw Error(token, "Direct WASM supports reference type tests and casts only between class, interface, object, box, List, Set and Map types.");
         }
 
         /// <summary>
-        /// True for a List (int()), Set (int{}) or Map type name. Direct WASM does not hold these in class
-        /// instance fields yet, so the compiler reports it at the field instead of failing in the WASM backend.
+        /// The second operand of a class field read for direct WASM: the field's kind, or for a List, Set or Map field
+        /// minus the constant index of its runtime name minus 1, as for ArrayGet. The VM ignores it.
         /// </summary>
-        private bool IsCollectionFieldType(string? className)
-            => className != null && !IsFunctionTypeName(className) && (className.EndsWith("()", StringComparison.Ordinal) ||
-                className.EndsWith("{}", StringComparison.Ordinal) || TryGetMapTypes(className, out _, out _, out _, out _));
+        private int WasmFieldKindOperand(ExprType type, string? className)
+            => WasmCollectionName(type, className) is { } collection ? -AddConstant(AloeValue.FromString(collection)) - 1
+                : WasmKindOperand(type, className);
 
         /// <summary>
         /// Decision 0091 (13c-2): the runtime name of a List, Set or Map ("list:int[]", "set:class:Node[]",
