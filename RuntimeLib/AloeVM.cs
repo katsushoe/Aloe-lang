@@ -465,6 +465,12 @@ namespace Aloe.RuntimeLib
 
         private (int EndIp, int ElseIp) FindControlBounds(int startIp)
         {
+            // The module is published after the arrays, so it is read first.
+            var boundsKnown = ReferenceEquals(_controlBoundsModule, _module);
+            var knownEndIps = _controlEndIps;
+            if (boundsKnown && (uint)startIp < (uint)knownEndIps.Length && knownEndIps[startIp] >= 0)
+                return (knownEndIps[startIp], _controlElseIps[startIp]);
+
             var code = _module.Code;
             if ((uint)startIp >= (uint)code.Count)
                 throw new VmException($"Control start IP out of range: {startIp}.");
@@ -848,7 +854,7 @@ namespace Aloe.RuntimeLib
         {
             using var fastState = EnterFastThreadState();
             while (!_haltRequested && _callStack.Count > depth)
-                ExecuteInstructions(int.MaxValue);
+                ExecuteInstructions(int.MaxValue, depth);
         }
 
         private void ExecuteOneInstruction() => ExecuteInstructions(1);
@@ -859,20 +865,24 @@ namespace Aloe.RuntimeLib
         /// thread-state lookup and the frame lookup are paid once per run instead of once per instruction. The loop
         /// stops whenever the frame, the thread state, halt or a suspension changes, exactly where the caller's loop
         /// would look at them; every instruction is still traced, counted and dispatched as before.
+        /// Decision 0102: the loop follows calls and returns while more than <paramref name="stopDepth"/> frames remain,
+        /// and runs fused sequences (AloeVm.FastPaths.cs), which count as the instructions they stand for.
         /// </summary>
-        private int ExecuteInstructions(int budget)
+        private int ExecuteInstructions(int budget, int stopDepth = 0)
         {
             var state = CurrentThreadState;
             var callStack = state.CallStack;
             var frame = callStack.Peek();
             var executed = 0;
+            var decoded = GetDecodedModule();
             while (true)
             {
                 executed++;
-                state.SuspendCurrentInstruction = false;
-                var code = _module.Code;
+                if (!ReferenceEquals(decoded.Module, _module))
+                    decoded = GetDecodedModule();
+                var code = decoded.Code;
                 var ip = frame.Ip;
-                var codeCount = code.Count;
+                var codeCount = code.Length;
 
                 if (ip < 0)
                     throw new VmException($"Instruction pointer out of range. ip={ip}, codeCount={codeCount}");
@@ -886,15 +896,25 @@ namespace Aloe.RuntimeLib
                 if (ip > codeCount)
                     throw new VmException($"Instruction pointer out of range. ip={ip}, codeCount={codeCount}");
 
-                if (frame.ExceptionHandlers.Count != 0)
+                if (frame.HasExceptionHandlers)
                     ExpireExceptionHandlers(frame, ip);
 
-                var instruction = code is List<Instruction> codeList ? codeList[ip] : code[ip];
+                var instruction = code[ip];
 
                 // The most frequent instructions run here without the command call and the thread-state lookups of
                 // Push/Pop. When an operand is invalid they fall through to the command, which reports the error.
                 if (!TraceEnabled)
                 {
+                    ref readonly var fused = ref decoded.Fused[ip];
+                    if (fused.Kind != FusedKind.None && fused.Length <= budget - executed + 1 &&
+                        ReferenceEquals(frame.Module, decoded.Module) && TryExecuteFused(in fused, state, frame, ip))
+                    {
+                        executed += fused.Length - 1;
+                        if (_haltRequested || executed >= budget)
+                            return executed;
+                        continue;
+                    }
+
                     var handled = false;
                     switch (instruction.Opcode)
                     {
@@ -924,23 +944,37 @@ namespace Aloe.RuntimeLib
                         case EnumOpcode.PushConst:
                         {
                             var index = instruction.Operand0;
-                            var constants = frame.Module?.Constants;
-                            if (constants != null && (uint)index < (uint)constants.Count)
+                            var constants = decoded.Constants;
+                            if (ReferenceEquals(frame.Module, decoded.Module) && (uint)index < (uint)constants.Length)
                             {
-                                state.ValueStack.Push(constants is List<AloeValue> constantList ? constantList[index] : constants[index]);
+                                state.ValueStack.Push(constants[index]);
                                 handled = true;
                             }
                             break;
                         }
                         case EnumOpcode.Add:
                         case EnumOpcode.Sub:
+                        case EnumOpcode.Mul:
+                        case EnumOpcode.Div:
                         case EnumOpcode.CmpEq:
                         case EnumOpcode.CmpNe:
                         case EnumOpcode.CmpLt:
                         case EnumOpcode.CmpLe:
                         case EnumOpcode.CmpGt:
                         case EnumOpcode.CmpGe:
-                            handled = TryExecuteIntBinary(instruction.Opcode, state.ValueStack);
+                            handled = TryExecuteNumericBinary(instruction.Opcode, state.ValueStack);
+                            break;
+                        case EnumOpcode.StructGet:
+                            handled = TryExecuteStructGet(instruction.Operand0, state.ValueStack);
+                            break;
+                        case EnumOpcode.StructSet:
+                            handled = TryExecuteStructSet(instruction.Operand0, state.ValueStack);
+                            break;
+                        case EnumOpcode.Syscall when instruction.Operand0 == (int)EnumSyscall.ArrayGet:
+                            handled = TryExecuteArrayGet(state.ValueStack);
+                            break;
+                        case EnumOpcode.Syscall when instruction.Operand0 == (int)EnumSyscall.ArraySet:
+                            handled = TryExecuteArraySet(state);
                             break;
                         case EnumOpcode.Syscall when instruction.Operand0 == (int)EnumSyscall.ReferenceRequireLive:
                         {
@@ -987,6 +1021,7 @@ namespace Aloe.RuntimeLib
                     }
                 }
 
+                state.SuspendCurrentInstruction = false;
                 var commands = _opcodeCommands;
                 var opcodeIndex = (int)instruction.Opcode;
                 var command = (uint)opcodeIndex < (uint)commands.Length ? commands[opcodeIndex] : null;
@@ -1022,49 +1057,11 @@ namespace Aloe.RuntimeLib
                 if (!after.SuspendCurrentInstruction && sameFrame && currentTop.Ip == ip)
                     currentTop.Ip = ip + 1;
 
-                if (!sameFrame || !ReferenceEquals(after, state) || after.SuspendCurrentInstruction ||
-                    after.ContextSuspendRequested || executed >= budget)
+                if (!ReferenceEquals(after, state) || after.SuspendCurrentInstruction ||
+                    after.ContextSuspendRequested || executed >= budget || !sameFrame && afterCalls.Count <= stopDepth)
                     return executed;
+                frame = currentTop;
             }
-        }
-
-        // Decision 0092 stage 3: int op int without the command call. Other operand kinds are pushed back unchanged and
-        // run through the command. Results match AddCommand/SubCommand (checked 32-bit) and ComparisonSupport.
-        private static bool TryExecuteIntBinary(EnumOpcode opcode, Stack<AloeValue> values)
-        {
-            if (values.Count < 2)
-                return false;
-            var right = values.Pop();
-            var left = values.Pop();
-            if (left.Kind == EnumValueKind.Int && right.Kind == EnumValueKind.Int)
-            {
-                var a = left.AsInt;
-                var b = right.AsInt;
-                switch (opcode)
-                {
-                    case EnumOpcode.Add:
-                    case EnumOpcode.Sub:
-                        if (a >= int.MinValue && a <= int.MaxValue && b >= int.MinValue && b <= int.MaxValue)
-                        {
-                            var result = opcode == EnumOpcode.Add ? a + b : a - b;
-                            if (result >= int.MinValue && result <= int.MaxValue)
-                            {
-                                values.Push(AloeValue.FromInt(result));
-                                return true;
-                            }
-                        }
-                        break;
-                    case EnumOpcode.CmpEq: values.Push(AloeValue.FromBool(a == b)); return true;
-                    case EnumOpcode.CmpNe: values.Push(AloeValue.FromBool(a != b)); return true;
-                    case EnumOpcode.CmpLt: values.Push(AloeValue.FromBool(a < b)); return true;
-                    case EnumOpcode.CmpLe: values.Push(AloeValue.FromBool(a <= b)); return true;
-                    case EnumOpcode.CmpGt: values.Push(AloeValue.FromBool(a > b)); return true;
-                    case EnumOpcode.CmpGe: values.Push(AloeValue.FromBool(a >= b)); return true;
-                }
-            }
-            values.Push(left);
-            values.Push(right);
-            return false;
         }
 
         private static bool IsInlineControl(EnumOpcode opcode)

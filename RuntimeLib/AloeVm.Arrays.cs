@@ -34,7 +34,8 @@ public sealed partial class AloeVm
         var array = Pop();
         if (!array.IsObject || !Heap.TryGetEntry(array.AsObjectId, out var entry))
             throw new VmException("Array operation expects a live array handle.");
-        var typeInfo = GetArrayTypeInfo(entry.TypeName);
+        if (entry.ElementType is not ArrayTypeInfo typeInfo)
+            entry.ElementType = typeInfo = GetArrayTypeInfo(entry.TypeName);
         if (!typeInfo.Supported)
             throw new VmException("Array operation expects a supported array handle.");
         if (id == EnumSyscall.ArraySet && entry.TypeName!.StartsWith("set:", StringComparison.Ordinal))
@@ -221,12 +222,42 @@ public sealed partial class AloeVm
     // each name once. The checks are the same as IsSupportedArrayName, IsReferenceArrayName and ValidateArrayElement.
     private enum ArrayElementCheck { Full, Int, Bool, Byte, Char, Float, Decimal, String, Struct }
 
-    private sealed class ArrayTypeInfo
+    private sealed class ArrayTypeInfo : HeapElementType
     {
         public bool Supported;
         public bool Reference;
         public ArrayElementCheck Element;
         public string? StructName;
+        public bool IsSet;
+        // The type name instance last found equal to StructName; the names come from a few module constants.
+        private string? _matchedStructName;
+
+        internal override bool AllowsDirectRead(in AloeValue value) => Supported && IsPlainElement(in value);
+
+        internal override bool AllowsDirectWrite(in AloeValue value) => Supported && !IsSet && IsPlainElement(in value);
+
+        /// <summary>ValidateArrayElement for the common element kinds that are never Objects; false also means "not handled here".</summary>
+        private bool IsPlainElement(in AloeValue value)
+        {
+            switch (Element)
+            {
+                case ArrayElementCheck.Struct:
+                    if (value.Kind != EnumValueKind.Struct) return false;
+                    var name = value.AsStruct.TypeName;
+                    if (ReferenceEquals(name, _matchedStructName)) return true;
+                    if (!string.Equals(name, StructName, StringComparison.Ordinal)) return false;
+                    _matchedStructName = name;
+                    return true;
+                case ArrayElementCheck.Int:
+                    return value.Kind == EnumValueKind.Int && value.AsInt is >= int.MinValue and <= int.MaxValue;
+                case ArrayElementCheck.Float:
+                    return value.Kind == EnumValueKind.Float && double.IsFinite(value.AsFloat);
+                case ArrayElementCheck.Bool:
+                    return value.Kind == EnumValueKind.Bool;
+                default:
+                    return false;
+            }
+        }
     }
 
     private static readonly ArrayTypeInfo s_unsupportedArrayType = new();
@@ -242,7 +273,9 @@ public sealed partial class AloeVm
 
     private static ArrayTypeInfo ClassifyArrayType(string? name)
     {
-        var info = new ArrayTypeInfo { Supported = IsSupportedArrayName(name), Reference = IsReferenceArrayName(name) };
+        var info = new ArrayTypeInfo { Supported = IsSupportedArrayName(name),
+            Reference = IsReferenceArrayName(name),
+            IsSet = name != null && name.StartsWith("set:", StringComparison.Ordinal) };
         if (name == null || TryGetNestedCollectionChild(name, out _))
             return info;
         var typeName = name;

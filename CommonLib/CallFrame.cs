@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
+using System.Threading;
 
 namespace Aloe.CommonLib
 {
@@ -91,11 +92,20 @@ namespace Aloe.CommonLib
         /// <summary>Structured control flow のアクティブなラベルスタック。</summary>
         public Stack<ControlFrame> ControlStack { get; } = new();
 
+        // Decision 0102: most calls have no handler, so these stacks are created on first use. GC root enumeration may
+        // read a frame from another thread, so the first stack wins.
         /// <summary>Active catch-all handlers in this call frame.</summary>
-        public Stack<ExceptionHandlerFrame> ExceptionHandlers { get; } = new();
+        public Stack<ExceptionHandlerFrame> ExceptionHandlers => _exceptionHandlers ??
+            Interlocked.CompareExchange(ref _exceptionHandlers, new(), null) ?? _exceptionHandlers;
+        private Stack<ExceptionHandlerFrame>? _exceptionHandlers;
+
+        /// <summary>Whether a handler is installed; does not create the stack (decision 0102).</summary>
+        public bool HasExceptionHandlers => _exceptionHandlers is { Count: > 0 };
 
         /// <summary>Exceptions currently handled by catch blocks, including outer catches.</summary>
-        public Stack<ExceptionDispatchInfo> CaughtExceptions { get; } = new();
+        public Stack<ExceptionDispatchInfo> CaughtExceptions => _caughtExceptions ??
+            Interlocked.CompareExchange(ref _caughtExceptions, new(), null) ?? _caughtExceptions;
+        private Stack<ExceptionDispatchInfo>? _caughtExceptions;
 
         /// <summary>Decision 0084: locks acquired by lock statements in this frame, innermost last.</summary>
         public List<AloeValue>? HeldLocks { get; set; }
