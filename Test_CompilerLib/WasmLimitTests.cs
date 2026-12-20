@@ -168,17 +168,30 @@ function rows(n: int): int[][] { return [[n], [n, n]]; }
         AssertTaskParity(source);
     }
 
-    // Collections in class instance fields are not supported in direct WASM yet; the compiler names the field and
-    // the type instead of the backend reporting a numeric kind as an exception field. The VM accepts the source.
-    [TestCase("int()", "this.xs = (1, 2);", "int()")]
-    [TestCase("string{}", "this.xs = {\"a\"};", "string{}")]
-    [TestCase("map<int>", "this.xs = [\"a\": 1];", "map<string/int>")]
-    public void CollectionClassFieldNamesTheFieldInDirectWasm(string type, string assignment, string shown)
+    // Lists, Sets and Maps in class instance fields and in object: the field read names the collection type in a constant,
+    // the record is stored without a box, and object holds it like any record (print, is, as, ifnot and == as in the VM).
+    private const string CollectionHolders = "class C { field xs: int(); field m: map<string/int> = [\"k\": 1]; field s: string{}; construct() { this.xs = (1, 2); this.s = {\"a\", \"a\", \"b\"}; } public method add(v: int): void { let l: int() = this.xs; l.Add(v); let mm: map<string/int> = this.m; mm.Set(\"z\", v); } public method items(): int() { return this.xs; } public method replace(): void { this.xs = (9, 8); let ss: string{} = this.s; ss.Add(\"c\"); } public property N: int { get { return this.xs.Length + this.m.Count * 10 + this.s.Count * 100; } } public method show(): void { print(this.xs); print(this.m); print(this.s); foreach (x in this.xs) { print(x); } } public method drop(): void { delete this.xs; } public method first(): int { return this.xs[0]; } } class D extends C { public method twice(): int { return this.first() * 2; } } class Holder { field value: object; construct(v: object) { this.value = v; } public property V: object { get { return this.value; } } }\n";
+
+    [TestCase("var c = new C(); c.add(5); print(c.N); let a: int() = c.items(); a.Add(7); print(c.N); c.show(); c.replace(); print(c.N); print(a.Length);",
+        "223|224|int()|map<string/int>|string{}|1|2|5|7|322|4", TestName = "WasmLimit_CollectionClassFields")]
+    [TestCase("var c = new C(); c.drop(); try { print(c.first()); } catch (e: Exception) { print(e.TypeName); }",
+        "InvalidReferenceException", TestName = "WasmLimit_DeletedCollectionField")]
+    [TestCase("var d = new D(); print(d.twice()); d.add(3); print(d.N);", "2|223", TestName = "WasmLimit_InheritedCollectionField")]
+    [TestCase("let l: int() = (1, 2); let o: object = l; print(o); print(o is int()); print(o is string{}); let back: int() = o as int(); back.Add(3); print(l.Length); print(o == l); print(l != o);",
+        "int()|true|false|3|true|false", TestName = "WasmLimit_ListInObject")]
+    [TestCase("let s: string{} = {\"a\"}; let o: object = s; print(o); print(o is int()); let fb: int() = (9, 8); let x: int() = o as int() ifnot fb; print(x[0]); try { let z: int() = o as int() ifnot throw; print(z.Length); } catch (e: InvalidCastException) { print(e.Message); }",
+        "string{}|false|9|Object is not a live reference compatible with the requested type.", TestName = "WasmLimit_SetInObject")]
+    [TestCase("let m: map<int> = [\"a\": 1]; let o: object = m; print(o); let p: int() = (1, 2); let os: object[] = [o, new Integer(1), p]; print(os[1]); print(os[2]);",
+        "map<string/int>|int|int()", TestName = "WasmLimit_MapInObject")]
+    [TestCase("let p: int() = (5, 6); var h = new Holder(p); print(h.V); let l: int() = h.V as int(); print(l[1]);", "int()|6", TestName = "WasmLimit_ListInObjectField")]
+    public void CollectionsInClassFieldsAndObjectMatchVm(string body, string expected)
     {
-        var source = $"class C {{ field xs: {type}; construct() {{ {assignment} }} }}\n" +
-            "function main(args: string[]): int { var c = new C(); return 0; }";
-        Assert.DoesNotThrow(() => new AloeCompiler().Compile(source));
-        var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(source));
-        Assert.That(error!.Message, Does.StartWith($"Direct WASM cannot store {shown} in class fields yet. (line 1,"));
+        var source = CollectionHolders + "function main(args: string[]): int { " + body + " return 0; }";
+        var output = new List<string>();
+        var vm = QuietVm(new AloeCompiler().Compile(source));
+        vm.OutputWriter = output.Add;
+        vm.RunFromEntryPoint();
+        Assert.That(string.Join("|", output), Is.EqualTo(expected));
+        AssertTaskParity(source);
     }
 }

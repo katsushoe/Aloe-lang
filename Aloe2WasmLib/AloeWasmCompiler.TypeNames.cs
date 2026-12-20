@@ -49,7 +49,17 @@ public sealed partial class AloeWasmCompiler
                 EmitShortString(s, BoxTypeName(box)["box:".Length..]);
                 s.WriteByte(0x05);
             }
+            // A List, Set or Map stored in object prints its source type, as in the VM (element 0 is its runtime name).
+            var collections = s_collections?.Select(c => c.Name).ToArray() ?? Array.Empty<string>();
+            foreach (var collection in collections)
+            {
+                EmitClassNameTest(s, scratchRecord, new[] { collection });
+                EmitStringIf(s);
+                EmitShortString(s, SourceTypeName(collection));
+                s.WriteByte(0x05);
+            }
             EmitLocal(s, 0x20, scratchRecord); EmitI32(s, 0); EmitGc(s, 0x0B, RecordType); EmitGc(s, 0x17, StringType);
+            foreach (var _ in collections) s.WriteByte(0x0B);
             foreach (var _ in boxes) s.WriteByte(0x0B);
             s.WriteByte(0x0B);
         }
@@ -63,6 +73,29 @@ public sealed partial class AloeWasmCompiler
     }
 
     /// <summary>A string made from its code units, so it needs no data segment.</summary>
+    /// <summary>The source spelling of a collection runtime name, as the VM's SourceTypeName: "list:int[]" is int().</summary>
+    private static string SourceTypeName(string name)
+    {
+        if (name.StartsWith("nested:list:", StringComparison.Ordinal)) return SourceTypeName(name[12..]) + "()";
+        if (name.StartsWith("nested:array:", StringComparison.Ordinal)) return SourceTypeName(name[13..]) + "[]";
+        if (name.StartsWith("list:", StringComparison.Ordinal)) return SourceTypeName(name[5..])[..^2] + "()";
+        if (name.StartsWith("set:", StringComparison.Ordinal)) return SourceTypeName(name[4..])[..^2] + "{}";
+        if (name.StartsWith("map:", StringComparison.Ordinal))
+        {
+            var split = name.IndexOf("[]|", StringComparison.Ordinal);
+            return "map<" + SourceTypeName(name[4..split]) + "/" + SourceTypeName(name[(split + 3)..])[..^2] + ">";
+        }
+        if (name.StartsWith("class:", StringComparison.Ordinal))
+        {
+            var brackets = name.IndexOf('[');
+            var suffix = brackets < 0 ? "" : name[brackets..];
+            return name[6..(brackets < 0 ? name.Length : brackets)].Split('|')[0] + suffix;
+        }
+        foreach (var prefix in new[] { "box:", "enum:", "struct:" })
+            if (name.StartsWith(prefix, StringComparison.Ordinal)) return name[prefix.Length..];
+        return name;
+    }
+
     private static void EmitShortString(Stream s, string text)
     {
         foreach (var c in text) EmitI32(s, c);

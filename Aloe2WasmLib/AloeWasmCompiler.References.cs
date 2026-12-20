@@ -359,7 +359,10 @@ public sealed partial class AloeWasmCompiler
         if (stack.Count < 2) return false;
         var kind = stack.Peek() == EnumValueKind.Null ? stack.ElementAt(1) : stack.Peek(); // decision 0091: x == invalid
         var other = stack.Peek() == EnumValueKind.Null ? stack.Peek() : stack.ElementAt(1);
-        if (!IsReference(kind) || kind == EnumValueKind.Struct || other != kind && other != EnumValueKind.Null) return false;
+        // An object and a List, Set or Map are the same record type, so == compares them by identity too.
+        static bool IsRecord(EnumValueKind k) => k == EnumValueKind.Object || IsCollection(k);
+        if (!IsReference(kind) || kind == EnumValueKind.Struct ||
+            other != kind && other != EnumValueKind.Null && !(IsRecord(kind) && IsRecord(other))) return false;
         if (opcode == EnumOpcode.Add && kind == EnumValueKind.String && other == kind)
         {
             stack.Pop(); // both operands become one string

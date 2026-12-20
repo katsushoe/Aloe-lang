@@ -217,12 +217,16 @@ public sealed partial class AloeWasmCompiler
     {
         if (ip + 1 >= end || module.Code[ip + 1] is not { Opcode: EnumOpcode.Syscall } next ||
             next.Operand0 is not ((int)EnumSyscall.ObjectCast or (int)EnumSyscall.ObjectTryCast) ||
-            stack.Count == 0 || stack.Peek() != EnumValueKind.Object) return false;
+            stack.Count == 0 || stack.Peek() != EnumValueKind.Object && !IsCollection(stack.Peek())) return false; // an ifnot fallback may be a List
         var descriptor = module.Constants[module.Code[ip].Operand0].AsString;
+        // A List or Set target is "array:" and its runtime name, a Map target its runtime name; the record's element 0 is that name.
+        var collection = CollectionCastTarget(descriptor);
         var names = descriptor == "object" ? null
             : descriptor.StartsWith("class:", StringComparison.Ordinal) ? descriptor[6..].Split('|')
             : descriptor.StartsWith("box:", StringComparison.Ordinal) ? new[] { descriptor } // decision 0091
+            : collection != null ? new[] { collection }
             : throw new NotSupportedException($"Direct WASM does not support the cast target '{descriptor}'.");
+        var result = collection != null ? CollectionKind(collection) : EnumValueKind.Object;
         stack.Pop();
         EmitLocal(s, 0x21, scratchRecord);
         void Test()
@@ -239,7 +243,7 @@ public sealed partial class AloeWasmCompiler
             Test();
             s.Write(new byte[] { 0x1C, 0x01 }); WriteValueType(s, NullableReference(RecordType)); // select
             Test();
-            stack.Push(EnumValueKind.Object);
+            stack.Push(result);
             stack.Push(EnumValueKind.Bool);
         }
         else
@@ -248,9 +252,16 @@ public sealed partial class AloeWasmCompiler
             s.WriteByte(0x45); // i32.eqz
             EmitTrapIf(s, InvalidObjectCast);
             EmitLocal(s, 0x20, scratchRecord);
-            stack.Push(EnumValueKind.Object);
+            stack.Push(result);
         }
         return true;
+    }
+
+    /// <summary>The runtime name of a List, Set or Map cast target, or null for other targets.</summary>
+    private static string? CollectionCastTarget(string descriptor)
+    {
+        var name = descriptor.StartsWith("array:", StringComparison.Ordinal) ? descriptor[6..] : descriptor;
+        return IsCollectionLiteralName(name) || name.StartsWith("map:", StringComparison.Ordinal) ? name : null;
     }
 
     private static void DropConstants(Stream s, Stack<EnumValueKind> stack, int count, string operation)
@@ -280,7 +291,8 @@ public sealed partial class AloeWasmCompiler
                 return true;
             case EnumSyscall.ObjectFieldGet or EnumSyscall.ReferenceFieldGet:
             {
-                var kind = (EnumValueKind)instruction.Operand1;
+                // A List, Set or Map field names its collection type in a constant (see OperandElementKind).
+                var kind = instruction.Operand1 < 0 ? OperandElementKind(module, instruction) : (EnumValueKind)instruction.Operand1;
                 RequirePop(stack, EnumValueKind.Int, syscall.ToString());
                 RequirePop(stack, EnumValueKind.Object, syscall.ToString());
                 EmitHelperCall(s, first, GetFieldHelper);
@@ -291,7 +303,7 @@ public sealed partial class AloeWasmCompiler
             case EnumSyscall.ObjectFieldSet:
                 if (stack.Count == 0) throw new InvalidOperationException("Stack underflow at ObjectFieldSet.");
                 var stored = stack.Pop();
-                if (instruction.Operand1 == 0 || !IsCollection(stored)) EmitBox(s, stored); // a captured collection is its record
+                if (!IsCollection(stored)) EmitBox(s, stored); // a collection is a record already (captures and class fields)
                 RequirePop(stack, EnumValueKind.Int, "ObjectFieldSet");
                 RequirePop(stack, EnumValueKind.Object, "ObjectFieldSet");
                 EmitHelperCall(s, first, SetFieldHelper);
