@@ -98,7 +98,10 @@ internal sealed class AloeTaskScheduler
         }
         catch (Exception exception)
         {
-            LastFailure = new AloeTaskFailure(identity, type, method, exception.GetType().Name, exception.Message);
+            // Decision 0101: an exception thrown by Aloe code is recorded with its Aloe type and message, as catch sees it.
+            var thrown = exception as AloeThrownException;
+            LastFailure = new AloeTaskFailure(identity, type, method,
+                thrown?.TypeName ?? exception.GetType().Name, thrown?.UserMessage ?? exception.Message);
             throw;
         }
         finally

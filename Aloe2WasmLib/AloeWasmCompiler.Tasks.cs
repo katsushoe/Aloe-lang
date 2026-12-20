@@ -14,6 +14,7 @@ public sealed partial class AloeWasmCompiler
     private const string TaskDeletionName = "<TaskDeletion>";
     private const int TaskHeader = 6; // name, identity, state, active entries, slot, type index
     private const int TaskIdentity = 1, TaskState = 2, TaskActive = 3, TaskSlot = 4, TaskTypeIndex = 5;
+    private const int TaskFailureTexts = 4; // decision 0101: the Task type, method, exception type and message
     private const long Stopped = 0, Running = 1, Deleted = 2;
 
     private static readonly Failure InvalidTask = new("InvalidReferenceException", "Task reference is deleted or invalid.");
@@ -37,6 +38,10 @@ public sealed partial class AloeWasmCompiler
         public Dictionary<int, int> ReleaseByType { get; } = new();
         public Dictionary<string, int> Invokers { get; } = new(StringComparer.Ordinal);
         public int Next, Current, Clock, DelStart;
+
+        /// <summary>Decision 0101: the failure global and its host accessors (id, text).</summary>
+        public int Failure, FailureId, FailureText;
+
         public int Slots(int type) => FirstTypeGlobal + type * 4;
         public int NextSlot(int type) => FirstTypeGlobal + type * 4 + 1;
         public int Free(int type) => FirstTypeGlobal + type * 4 + 2;
@@ -80,6 +85,7 @@ public sealed partial class AloeWasmCompiler
         tasks.Current = objects.AddGlobal(record, 0);
         tasks.Clock = objects.AddGlobal(I64, 0);
         tasks.DelStart = objects.AddGlobal(I64, 0);
+        tasks.Failure = objects.AddGlobal(record, 0);
         tasks.FirstTypeGlobal = objects.GlobalCount;
         foreach (var _ in module.TaskTypes)
         {
@@ -342,7 +348,7 @@ public sealed partial class AloeWasmCompiler
         // Tick: run() of each Task that was running when tick() began, in type declaration and slot order.
         tasks.Tick = Add(Array.Empty<int>(), null, s =>
         {
-            Locals(s, record, I64, I64, record); // snapshot, count, index, task
+            Locals(s, record, I64, I64, record, record); // snapshot, count, index, task, caught
             EmitI32(s, 0);
             for (var t = 0; t < module.TaskTypes.Count; t++) { EmitGlobal(s, 0x23, tasks.NextSlot(t)); s.WriteByte(0xA7); s.WriteByte(0x6A); }
             EmitGc(s, 0x07, RecordType); EmitLocal(s, 0x21, 0);
@@ -370,6 +376,8 @@ public sealed partial class AloeWasmCompiler
             EmitLocal(s, 0x20, 0); EmitLocal(s, 0x20, 2); s.WriteByte(0xA7); EmitGc(s, 0x0B, RecordType); EmitGc(s, 0x17, RecordType); EmitLocal(s, 0x21, 3);
             EmitLocal(s, 0x20, 3); EmitHeaderGet(s, TaskState); EmitI64(s, Deleted); s.WriteByte(0x52);
             s.Write(new byte[] { 0x04, 0x40 });
+            s.WriteByte(0x02); WriteValueType(s, record); // block: the exception of run()
+            s.Write(new byte[] { 0x1F, 0x40, 0x01, 0x00 }); WriteU32(s, (uint)RequireExceptions(s).AloeTag); s.WriteByte(0x00);
             for (var t = 0; t < module.TaskTypes.Count; t++)
             {
                 EmitLocal(s, 0x20, 3); EmitHeaderGet(s, TaskTypeIndex); EmitI64(s, t); s.WriteByte(0x51);
@@ -384,10 +392,48 @@ public sealed partial class AloeWasmCompiler
                 }
                 s.WriteByte(0x0B);
             }
+            s.WriteByte(0x0B); // try_table end
+            s.Write(new byte[] { 0x0C, 0x01 }); // run() returned: br past the if
+            s.WriteByte(0x0B);
+            EmitLocal(s, 0x21, 4);
+            // decision 0101: [identity, Task type, method, exception type, message], as the VM's LastTaskFailure
+            EmitLocal(s, 0x20, 3); EmitI32(s, TaskIdentity); EmitGc(s, 0x0B, RecordType);
+            EmitLocal(s, 0x20, 3); EmitI32(s, 0); EmitGc(s, 0x0B, RecordType);
+            EmitNewString(s, "run");
+            EmitLocal(s, 0x20, 4); EmitI32(s, 1); EmitGc(s, 0x0B, RecordType);
+            EmitLocal(s, 0x20, 4); EmitI32(s, 0); EmitGc(s, 0x0B, RecordType);
+            EmitGc(s, 0x08, RecordType, 1 + TaskFailureTexts); // array.new_fixed
+            EmitGlobal(s, 0x24, tasks.Failure);
+            EmitLocal(s, 0x20, 4); EmitThrow(s);
             s.WriteByte(0x0B);
             EmitLocal(s, 0x20, 2); EmitI64(s, 1); s.WriteByte(0x7C); EmitLocal(s, 0x21, 2);
             s.Write(new byte[] { 0x0C, 0x00 });
             s.Write(new byte[] { 0x0B, 0x0B });
+        });
+        // aloe_task_failure_id(): the identity of the Task whose run() failed last, or 0 (identities start at 1).
+        tasks.FailureId = Add(Array.Empty<int>(), I64, s =>
+        {
+            s.WriteByte(0);
+            EmitGlobal(s, 0x23, tasks.Failure); s.WriteByte(0xD1);
+            s.Write(new byte[] { 0x04, I64 });
+            EmitI64(s, 0);
+            s.WriteByte(0x05);
+            EmitGlobal(s, 0x23, tasks.Failure); EmitHeaderGet(s, 0);
+            s.WriteByte(0x0B);
+        });
+        // aloe_task_failure_text(part): Task type 0, method 1, exception type 2, message 3; null without a failure or part.
+        tasks.FailureText = Add(new[] { I32 }, ExternRef, s =>
+        {
+            s.WriteByte(0);
+            EmitGlobal(s, 0x23, tasks.Failure); s.WriteByte(0xD1);
+            EmitLocal(s, 0x20, 0); EmitI32(s, TaskFailureTexts); s.WriteByte(0x4F); // i32.ge_u
+            s.WriteByte(0x72);
+            s.WriteByte(0x04); WriteValueType(s, ExternRef);
+            s.Write(new byte[] { 0xD0, ExternRef }); // ref.null extern
+            s.WriteByte(0x05);
+            EmitGlobal(s, 0x23, tasks.Failure); EmitLocal(s, 0x20, 0); EmitI32(s, 1); s.WriteByte(0x6A); EmitGc(s, 0x0B, RecordType);
+            EmitGc(s, 0x1B); // extern.convert_any
+            s.WriteByte(0x0B);
         });
         return helpers.ToArray();
     }

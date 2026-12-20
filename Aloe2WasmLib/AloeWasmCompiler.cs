@@ -189,7 +189,12 @@ public sealed partial class AloeWasmCompiler
         {
             used.Add("aloe_pipe_context"); exports.Add(("aloe_pipe_context", module.Functions.Count + scheduler.Entry));
         }
-        if (printImports.Any(import => import.TakesStrings))
+        if (layout.Exceptions?.Tasks is { } tasks) // decision 0101: the host reads the last failure of run()
+        {
+            used.Add("aloe_task_failure_id"); exports.Add(("aloe_task_failure_id", module.Functions.Count + tasks.FailureId));
+            used.Add("aloe_task_failure_text"); exports.Add(("aloe_task_failure_text", module.Functions.Count + tasks.FailureText));
+        }
+        if (printImports.Any(import => import.TakesStrings) || layout.Exceptions?.Tasks != null)
         {
             // Host accessors for the opaque string references passed to imports.
             used.Add("aloe_string_length"); exports.Add(("aloe_string_length", module.Functions.Count + LengthHelper));
