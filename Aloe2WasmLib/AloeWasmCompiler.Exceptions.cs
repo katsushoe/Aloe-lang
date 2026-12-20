@@ -383,7 +383,8 @@ public sealed partial class AloeWasmCompiler
             case EnumValueKind.Bool or EnumValueKind.Byte or EnumValueKind.Char: EmitGc(s, 0x1C); break; // ref.i31
             case EnumValueKind.String or EnumValueKind.Decimal or EnumValueKind.Object or EnumValueKind.Struct or EnumValueKind.Task or EnumValueKind.Null: break;
             case var array when IsArray(array): break;
-            default: throw new NotSupportedException($"Direct WASM does not support {kind} exception fields.");
+            default: throw new NotSupportedException(
+                $"Direct WASM cannot box {(IsCollection(kind) ? Collection(kind).Name : kind.ToString())} values.");
         }
     }
 

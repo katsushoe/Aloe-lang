@@ -167,4 +167,18 @@ function rows(n: int): int[][] { return [[n], [n, n]]; }
         if (expected != null) Assert.That(string.Join("|", output), Is.EqualTo(expected));
         AssertTaskParity(source);
     }
+
+    // Collections in class instance fields are not supported in direct WASM yet; the compiler names the field and
+    // the type instead of the backend reporting a numeric kind as an exception field. The VM accepts the source.
+    [TestCase("int()", "this.xs = (1, 2);", "int()")]
+    [TestCase("string{}", "this.xs = {\"a\"};", "string{}")]
+    [TestCase("map<int>", "this.xs = [\"a\": 1];", "map<string/int>")]
+    public void CollectionClassFieldNamesTheFieldInDirectWasm(string type, string assignment, string shown)
+    {
+        var source = $"class C {{ field xs: {type}; construct() {{ {assignment} }} }}\n" +
+            "function main(args: string[]): int { var c = new C(); return 0; }";
+        Assert.DoesNotThrow(() => new AloeCompiler().Compile(source));
+        var error = Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(source));
+        Assert.That(error!.Message, Does.StartWith($"Direct WASM cannot store {shown} in class fields yet. (line 1,"));
+    }
 }
