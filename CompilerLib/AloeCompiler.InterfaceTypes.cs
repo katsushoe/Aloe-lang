@@ -79,7 +79,9 @@ public sealed partial class AloeCompiler
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(descriptor)));
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectTryCast);
 
-            var result = DeclareImplicitLocal($"$typeTestValue${_nextLocalSlot}", ExprType.Object, operandClassName);
+            // Decision 0104: in direct WASM a successful array test yields the array, not its record in object.
+            var resultName = _forWasm && targetName?.EndsWith("[]", StringComparison.Ordinal) == true ? targetName : operandClassName;
+            var result = DeclareImplicitLocal($"$typeTestValue${_nextLocalSlot}", ExprType.Object, resultName);
             var success = DeclareImplicitLocal($"$typeTestSuccess${_nextLocalSlot}", ExprType.Bool);
             Emit(EnumOpcode.StoreLocal, success.Slot);
             Emit(EnumOpcode.StoreLocal, result.Slot);

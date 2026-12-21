@@ -517,7 +517,7 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 ### WASM
 
 
-直接バックエンド（`aloe2wasm`）は、インタープリターを使わずに Aloe を WebAssembly へコンパイルし、VM と同じ結果を出します。対応範囲は、スカラー（`int`・`float`・`bool`・`byte`・`char`・列挙型）、文字列と配列（決定0081）、例外（決定0082）、クラス・interface・trait・`lock`（決定0089）、Task（決定0090）、struct・箱・List・Set・Map・`decimal`（決定0091）、pipe と filter（決定0093）、決定0097の項目（プロパティの set、`ifnot` を使うキャストの代替、型名の `print`、ラムダが取り込むコレクション、入れ子のコレクションと decimal の配列、`readLine`・`sleep`・実行環境の定数・`set_error_handler`）、クラスのフィールドと `object` に入れた List・Set・Map（決定0100）です。ホストは Task の最後の失敗も読めます（決定0101）。文字列などの参照を使うモジュールには WasmGC に対応した実行環境（Node.js 22、Chrome 119 以降）が要り、pipe を使うモジュールにはさらに JSPI（Node.js 24、Chrome 137 以降）が要ります。残っている制限は、`object` に入れた配列、公開する関数の境界の decimal と参照、`shuffle`・AES・zip/tar（決定0093）です。詳しくは言語仕様と VM 仕様の直接WASMの注記を見てください。
+直接バックエンド（`aloe2wasm`）は、インタープリターを使わずに Aloe を WebAssembly へコンパイルし、VM と同じ結果を出します。対応範囲は、スカラー（`int`・`float`・`bool`・`byte`・`char`・列挙型）、文字列と配列（決定0081）、例外（決定0082）、クラス・interface・trait・`lock`（決定0089）、Task（決定0090）、struct・箱・List・Set・Map・`decimal`（決定0091）、pipe と filter（決定0093）、決定0097の項目（プロパティの set、`ifnot` を使うキャストの代替、型名の `print`、ラムダが取り込むコレクション、入れ子のコレクションと decimal の配列、`readLine`・`sleep`・実行環境の定数・`set_error_handler`）、クラスのフィールドと `object` に入れた List・Set・Map（決定0100）です。ホストは Task の最後の失敗も読めます（決定0101）。`object` に入れた配列と、公開する関数の境界の文字列・スカラーの配列・decimal も使えます（決定0104）。文字列などの参照を使うモジュールには WasmGC に対応した実行環境（Node.js 22、Chrome 119 以降）が要り、pipe を使うモジュールにはさらに JSPI（Node.js 24、Chrome 137 以降）が要ります。残っている制限は、公開する関数の境界のその他の参照（オブジェクト・struct・コレクション・入れ子の配列）と、`shuffle`・AES・zip/tar（決定0093）です。詳しくは言語仕様と VM 仕様の直接WASMの注記を見てください。
 
 - AloeからWASMへの対応コアサブセットを拡張し、直接実行の範囲を広げる
 

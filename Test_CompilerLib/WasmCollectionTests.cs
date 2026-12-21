@@ -30,9 +30,5 @@ function total(values: int()): int { var acc = 0; foreach (v in values) { acc = 
     public void CollectionsMatchInVmAndDirectWasm(string body)
         => AssertTaskParity(CollectionTypes + "\nfunction main(args: string[]): int { " + body + " return 0; }");
 
-    // Collections in class fields and object work since decision 0100 (WasmLimitTests); arrays in object do not yet.
-    [TestCase("function main(args: string[]): int { let a: int[] = [1, 2]; let o: object = a; return 0; }", TestName = "WasmCollection_ArrayInObjectUnsupported")]
-    public void UnsupportedCollectionUsesAreRejected(string source)
-        => Assert.That(() => new AloeWasmCompiler().Compile(AloeBcCodec.Read(AloeBcCodec.Write(new AloeCompiler().CompileForWasm(source)))),
-            Throws.InstanceOf<NotSupportedException>().Or.InstanceOf<AloeCompileException>());
+    // Collections in class fields and object work since decision 0100, arrays in object since decision 0104 (WasmLimitTests).
 }

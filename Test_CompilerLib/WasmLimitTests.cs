@@ -194,4 +194,32 @@ function rows(n: int): int[][] { return [[n], [n, n]]; }
         Assert.That(string.Join("|", output), Is.EqualTo(expected));
         AssertTaskParity(source);
     }
+
+    private const string ArrayHolders = CollectionHolders + "enum Color { Red, Green }\n" +
+        "function takes(o: object): string { if (o is string[]) { return \"yes\"; } return \"no\"; }\n" +
+        "function gives(): object { let r: int[] = [4, 5]; return r; }\n";
+
+    // Decision 0104: arrays in object, as in the VM.
+    [TestCase("let a: int[] = [1, 2]; let o: object = a; print(o); print(o is int[]); print(o is float[]); let b: int[] = o as int[]; b[0] = 9; print(a[0]); print(o == a); print(a != o); let o2: object = a; print(o == o2); let c: int[] = [1, 2]; let o3: object = c; print(o == o3); print(o != o3);",
+        "int[]|true|false|9|true|false|true|false|true", TestName = "WasmLimit_IntArrayInObject")]
+    [TestCase("let s: string[] = [\"x\"]; let f: float[] = [1.5]; let bb: byte = to_byte(1); let y: byte[] = [bb]; let ch: char[] = ['q']; let bo: bool[] = [true]; let os: object[] = [s, f, y, ch, bo]; foreach (v in os) { print(v); } print(os[3] is char[]); print(os[3] is byte[]); let back: char[] = os[3] as char[]; print(back[0]);",
+        "string[]|float[]|byte[]|char[]|bool[]|true|false|q", TestName = "WasmLimit_ScalarArraysInObject")]
+    [TestCase("let d: decimal[] = [1.5:d]; let n: int[][] = [[1], [2, 3]]; let cs: C[] = [new C()]; let co: Color[] = [Color.Green]; let ob: object[] = [new Integer(1)]; let os: object[] = [d, n, cs, co, ob]; foreach (v in os) { print(v); } print(os[2] is C[]); print(os[2] is D[]); print(os[2] is object[]); print(os[3] is int[]); let nn: int[][] = os[1] as int[][]; print(nn[1][1]); let dd: decimal[] = os[0] as decimal[]; print(dd[0]); let cc: Color[] = os[3] as Color[]; print(cc[0]);",
+        "decimal[]|int[][]|C[]|Color[]|object[]|true|false|false|false|3|1.5|1", TestName = "WasmLimit_ReferenceArraysInObject")]
+    [TestCase("let s: string[] = [\"q\"]; print(takes(s)); let i: int[] = [1]; print(takes(i)); let g: object = gives(); print(g); let y: int[] = g as int[]; print(y[1]);",
+        "yes|no|int[]|5", TestName = "WasmLimit_ArraysThroughObjectParameters")]
+    [TestCase("let a: int[] = [1]; let o: object = a; let z: float[] = [0.5]; let f: float[] = o as float[] ifnot z; print(f[0]); let w: int[] = o as int[] ifnot throw; print(w[0]); try { let s: string[] = o as string[]; print(s[0]); } catch (e: InvalidCastException) { print(e.Message); } print(o is C); let n: object = new Integer(3); print(n is int[]);",
+        "0.5|1|Object is not a live reference compatible with the requested type.|false|false", TestName = "WasmLimit_ArrayCastsFromObject")]
+    [TestCase("let a: int[] = [3, 4]; var h = new Holder(a); print(h.V); let back: int[] = h.V as int[]; print(back[1]); let lo: object() = (h.V, new Integer(1)); print(lo[0] == a); print(lo[1] == a); let ol: object = lo; print(ol);",
+        "int[]|4|true|false|object()", TestName = "WasmLimit_ArraysInObjectFieldsAndLists")]
+    public void ArraysInObjectMatchVm(string body, string expected)
+    {
+        var source = ArrayHolders + "function main(args: string[]): int { " + body + " return 0; }";
+        var output = new List<string>();
+        var vm = QuietVm(new AloeCompiler().Compile(source));
+        vm.OutputWriter = output.Add;
+        vm.RunFromEntryPoint();
+        Assert.That(string.Join("|", output), Is.EqualTo(expected));
+        AssertTaskParity(source);
+    }
 }

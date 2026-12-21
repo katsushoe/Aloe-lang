@@ -35,6 +35,9 @@ public sealed partial class AloeWasmCompiler
         /// <summary>The helper index of aloe_string_new (aloe_string_set_char follows), or -1.</summary>
         public int StringBuilders { get; private init; } = -1;
 
+        /// <summary>Decision 0104: the host accessors of the boundary arrays and decimals, by export name.</summary>
+        public (string Name, int Helper)[] BoundaryExports { get; private init; } = Array.Empty<(string, int)>();
+
         public static Layout Create(Module module)
         {
             var layout = UsesExceptions(module) ? new(ExceptionGcTypeCount, CreateExceptionHelpers(), new ExceptionContext(module))
@@ -60,8 +63,11 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { Helpers = layout.Helpers.Concat(CreatePipeHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesErrorHandler(module)) // decision 0097 item 6
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateErrorHandlerHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
-            if (!NeedsStringBuilders(module, layout)) return layout;
-            return layout with { Helpers = layout.Helpers.Concat(StringBuilderHelpers).ToArray(), StringBuilders = layout.Helpers.Length };
+            if (NeedsStringBuilders(module, layout))
+                layout = layout with { Helpers = layout.Helpers.Concat(StringBuilderHelpers).ToArray(), StringBuilders = layout.Helpers.Length };
+            var boundary = CreateBoundaryHelpers(module, layout.Helpers.Length, out var boundaryExports); // decision 0104
+            return boundary.Length == 0 ? layout
+                : layout with { Helpers = layout.Helpers.Concat(boundary).ToArray(), BoundaryExports = boundaryExports };
         }
     }
 
@@ -494,14 +500,29 @@ public sealed partial class AloeWasmCompiler
         }
     }
 
-    /// <summary>Functions called by the host turn an uncaught exception into a trap, as in modules without exceptions.</summary>
-    private static int[] ExportWrappers(Module module, Layout layout) => layout.Exceptions == null
-        ? Array.Empty<int>()
-        : Enumerable.Range(0, module.Functions.Count).Where(i => !HasReferenceSignature(module.Functions[i]) && !IsExtern(module, i)).ToArray();
+    /// <summary>
+    /// Functions called by the host turn an uncaught exception into a trap, as in modules without exceptions. Decision
+    /// 0104: functions with reference parameters also trap on an invalid (null) argument.
+    /// </summary>
+    private static int[] ExportWrappers(Module module, Layout layout)
+        => Enumerable.Range(0, module.Functions.Count).Where(i => IsExportable(module.Functions[i]) && !IsExtern(module, i) &&
+            (layout.Exceptions != null || module.Functions[i].ParameterTypes.Any(IsReference))).ToArray();
 
     private static void EmitExportWrapper(Stream s, FunctionInfo function, int functionIndex)
     {
         s.WriteByte(0);
+        for (var parameter = 0; parameter < function.ParameterCount; parameter++)
+        {
+            if (!IsReference(function.ParameterTypes[parameter])) continue;
+            EmitLocal(s, 0x20, parameter); s.WriteByte(0xD1); // ref.is_null
+            s.Write(new byte[] { 0x04, 0x40, 0x00, 0x0B }); // if: unreachable
+        }
+        if (Exceptions(s) == null)
+        {
+            for (var parameter = 0; parameter < function.ParameterCount; parameter++) EmitLocal(s, 0x20, parameter);
+            s.WriteByte(0x10); WriteU32(s, (uint)functionIndex);
+            return;
+        }
         s.WriteByte(0x02); WriteValueType(s, NullableReference(RecordType)); // block
         s.WriteByte(0x1F); // try_table
         WriteValueType(s, function.ReturnType is { } result ? ToWasmValueType(result) : 0x40);

@@ -28,8 +28,9 @@ public sealed partial class AloeCompiler
         private void RequireWasmObjectCast(AloeToken token, ExprType operandType, string? operandName, string? targetName)
         {
             if (operandType != ExprType.Object || !IsWasmRecordType(operandName) ||
-                !IsWasmRecordType(targetName) && WasmCollectionName(ExprType.Object, targetName) == null)
-                throw Error(token, "Direct WASM supports reference type tests and casts only between class, interface, object, box, List, Set and Map types.");
+                !IsWasmRecordType(targetName) && WasmCollectionName(ExprType.Object, targetName) == null &&
+                !(targetName?.EndsWith("[]", StringComparison.Ordinal) == true && IsWasmElementArray(targetName))) // decision 0104
+                throw Error(token, "Direct WASM supports reference type tests and casts only between class, interface, object, box, array, List, Set and Map types.");
         }
 
         /// <summary>

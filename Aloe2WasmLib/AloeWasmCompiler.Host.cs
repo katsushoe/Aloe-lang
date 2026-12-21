@@ -321,7 +321,7 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesReadLine(Module module) => module.Code.Any(i => IsSyscall(i, EnumSyscall.HostReadLine));
 
     private static bool NeedsStringBuilders(Module module, Layout layout)
-        => UsesReadLine(module) ||
+        => UsesReadLine(module) || BoundaryKinds(module).Overlaps(new[] { EnumValueKind.String, EnumValueKind.StringArray }) || // decision 0104
            Enumerable.Range(0, module.Functions.Count).Any(i => TryReadExtern(module, i, out _, out var signature) &&
             (signature[^1] == 's' || layout.Exceptions != null));
 
