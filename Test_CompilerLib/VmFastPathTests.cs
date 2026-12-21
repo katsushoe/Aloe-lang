@@ -199,6 +199,149 @@ function main(args: string[]): int {
         Assert.That(error, Is.Null);
     }
 
+    [TestCase("items[i].x + items[i].vx * dt", "0.5", "2.5")]
+    [TestCase("items[i].x - items[i].vx * dt", "0.5", "0.5")]
+    [TestCase("items[i].x + items[i].vx * 0.25", "0.5", "2")]
+    [TestCase("items[i].x + items[i].hits * dt", "0.5", "2")]
+    [TestCase("items[i].x + items[i + 1].vx * dt", "0.5", "2.5")]
+    [TestCase("items[i].x + other[i].vx * dt", "0.5", "2.5")]
+    [TestCase("items[i].hits + items[i].hits * 3", "0.5", "4")]
+    [TestCase("items[i].x - 0.25", "0.5", "1.25")]
+    [TestCase("items[i].x * dt", "0.5", "0.75")]
+    [TestCase("items[i].hits + 41", "0.5", "42")]
+    [TestCase("items[i].vx / items[i].vx - dt", "0.5", "0.5")]
+    [TestCase("dt * dt + dt * dt", "0.5", "0.5")]
+    [TestCase("dt * dt - i * i", "0.5", "-0.75")]
+    [TestCase("i * i + i * i", "0.5", "2")]
+    public void ElementMultiplyAdd_MatchesTheCommands(string expression, string dt, string expected)
+    {
+        var (output, error) = RunBoth(MultiplyAddProgram(expression, dt, "1"));
+        Assert.That(error, Is.Null);
+        // The value is stored once and used inside a larger expression once.
+        Assert.That(output, Is.EqualTo(new[] { expected, "true" }).IgnoreCase);
+    }
+
+    [TestCase("items[i].x + items[i].vx * dt", Huge, "1", "overflow")]
+    [TestCase("items[i].small + items[i].small * dt", Small, "1", "underflow")]
+    [TestCase("items[i].x + items[i].vx * dt", "0.5", "3", "Array index must be an int within 0..Length-1.")]
+    [TestCase("items[i].x + items[i].vx * dt", "0.5", "-1", "Array index must be an int within 0..Length-1.")]
+    [TestCase("items[i].top + items[i].hits * 1", "0.5", "1", "overflow")]
+    [TestCase("items[i].top + 1", "0.5", "1", "overflow")]
+    [TestCase("items[i].x / 0.0", "0.5", "1", "Division by zero")]
+    [TestCase("items[i].x - 1.0", "0.5", "3", "Array index must be an int within 0..Length-1.")]
+    [TestCase("i * i + dt * dt", Huge, "1", "overflow")]
+    [TestCase("i * i + dt * dt", Small, "1", "underflow")]
+    public void ElementMultiplyAdd_ReportsTheSameErrors(string expression, string dt, string index, string message)
+    {
+        var (output, error) = RunBoth(MultiplyAddProgram(expression, dt, index));
+        Assert.That(output, Is.Empty);
+        Assert.That(error, Does.Contain(message).IgnoreCase);
+    }
+
+    private static string MultiplyAddProgram(string expression, string dt, string index) => $$"""
+struct Item { field x: float; field vx: float; field small: float; field hits: int; field top: int; }
+function make(n: int): Item() {
+    let items: Item() = ();
+    var i = 0;
+    while (i < n) { items.Add(Item { x: i * 1.5, vx: 2.0, small: {{Small}}, hits: i, top: 2147483647 }); i = i + 1; }
+    return items;
+}
+function main(args: string[]): int {
+    let items: Item() = make(3);
+    let other: Item() = make(3);
+    let dt: float = {{dt}};
+    let i: int = {{index}};
+    var r = {{expression}};
+    print(r);
+    print(1 + ({{expression}}) == 1 + r and other[0].hits == 0);
+    return 0;
+}
+""";
+
+    [TestCase("items[i].x = v", "1", "7.5", null)]
+    [TestCase("items[i].x = 4.0", "1", "4", null)]
+    [TestCase("items[i].x = v * 2.0", "1", "15", null)]
+    [TestCase("items[i + 1].x = v", "0", "7.5", null)]
+    [TestCase("items[i].x = v", "3", "", "Array index must be an int within 0..Length-1.")]
+    [TestCase("items[i].x = v", "-1", "", "Array index must be an int within 0..Length-1.")]
+    public void ElementFieldSet_MatchesTheCommands(string assignment, string index, string expected, string? message)
+    {
+        var (output, error) = RunBoth(Bullets + $$"""
+function main(args: string[]): int {
+    let items: Bullet() = make(3);
+    let alias: Bullet() = items;
+    let before: Bullet = items[1];
+    let v: float = 7.5;
+    let i: int = {{index}};
+    var round = 0;
+    while (round < 2) { {{assignment}}; items[round].hits = round; items[round].on = true; round = round + 1; }
+    print(alias[1].x); print(before.x); print(alias[1].hits); print(alias[1].on); print(before.on); print(alias[2].x);
+    return 0;
+}
+""");
+        if (message == null)
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(output, Is.EqualTo(new[] { expected, "1.5", "1", "true", "false", "3" }).IgnoreCase);
+        }
+        else
+        {
+            Assert.That(output, Is.Empty);
+            Assert.That(error, Does.Contain(message));
+        }
+    }
+
+    [Test]
+    public void LoopAndIfTests_MatchTheCommands()
+    {
+        var (output, error) = RunBoth("""
+function classify(n: int, limit: float): string {
+    if (n * 1.0 < limit) { return "low"; }
+    if (n == 7) { return "seven"; } else { if (n > 8) { return "high"; } }
+    return "mid";
+}
+function main(args: string[]): int {
+    var i = 0; var total = 0; var nested = 0;
+    while (i < 10) {
+        i = i + 1;
+        if (i == 3) { continue; }
+        if (i > 8) { break; }
+        var j = 0;
+        while (j < i) { if (j == 4) { break; } nested = nested + 1; j = j + 1; }
+        try { if (i == 5) { total = total + 1 / (i - 5); } total = total + i; }
+        catch (e: ZeroDivisionException) { total = total + 100; }
+    }
+    print(i); print(total); print(nested);
+    var k = 6;
+    while (k < 10) { print(classify(k, 6.5)); k = k + 1; }
+    var x = 0.5;
+    while (x * x < 4.0) { x = x + 0.5; }
+    print(x);
+    while (i < 0) { print("never"); i = i + 1; }
+    let dx: float = 3.0; let dy: float = 4.0;
+    if (dx * dx + dy * dy < 25.0) { print("inside"); } else { print("outside"); }
+    if (dx * dx - dy * dy < 0.0) { print("negative"); }
+    return 0;
+}
+""");
+        Assert.That(error, Is.Null);
+        Assert.That(output, Is.EqualTo(new[] { "9", "128", "23", "low", "seven", "mid", "high", "2", "outside", "negative" }));
+    }
+
+    [Test]
+    public void ErrorInALoopStep_MatchesTheCommands()
+    {
+        var (output, error) = RunBoth("""
+function main(args: string[]): int {
+    var i = 2147483646;
+    while (i > 0) { print(i); i = i + 1; }
+    return 0;
+}
+""");
+        Assert.That(output, Is.EqualTo(new[] { "2147483646", "2147483647" }));
+        Assert.That(error, Does.Contain("overflow").IgnoreCase);
+    }
+
     [Test]
     public void ErrorInsideTry_IsCaughtWithTheRightStackAndLocals()
     {

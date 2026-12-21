@@ -141,12 +141,26 @@ namespace Aloe.RuntimeLib
             }
         }
 
+        // Decision 0103: loops read and write the same collection many times. Used under _gate; Remove clears it.
+        private long _lastElementsId;
+        private AloeObjectTableEntry? _lastElements;
+
+        private bool TryFindElements(long objectId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AloeObjectTableEntry? entry)
+        {
+            entry = _lastElements;
+            if (entry != null && _lastElementsId == objectId) return true;
+            if (!_objects.TryGetValue(objectId, out entry)) return false;
+            _lastElementsId = objectId;
+            _lastElements = entry;
+            return true;
+        }
+
         /// <summary>Reads an element for the VM's fast path: false when the object, its classification, the index or the value needs the full path (decision 0102).</summary>
         internal bool TryReadElement(long objectId, long index, out AloeValue value)
         {
             lock (_gate)
             {
-                if (_objects.TryGetValue(objectId, out var entry) && entry.ElementType is { } type &&
+                if (TryFindElements(objectId, out var entry) && entry.ElementType is { } type &&
                     (ulong)index < (ulong)entry.FieldCount)
                 {
                     value = entry.GetCurrentField((int)index, allowUninitialized: true);
@@ -162,13 +176,35 @@ namespace Aloe.RuntimeLib
         {
             lock (_gate)
             {
-                if (!_objects.TryGetValue(objectId, out var entry) || entry.ElementType is not { } type ||
+                if (!TryFindElements(objectId, out var entry) || entry.ElementType is not { } type ||
                     (ulong)index >= (ulong)entry.FieldCount || !type.AllowsDirectWrite(in value))
                     return false;
                 entry.SetCurrentField((int)index, value);
                 _lifetimeVersion++;
                 return true;
             }
+        }
+
+        /// <summary>Replaces one struct field of an element under one lock; false, with nothing changed, when the access needs the full path (decision 0103).</summary>
+        internal bool TryReplaceElementField(long objectId, long index, int field, in AloeValue value, out AloeValue element)
+        {
+            lock (_gate)
+            {
+                if (TryFindElements(objectId, out var entry) && entry.ElementType is { } type &&
+                    (ulong)index < (ulong)entry.FieldCount)
+                {
+                    var current = entry.GetCurrentField((int)index, allowUninitialized: true);
+                    if (type.AllowsDirectRead(in current) && AloeVm.TrySetStructField(in current, field, in value, out element) &&
+                        type.AllowsDirectWrite(in element))
+                    {
+                        entry.SetCurrentField((int)index, element);
+                        _lifetimeVersion++;
+                        return true;
+                    }
+                }
+            }
+            element = default;
+            return false;
         }
 
         internal void ResizeCollection(long objectId, IReadOnlyList<AloeValue> values)
@@ -378,6 +414,7 @@ namespace Aloe.RuntimeLib
             var entry = GetEntry(objectId);
             GetBank(entry.BankId).Release(entry.StartSlot, entry.SlotCount);
             _objects.Remove(objectId);
+            if (_lastElementsId == objectId) (_lastElementsId, _lastElements) = (0, null);
             _referenceGraphVersion++;
             _lifetimeVersion++;
             }
