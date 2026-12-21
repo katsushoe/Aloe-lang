@@ -141,6 +141,36 @@ namespace Aloe.RuntimeLib
             }
         }
 
+        /// <summary>Reads an element for the VM's fast path: false when the object, its classification, the index or the value needs the full path (decision 0102).</summary>
+        internal bool TryReadElement(long objectId, long index, out AloeValue value)
+        {
+            lock (_gate)
+            {
+                if (_objects.TryGetValue(objectId, out var entry) && entry.ElementType is { } type &&
+                    (ulong)index < (ulong)entry.FieldCount)
+                {
+                    value = entry.GetCurrentField((int)index, allowUninitialized: true);
+                    return type.AllowsDirectRead(in value);
+                }
+            }
+            value = default;
+            return false;
+        }
+
+        /// <summary>SetField for element types that are never Objects; false, with nothing changed, when the write needs the full path (decision 0102).</summary>
+        internal bool TryWriteElement(long objectId, long index, in AloeValue value)
+        {
+            lock (_gate)
+            {
+                if (!_objects.TryGetValue(objectId, out var entry) || entry.ElementType is not { } type ||
+                    (ulong)index >= (ulong)entry.FieldCount || !type.AllowsDirectWrite(in value))
+                    return false;
+                entry.SetCurrentField((int)index, value);
+                _lifetimeVersion++;
+                return true;
+            }
+        }
+
         internal void ResizeCollection(long objectId, IReadOnlyList<AloeValue> values)
         {
             lock (_gate)
@@ -457,6 +487,8 @@ namespace Aloe.RuntimeLib
         public int AllocatedBytes => SlotCount * AloeHeap.HeapSlotSize;
         public int FieldCount => _fields.Length;
         public string? TypeName { get; }
+        /// <summary>What TypeName means for element access, kept by the VM after the first access (decision 0102).</summary>
+        internal HeapElementType? ElementType { get; set; }
         public long ReferenceGroupId { get; internal set; }
         public bool ReferenceDirty { get; internal set; } = true;
         public IReadOnlyDictionary<long, int> OutgoingReferences => _outgoingReferences;

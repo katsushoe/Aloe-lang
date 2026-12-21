@@ -18,6 +18,13 @@ public sealed class AloeStructValue
         foreach (var field in _fields) ValidateField(field);
     }
 
+    // The fields are already validated and owned by the new snapshot (decision 0102).
+    private AloeStructValue(string typeName, AloeValue[] ownedFields)
+    {
+        TypeName = typeName;
+        _fields = ownedFields;
+    }
+
     /// <summary>The nominal source type name.</summary>
     public string TypeName { get; }
 
@@ -39,9 +46,10 @@ public sealed class AloeStructValue
         if (previous.Kind != value.Kind ||
             (previous.Kind == EnumValueKind.Struct && previous.AsStruct.TypeName != value.AsStruct.TypeName))
             throw new VmException("Struct field replacement must preserve its value type.");
-        var fields = (AloeValue[])_fields.Clone();
+        var fields = new AloeValue[_fields.Length];
+        Array.Copy(_fields, fields, fields.Length);
         fields[index] = value;
-        return new AloeStructValue(TypeName, fields);
+        return new AloeStructValue(TypeName, ownedFields: fields);
     }
 
     private static void ValidateField(AloeValue value)
