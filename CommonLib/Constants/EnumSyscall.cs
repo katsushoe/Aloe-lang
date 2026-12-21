@@ -243,6 +243,10 @@ namespace Aloe.CommonLib.Constants
         /// <summary>Decision 0097 item 3: pop a type name and a reference or struct value; push the text print shows for it.
         /// An invalid reference gives "null", an empty type name the runtime type name of the object.</summary>
         TypeNameText = 90,
+        /// <summary>Decision 0104: pop an array's runtime name prefixed with "array:" and leave the array below it, which
+        /// becomes an object. Only code compiled for direct WASM uses it; there the array is wrapped in a record whose
+        /// element 0 is that name, so print and the casts see the array's type. The VM keeps the reference unchanged.</summary>
+        ArrayToObject = 91,
 
         // 将来拡張:
         // WriteStderr = 2,

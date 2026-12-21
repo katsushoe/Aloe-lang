@@ -458,7 +458,14 @@ public sealed partial class AloeWasmCompiler
                 Get(s, 0); EmitGc(s, 0x16, FloatBoxType); EmitGc(s, 0x02, FloatBoxType, 0);
                 Get(s, 1); EmitGc(s, 0x16, FloatBoxType); EmitGc(s, 0x02, FloatBoxType, 0); s.WriteByte(0x5B); // f32.eq
                 s.WriteByte(0x05);
-                Get(s, 0); EmitGc(s, 0x17, EqRef); Get(s, 1); EmitGc(s, 0x17, EqRef); s.WriteByte(0xD3); // ref.eq
+                if (context.Objects is { ArrayBox: >= 0 } objects) // decision 0104: an array in object is the array it wraps
+                {
+                    Get(s, 0); Get(s, 1); EmitHelperCall(s, context.FirstHelper + objects.FirstHelper, objects.ArrayBox + 1);
+                }
+                else
+                {
+                    Get(s, 0); EmitGc(s, 0x17, EqRef); Get(s, 1); EmitGc(s, 0x17, EqRef); s.WriteByte(0xD3); // ref.eq
+                }
                 s.WriteByte(0x0B); s.WriteByte(0x0B); s.WriteByte(0x0B);
             }),
             (new[] { record, I32, I32, AnyRef, I32 }, I32, s => // IndexOfHelper: items, count, step, value, kind -> index or -1

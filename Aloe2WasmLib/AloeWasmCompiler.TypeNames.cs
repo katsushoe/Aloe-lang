@@ -51,11 +51,13 @@ public sealed partial class AloeWasmCompiler
             }
             // A List, Set or Map stored in object prints its source type, as in the VM (element 0 is its runtime name).
             var collections = s_collections?.Select(c => c.Name).ToArray() ?? Array.Empty<string>();
+            // Decision 0104: so does an array, whose record is named "array:" and its runtime name.
+            collections = collections.Concat(RequireExceptions(s).Objects?.ArrayBoxNames ?? Array.Empty<string>()).ToArray();
             foreach (var collection in collections)
             {
                 EmitClassNameTest(s, scratchRecord, new[] { collection });
                 EmitStringIf(s);
-                EmitShortString(s, SourceTypeName(collection));
+                EmitShortString(s, SourceTypeName(collection.StartsWith("array:", StringComparison.Ordinal) ? collection[6..] : collection));
                 s.WriteByte(0x05);
             }
             EmitLocal(s, 0x20, scratchRecord); EmitI32(s, 0); EmitGc(s, 0x0B, RecordType); EmitGc(s, 0x17, StringType);

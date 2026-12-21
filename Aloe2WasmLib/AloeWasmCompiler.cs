@@ -181,10 +181,10 @@ public sealed partial class AloeWasmCompiler
         var exports = new List<(string Name, int Index)>();
         var used = new HashSet<string>(StringComparer.Ordinal);
         var wrappers = ExportWrappers(module, layout);
-        int Exported(int function) => layout.Exceptions == null ? function
-            : layout.Exceptions.Pipes is { } pipes && function == module.EntryPointIndex
+        int Exported(int function) => layout.Exceptions?.Pipes is { } pipes && function == module.EntryPointIndex
                 ? module.Functions.Count + pipes.Main
-            : module.Functions.Count + layout.Helpers.Length + Array.IndexOf(wrappers, function);
+            : Array.IndexOf(wrappers, function) is >= 0 and var wrapper ? module.Functions.Count + layout.Helpers.Length + wrapper
+            : function;
         if (layout.Exceptions?.Pipes is { } scheduler) // decision 0093: the host starts filter contexts through this export
         {
             used.Add("aloe_pipe_context"); exports.Add(("aloe_pipe_context", module.Functions.Count + scheduler.Entry));
@@ -194,7 +194,9 @@ public sealed partial class AloeWasmCompiler
             used.Add("aloe_task_failure_id"); exports.Add(("aloe_task_failure_id", module.Functions.Count + tasks.FailureId));
             used.Add("aloe_task_failure_text"); exports.Add(("aloe_task_failure_text", module.Functions.Count + tasks.FailureText));
         }
-        if (printImports.Any(import => import.TakesStrings) || layout.Exceptions?.Tasks != null)
+        var boundary = BoundaryKinds(module); // decision 0104
+        if (printImports.Any(import => import.TakesStrings) || layout.Exceptions?.Tasks != null ||
+            boundary.Contains(EnumValueKind.String) || boundary.Contains(EnumValueKind.StringArray))
         {
             // Host accessors for the opaque string references passed to imports.
             used.Add("aloe_string_length"); exports.Add(("aloe_string_length", module.Functions.Count + LengthHelper));
@@ -206,9 +208,12 @@ public sealed partial class AloeWasmCompiler
             used.Add("aloe_string_new"); exports.Add(("aloe_string_new", module.Functions.Count + layout.StringBuilders));
             used.Add("aloe_string_set_char"); exports.Add(("aloe_string_set_char", module.Functions.Count + layout.StringBuilders + 1));
         }
+        foreach (var (name, helper) in layout.BoundaryExports)
+            if (used.Add(name)) exports.Add((name, module.Functions.Count + helper));
         for (var i = 0; i < module.Functions.Count; i++)
         {
-            if (HasReferenceSignature(module.Functions[i]) || IsExtern(module, i)) continue; // the host boundary stays scalar-only
+            // Decision 0104: strings, scalar arrays and decimals cross the boundary; other references do not.
+            if (!IsExportable(module.Functions[i]) || IsExtern(module, i)) continue;
             var name = string.IsNullOrWhiteSpace(module.Functions[i].Name) ? $"fn{i}" : module.Functions[i].Name;
             if (used.Add(name)) exports.Add((name, Exported(i)));
         }

@@ -4774,6 +4774,15 @@ namespace Aloe.CompilerLib
                     !string.Equals(expectedClassName, actualClassName, StringComparison.Ordinal))
                     throw Error(token, $"Value type mismatch: expected {expectedClassName}, found {actualClassName ?? "unknown type"}.");
 
+                // Decision 0104: an array stored in object is wrapped in a record named by its runtime type.
+                if (_forWasm && expected == ExprType.Object && expectedClassName == null &&
+                    actualClassName?.EndsWith("[]", StringComparison.Ordinal) == true && IsWasmElementArray(actualClassName))
+                {
+                    Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString("array:" + RuntimeArrayName(actualClassName))));
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayToObject);
+                    return;
+                }
+
                 // Decision 0091 (13c-1): in direct WASM, object holds class objects and boxes, which are records.
                 // Lists, Sets and Maps are records too and may be stored in object.
                 if (_forWasm && expected == ExprType.Object && expectedClassName == null && !IsWasmRecordType(actualClassName) &&

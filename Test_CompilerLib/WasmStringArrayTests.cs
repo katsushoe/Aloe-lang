@@ -96,11 +96,17 @@ result = { output, value, exports: Object.keys(instance.exports) };
     }
 
     [Test]
-    public void OnlyScalarFunctionsAndStringAccessorsAreExported()
+    public void FunctionsWithStringsAndArraysAndTheirAccessorsAreExported()
     {
+        // Decision 0104: strings and scalar arrays cross the boundary, with the accessors of the kinds the signatures use.
         using var actual = RunNode(new AloeCompiler().CompileForWasm(Program("print(\"a\");")), Host);
         Assert.That(actual.RootElement.GetProperty("exports").EnumerateArray().Select(v => v.GetString()),
-            Is.EquivalentTo(new[] { "aloe_string_length", "aloe_string_char", "main", "_start" }));
+            Is.EquivalentTo(new[]
+            {
+                "aloe_string_length", "aloe_string_char", "aloe_string_new", "aloe_string_set_char", "aloe_array_length",
+                "aloe_int_array_new", "aloe_int_array_get", "aloe_int_array_set", "aloe_float_array_new", "aloe_float_array_get",
+                "aloe_float_array_set", "glue", "make", "touch", "total", "first", "main", "_start"
+            }));
     }
 
     [Test]

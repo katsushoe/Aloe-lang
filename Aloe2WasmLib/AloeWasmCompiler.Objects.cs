@@ -24,7 +24,7 @@ public sealed partial class AloeWasmCompiler
         (int)EnumSyscall.InstancePropertyGet, (int)EnumSyscall.StaticStateInit, (int)EnumSyscall.StaticFieldGet,
         (int)EnumSyscall.StaticFieldSet, (int)EnumSyscall.StaticMemberInvoke, (int)EnumSyscall.ObjectCast,
         (int)EnumSyscall.ObjectTryCast, (int)EnumSyscall.LockEnter, (int)EnumSyscall.LockExit,
-        (int)EnumSyscall.FunctionValueCall, (int)EnumSyscall.FunctionValueCallWithOwner
+        (int)EnumSyscall.FunctionValueCall, (int)EnumSyscall.FunctionValueCallWithOwner, (int)EnumSyscall.ArrayToObject
     };
 
     // ReferenceRequireLive also checks arrays, which need no object support; an object always appears in some function type.
@@ -55,6 +55,13 @@ public sealed partial class AloeWasmCompiler
         public Dictionary<string, int> StaticGlobals { get; } = new(StringComparer.Ordinal);
 
         public int GlobalCount { get; set; } = 1;
+
+        /// <summary>Decision 0104: the helper that wraps an array stored in object (relative to FirstHelper; the identity
+        /// comparison follows it), or -1 when no array is stored in object.</summary>
+        public int ArrayBox { get; set; } = -1;
+
+        /// <summary>Decision 0104: the record names of the arrays stored in object ("array:" and the runtime name).</summary>
+        public string[] ArrayBoxNames { get; set; } = Array.Empty<string>();
 
         /// <summary>Globals that are not static fields: their value type and initial i64 (decision 0090).</summary>
         public Dictionary<int, (int Type, long Initial)> TypedGlobals { get; } = new();
@@ -123,6 +130,30 @@ public sealed partial class AloeWasmCompiler
                 s.Write(new byte[] { 0x04, 0x40 }); EmitFailure(s, InvalidLockTarget); s.WriteByte(0x0B);
             })
         };
+        objects.ArrayBoxNames = Enumerable.Range(1, Math.Max(0, module.Code.Count - 1))
+            .Where(ip => IsSyscall(module.Code[ip], EnumSyscall.ArrayToObject))
+            .Select(ip => module.Constants[module.Code[ip - 1].Operand0].AsString).Distinct(StringComparer.Ordinal).ToArray();
+        if (objects.ArrayBoxNames.Length > 0)
+        {
+            objects.ArrayBox = helpers.Count;
+            helpers.Add((new[] { AnyRef, text }, record, s => // decision 0104: an array stored in object, as [name, array]
+            {
+                s.WriteByte(0);
+                EmitLocal(s, 0x20, 0); s.WriteByte(0xD1); // ref.is_null: an invalid array stays invalid
+                s.WriteByte(0x04); WriteValueType(s, record);
+                s.Write(new byte[] { 0xD0, (byte)RecordType });
+                s.WriteByte(0x05);
+                EmitLocal(s, 0x20, 1); EmitLocal(s, 0x20, 0); EmitGc(s, 0x08, RecordType, 2); // array.new_fixed
+                s.WriteByte(0x0B);
+            }));
+            helpers.Add((new[] { AnyRef, AnyRef }, I32, s => // decision 0104: == by identity, an array in object being the array
+            {
+                WriteU32(s, 1); WriteU32(s, 1); WriteValueType(s, text); // local 2: the record name
+                EmitArrayOfBox(s, 0); EmitGc(s, 0x17, EqRef);
+                EmitArrayOfBox(s, 1); EmitGc(s, 0x17, EqRef);
+                s.WriteByte(0xD3); // ref.eq
+            }));
+        }
         for (var ip = 2; ip < module.Code.Count; ip++)
         {
             if (!IsSyscall(module.Code[ip], EnumSyscall.InstanceDispatchCall) && !IsSyscall(module.Code[ip], EnumSyscall.InterfacePropertyDispatch)) continue;
@@ -157,6 +188,33 @@ public sealed partial class AloeWasmCompiler
             objects.GlobalCount += ConstantInt(module, module.Code[ip - 1]);
         }
         return helpers.ToArray();
+    }
+
+    /// <summary>
+    /// Decision 0104: pushes the value of the anyref local, or the array it wraps when it is the record of an array
+    /// stored in object (two elements, element 0 a name starting with "array:", which no class, box or collection
+    /// name does). Uses local 2 for the name.
+    /// </summary>
+    private static void EmitArrayOfBox(Stream s, int local)
+    {
+        s.Write(new byte[] { 0x02, AnyRef }); // block (result anyref)
+        EmitLocal(s, 0x20, local);
+        EmitLocal(s, 0x20, local); EmitGc(s, 0x14, RecordType); s.WriteByte(0x45); s.Write(new byte[] { 0x0D, 0x00 }); // not a record
+        EmitLocal(s, 0x20, local); EmitGc(s, 0x16, RecordType); EmitGc(s, 0x0F); EmitI32(s, 2); s.WriteByte(0x47);
+        s.Write(new byte[] { 0x0D, 0x00 }); // array.len != 2
+        EmitLocal(s, 0x20, local); EmitGc(s, 0x16, RecordType); EmitI32(s, 0); EmitGc(s, 0x0B, RecordType);
+        EmitGc(s, 0x14, StringType); s.WriteByte(0x45); s.Write(new byte[] { 0x0D, 0x00 }); // element 0 is no string
+        EmitLocal(s, 0x20, local); EmitGc(s, 0x16, RecordType); EmitI32(s, 0); EmitGc(s, 0x0B, RecordType);
+        EmitGc(s, 0x16, StringType); EmitLocal(s, 0x21, 2);
+        EmitLocal(s, 0x20, 2); EmitGc(s, 0x0F); EmitI32(s, 6); s.WriteByte(0x49); s.Write(new byte[] { 0x0D, 0x00 }); // shorter than "array:"
+        for (var i = 0; i < 6; i++)
+        {
+            EmitLocal(s, 0x20, 2); EmitI32(s, i); EmitGc(s, 0x0D, StringType); // array.get_u
+            EmitI32(s, "array:"[i]); s.WriteByte(0x47); s.Write(new byte[] { 0x0D, 0x00 });
+        }
+        s.WriteByte(0x1A); // drop the record
+        EmitLocal(s, 0x20, local); EmitGc(s, 0x16, RecordType); EmitI32(s, 1); EmitGc(s, 0x0B, RecordType);
+        s.WriteByte(0x0B);
     }
 
     private static void WriteGlobalSection(Stream s, ObjectContext? objects)
@@ -217,16 +275,25 @@ public sealed partial class AloeWasmCompiler
     {
         if (ip + 1 >= end || module.Code[ip + 1] is not { Opcode: EnumOpcode.Syscall } next ||
             next.Operand0 is not ((int)EnumSyscall.ObjectCast or (int)EnumSyscall.ObjectTryCast) ||
-            stack.Count == 0 || stack.Peek() != EnumValueKind.Object && !IsCollection(stack.Peek())) return false; // an ifnot fallback may be a List
+            stack.Count == 0) return false;
         var descriptor = module.Constants[module.Code[ip].Operand0].AsString;
         // A List or Set target is "array:" and its runtime name, a Map target its runtime name; the record's element 0 is that name.
         var collection = CollectionCastTarget(descriptor);
+        // Decision 0104: an array target is "array:" and the array's runtime name, which is also the name of its record in object.
+        var array = collection == null && descriptor.StartsWith("array:", StringComparison.Ordinal) ? ArrayKind(descriptor[6..]) : (EnumValueKind?)null;
+        if (array != null && stack.Peek() == array) // the ifnot fallback, which already has the target type
+        {
+            if (next.Operand0 == (int)EnumSyscall.ObjectTryCast) { EmitI32(s, 1); stack.Push(EnumValueKind.Bool); }
+            return true;
+        }
+        if (stack.Peek() != EnumValueKind.Object && !IsCollection(stack.Peek())) return false; // an ifnot fallback may be a List
         var names = descriptor == "object" ? null
             : descriptor.StartsWith("class:", StringComparison.Ordinal) ? descriptor[6..].Split('|')
             : descriptor.StartsWith("box:", StringComparison.Ordinal) ? new[] { descriptor } // decision 0091
             : collection != null ? new[] { collection }
+            : array != null ? new[] { descriptor }
             : throw new NotSupportedException($"Direct WASM does not support the cast target '{descriptor}'.");
-        var result = collection != null ? CollectionKind(collection) : EnumValueKind.Object;
+        var result = collection != null ? CollectionKind(collection) : array ?? EnumValueKind.Object;
         stack.Pop();
         EmitLocal(s, 0x21, scratchRecord);
         void Test()
@@ -236,7 +303,29 @@ public sealed partial class AloeWasmCompiler
             if (names == null) EmitI32(s, 1); else EmitClassNameTest(s, scratchRecord, names);
             s.WriteByte(0x0B);
         }
-        if (next.Operand0 == (int)EnumSyscall.ObjectTryCast)
+        void Unwrap() // decision 0104: the array in the record
+        {
+            EmitLocal(s, 0x20, scratchRecord); EmitI32(s, 1); EmitGc(s, 0x0B, RecordType); EmitGc(s, 0x17, ArrayType(array!.Value));
+        }
+        if (array != null && next.Operand0 == (int)EnumSyscall.ObjectTryCast)
+        {
+            Test();
+            s.WriteByte(0x04); WriteValueType(s, NullableReference(ArrayType(array.Value)));
+            Unwrap();
+            s.WriteByte(0x05); s.Write(new byte[] { 0xD0, (byte)ArrayType(array.Value) }); s.WriteByte(0x0B);
+            Test();
+            stack.Push(result);
+            stack.Push(EnumValueKind.Bool);
+        }
+        else if (array != null)
+        {
+            Test();
+            s.WriteByte(0x45); // i32.eqz
+            EmitTrapIf(s, InvalidObjectCast);
+            Unwrap();
+            stack.Push(result);
+        }
+        else if (next.Operand0 == (int)EnumSyscall.ObjectTryCast)
         {
             EmitLocal(s, 0x20, scratchRecord);
             s.Write(new byte[] { 0xD0, (byte)RecordType }); // ref.null record
@@ -311,6 +400,12 @@ public sealed partial class AloeWasmCompiler
             case EnumSyscall.ReferenceRequireLive:
                 RequirePop(stack, EnumValueKind.Object, "ReferenceRequireLive");
                 EmitHelperCall(s, first, RequireLiveHelper);
+                stack.Push(EnumValueKind.Object);
+                return true;
+            case EnumSyscall.ArrayToObject: // decision 0104: [name, array]
+                RequirePop(stack, EnumValueKind.String, "ArrayToObject");
+                if (stack.Count == 0 || !IsArray(stack.Pop())) throw new NotSupportedException("ArrayToObject requires an array.");
+                EmitHelperCall(s, first, objects.ArrayBox);
                 stack.Push(EnumValueKind.Object);
                 return true;
             case EnumSyscall.LockEnter:

@@ -361,8 +361,12 @@ public sealed partial class AloeWasmCompiler
         var other = stack.Peek() == EnumValueKind.Null ? stack.Peek() : stack.ElementAt(1);
         // An object and a List, Set or Map are the same record type, so == compares them by identity too.
         static bool IsRecord(EnumValueKind k) => k == EnumValueKind.Object || IsCollection(k);
+        // Decision 0104: an object and an array compare by identity, an array in object being the array it wraps.
+        var objects = Exceptions(s)?.Objects is { ArrayBox: >= 0 } boxes ? boxes : null;
+        var arrayBoxes = objects != null && (kind == EnumValueKind.Object || other == EnumValueKind.Object);
         if (!IsReference(kind) || kind == EnumValueKind.Struct ||
-            other != kind && other != EnumValueKind.Null && !(IsRecord(kind) && IsRecord(other))) return false;
+            other != kind && other != EnumValueKind.Null && !(IsRecord(kind) && IsRecord(other)) &&
+            !(arrayBoxes && (IsArray(kind) || IsArray(other)))) return false;
         if (opcode == EnumOpcode.Add && kind == EnumValueKind.String && other == kind)
         {
             stack.Pop(); // both operands become one string
@@ -372,6 +376,7 @@ public sealed partial class AloeWasmCompiler
         if (opcode is not (EnumOpcode.CmpEq or EnumOpcode.CmpNe)) return false;
         stack.Pop(); stack.Pop();
         if (kind == EnumValueKind.String && other != EnumValueKind.Null) EmitHelperCall(s, firstHelper, EqualHelper);
+        else if (arrayBoxes) EmitHelperCall(s, RequireExceptions(s).FirstHelper + objects!.FirstHelper, objects.ArrayBox + 1);
         else s.WriteByte(0xD3); // ref.eq
         if (opcode == EnumOpcode.CmpNe) s.WriteByte(0x45); // i32.eqz
         stack.Push(EnumValueKind.Bool);

@@ -1544,6 +1544,9 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.TypeNameText:
                     PushTypeNameText();
                     break;
+                case EnumSyscall.ArrayToObject: // decision 0104: the array reference already is an object here
+                    Pop();
+                    break;
 
                 case EnumSyscall.Print:
                     {
