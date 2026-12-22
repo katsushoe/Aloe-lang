@@ -160,7 +160,7 @@ public sealed partial class AloeWasmCompiler
             var descriptorIndex = ConstantInt(module, module.Code[ip - 2]);
             if (objects.Dispatchers.ContainsKey(descriptorIndex)) continue;
             var entries = DispatchEntries(module.Constants[descriptorIndex].AsString);
-            if (entries.Length == 0) throw new NotSupportedException("Direct WASM requires a non-empty dispatch descriptor.");
+            if (entries.Length == 0) continue; // decision 0106: no class implements the type, so the call site needs no dispatcher
             var target = module.Functions[entries[0].Function];
             objects.Dispatchers.Add(descriptorIndex, firstHelper + helpers.Count);
             helpers.Add((target.ParameterTypes.Select(ToWasmValueType).ToArray(), target.ReturnType is { } result ? ToWasmValueType(result) : null, s =>
@@ -428,7 +428,20 @@ public sealed partial class AloeWasmCompiler
             case EnumSyscall.InstanceDispatchCall or EnumSyscall.InterfacePropertyDispatch:
             {
                 var descriptorIndex = ConstantInt(module, module.Code[ip - 2]);
-                var target = module.Functions[DispatchEntries(module.Constants[descriptorIndex].AsString)[0].Function];
+                var entries = DispatchEntries(module.Constants[descriptorIndex].AsString);
+                if (entries.Length == 0)
+                {
+                    // Decision 0106: a value of a type without implementing classes is always invalid, and the check before
+                    // the arguments has thrown InvalidReferenceException, so this call is never reached.
+                    var arguments = ConstantInt(module, module.Code[ip - 1]);
+                    DropConstants(s, stack, 2, syscall.ToString());
+                    if (stack.Count <= arguments) throw new InvalidOperationException($"Stack underflow at {syscall}.");
+                    for (var i = 0; i <= arguments; i++) stack.Pop(); // the arguments and the receiver
+                    EmitFailure(s, null);
+                    if (instruction.Operand1 != 0) stack.Push(OperandElementKind(module, instruction));
+                    return true;
+                }
+                var target = module.Functions[entries[0].Function];
                 DropConstants(s, stack, 2, syscall.ToString());
                 for (var i = target.ParameterTypes.Count - 1; i >= 0; i--)
                     RequirePop(stack, target.ParameterTypes[i], syscall.ToString());
