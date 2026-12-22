@@ -105,11 +105,10 @@ function main(args:string[]):int {
     }
 
     [Test]
-    public void BoxWith_InvalidMembersAmbiguityOpaqueAndWasmTargetsAreRejected()
+    public void BoxWith_InvalidMembersAmbiguityAndOpaqueTargetsAreRejected()
     {
         foreach(var statement in new[]{"with(new Integer(1),new Integer(2)){return .ToInt();}","with(new Integer(42)){return .ToInt(1);}","with(new Integer(42)){return .ToInt;}","with(new Integer(42)){return .ToFloat();}","with(new Integer(42)){.ToInt=1;}","with(new Integer(42)){.ToInt();}","with(new Integer(42)){return .Value;}","with(Integer){return 0;}","let n:object=42;with(n){return 0;}","with(42){return 0;}","return .ToInt();"})
             Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args:string[]):int {"+statement+"return 0;}"),statement);
-        Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {with(new Integer(42)){return .ToInt();}}"));
     }
 
     private static (long ExitCode,string Output) Run(string source)

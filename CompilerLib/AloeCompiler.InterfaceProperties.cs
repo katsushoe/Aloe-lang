@@ -124,7 +124,8 @@ public sealed partial class AloeCompiler
             }
             EmitIntConstant(AddConstant(AloeValue.FromString(string.Join(";", entries))));
             EmitIntConstant(write ? 1 : 0);
-            Emit(EnumOpcode.Syscall, (int)EnumSyscall.InterfacePropertyDispatch);
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.InterfacePropertyDispatch,
+                entries.Count == 0 && !write ? WasmDispatchResultOperand(contract.Type, contract.ClassName) : 0);
         }
     }
 }

@@ -2018,6 +2018,7 @@ namespace Aloe.CompilerLib
                         (!_classes.ContainsKey(className) && !TryGetNamedBoxType(className, out _)))
                         throw Error(typeToken, "Instance with requires a statically known class or named box instance.");
                     var slot = _nextLocalSlot++;
+                    if (_forWasm) DeclareWasmTemp(slot, ExprType.Object, className); // decision 0106
                     Emit(EnumOpcode.StoreLocal, slot);
                     context = new WithContext(className, slot);
                 }

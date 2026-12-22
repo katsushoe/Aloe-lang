@@ -17,6 +17,13 @@ public sealed partial class AloeCompiler
         private int WasmKindOperand(ExprType type, string? className)
             => _forWasm ? (int)(TypeMetadataKind(type, className) ?? EnumValueKind.Unknown) : 0;
 
+        /// <summary>
+        /// Decision 0106: the second operand of a virtual call whose type no class implements. Direct WASM normally takes
+        /// the result kind from an implementation; here it is given as for a class field, or 0 for void. VM code keeps 0.
+        /// </summary>
+        private int WasmDispatchResultOperand(ExprType type, string? className)
+            => !_forWasm || type == ExprType.Void ? 0 : WasmFieldKindOperand(type, className);
+
         /// <summary>Direct WASM needs the type of every local, including the hidden temporaries the VM leaves untyped.</summary>
         private void DeclareWasmTemp(int slot, ExprType type, string? className)
         {

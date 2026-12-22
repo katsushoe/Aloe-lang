@@ -51,7 +51,8 @@ public sealed partial class AloeCompiler
                 $"{candidate.Class.Name}={candidate.Method.Index.ToString(CultureInfo.InvariantCulture)}"));
             EmitIntConstant(AddConstant(AloeValue.FromString(descriptor)));
             EmitIntConstant(argumentCount);
-            Emit(EnumOpcode.Syscall, (int)EnumSyscall.InstanceDispatchCall);
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.InstanceDispatchCall,
+                candidates.Length == 0 ? WasmDispatchResultOperand(function.ReturnType, function.ReturnClassName) : 0);
             _lastExpressionClassName = function.ReturnClassName;
             return function.ReturnType;
         }
