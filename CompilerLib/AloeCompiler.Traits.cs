@@ -47,7 +47,7 @@ public sealed partial class AloeCompiler
             var view = new InterfaceSignature(nameToken.Lexeme);
             if (TokenAt(position).Lexeme == "with")
             {
-                position++;
+                _traitHeaderPositions.Add(position++);
                 foreach (var included in ScanTraitList(ref position, trait.Name))
                 {
                     trait.Includes.Add(included.Name);
@@ -82,11 +82,8 @@ public sealed partial class AloeCompiler
             var traits = new List<TraitSignature>();
             while (true)
             {
-                var token = TokenAt(position++);
-                if (token.Kind != TokenKind.Identifier || token.Lexeme == owner || !_traits.TryGetValue(token.Lexeme, out var trait))
-                    throw Error(token, _interfaces.ContainsKey(token.Lexeme)
-                        ? $"Interface '{token.Lexeme}' is implemented with 'implements', not applied with 'with'."
-                        : "Applied traits must be previously declared traits other than the trait itself.");
+                var token = TokenAt(position);
+                var trait = ScanTrait(ref position, owner);
                 if (traits.Contains(trait))
                     throw Error(token, $"Trait '{trait.Name}' is listed more than once.");
                 traits.Add(trait);
@@ -94,6 +91,16 @@ public sealed partial class AloeCompiler
                     return traits;
                 position++;
             }
+        }
+
+        private TraitSignature ScanTrait(ref int position, string? owner)
+        {
+            var token = TokenAt(position++);
+            if (token.Kind != TokenKind.Identifier || token.Lexeme == owner || !_traits.TryGetValue(token.Lexeme, out var trait))
+                throw Error(token, _interfaces.ContainsKey(token.Lexeme)
+                    ? $"Interface '{token.Lexeme}' is implemented with 'implements', not applied with 'with'."
+                    : "Applied traits must be previously declared traits other than the trait itself.");
+            return trait;
         }
 
         private void CollectTraitRequirement(TraitSignature trait, ref int position)
@@ -203,8 +210,83 @@ public sealed partial class AloeCompiler
         {
             if (TokenAt(position).Lexeme != "with")
                 return;
-            position++;
+            _traitHeaderPositions.Add(position++);
             classInfo.Traits.AddRange(ScanTraitList(ref position, owner: null).Select(trait => trait.Name));
+        }
+
+        // Decision 0105: `new C(...) with T` or `with (T1, T2)` creates an object of a class that extends C and applies the
+        // traits. The classes are added before any body is compiled, so casts and dispatch see all of them.
+        private readonly HashSet<int> _traitHeaderPositions = new();
+        private readonly Dictionary<int, (ClassSignature Class, int End)> _traitApplications = new();
+        private readonly Dictionary<string, ClassSignature> _appliedClasses = new(StringComparer.Ordinal);
+
+        private void CollectTraitApplications()
+        {
+            var applied = new HashSet<int>();
+            for (var position = 0; TokenAt(position).Kind != TokenKind.EndOfFile; position++)
+            {
+                if (TokenAt(position).Lexeme == "new" && TokenAt(position + 1).Kind == TokenKind.Identifier &&
+                    TokenAt(position + 2).Kind == TokenKind.LParen)
+                {
+                    var with = FindInterfaceFlowGroupEnd(position + 2, TokenKind.LParen, TokenKind.RParen);
+                    if (with <= 0 || TokenAt(with).Lexeme != "with")
+                        continue;
+                    applied.Add(with);
+                    CollectTraitApplication(position, with);
+                }
+                else if (TokenAt(position).Lexeme == "with" && !applied.Contains(position) &&
+                    !_traitHeaderPositions.Contains(position) && IsTraitListAt(position + 1))
+                    throw Error(TokenAt(position), "Traits are applied in a class declaration or when an object is created: 'new C() with T'.");
+            }
+        }
+
+        private bool IsTraitListAt(int position)
+        {
+            if (TokenAt(position).Kind != TokenKind.LParen)
+                return _traits.ContainsKey(TokenAt(position).Lexeme);
+            var end = FindInterfaceFlowGroupEnd(position, TokenKind.LParen, TokenKind.RParen);
+            return _traits.ContainsKey(TokenAt(position + 1).Lexeme) && end > 0 && TokenAt(end).Kind != TokenKind.LBrace;
+        }
+
+        private void CollectTraitApplication(int newPosition, int withPosition)
+        {
+            var classToken = TokenAt(newPosition + 1);
+            if (!_classes.TryGetValue(classToken.Lexeme, out var baseClass) || baseClass.IsTask)
+                throw Error(TokenAt(withPosition), $"Traits can be applied only to objects of a class; '{classToken.Lexeme}' is not a class.");
+            if (baseClass.IsSealed)
+                throw Error(classToken, $"Sealed class '{baseClass.Name}' cannot be extended, so traits cannot be applied to its objects.");
+
+            var position = withPosition + 1;
+            List<TraitSignature> traits;
+            if (TokenAt(position).Kind == TokenKind.LParen)
+            {
+                position++;
+                traits = ScanTraitList(ref position, owner: null);
+                ExpectAt(ref position, TokenKind.RParen);
+            }
+            else
+            {
+                // Without parentheses a comma belongs to the enclosing argument list.
+                traits = new List<TraitSignature> { ScanTrait(ref position, owner: null) };
+            }
+
+            var key = $"{baseClass.Name} {string.Join(" ", traits.Select(trait => trait.Name))}";
+            if (!_appliedClasses.TryGetValue(key, out var classInfo))
+            {
+                // The VM accepts only identifiers as class names; a number keeps the name apart from declared types.
+                var preferred = $"{baseClass.Name}_with_{string.Join("_", traits.Select(trait => trait.Name))}";
+                var name = preferred;
+                for (var number = 2; _classes.ContainsKey(name) || _interfaces.ContainsKey(name) || _structs.ContainsKey(name) ||
+                     _enumMembers.ContainsKey(name); number++)
+                    name = $"{preferred}_{number}";
+                classInfo = new ClassSignature(name, baseClass.Name, isSealed: true);
+                classInfo.Traits.AddRange(traits.Select(trait => trait.Name));
+                _classes.Add(name, classInfo);
+                _appliedClasses.Add(key, classInfo);
+                ApplyTraits(classInfo, classToken);
+                ValidateInterfaceImplementations(classInfo, classToken);
+            }
+            _traitApplications.Add(newPosition, (classInfo, position));
         }
 
         // Included traits first, each trait once, in declaration order.

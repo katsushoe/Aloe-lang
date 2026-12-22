@@ -400,6 +400,9 @@ namespace Aloe.CompilerLib
                 _interfaceNames.Clear();
                 _interfaces.Clear();
                 _traits.Clear();
+                _traitHeaderPositions.Clear();
+                _traitApplications.Clear();
+                _appliedClasses.Clear();
                 _enumMembers.Clear();
                 _bitfieldEnums.Clear();
                 _enumEndPositions.Clear();
@@ -619,6 +622,7 @@ namespace Aloe.CompilerLib
                 }
 
 
+                CollectTraitApplications();
                 ValidateClassOwners();
                 if (mainCount != 1)
                     throw new AloeCompileException(
@@ -4292,6 +4296,7 @@ namespace Aloe.CompilerLib
 
             private ExprType ParseNewObject()
             {
+                var newPosition = _position;
                 Advance(); // new
                 var className = Expect(TokenKind.Identifier);
                 if (TryGetNamedBoxType(className.Lexeme, out var boxPrimitive))
@@ -4300,11 +4305,14 @@ namespace Aloe.CompilerLib
                     throw Error(className, $"Unknown class '{className.Lexeme}'.");
                 if (classInfo.IsTask) return ParseNewTask(classInfo, className);
 
-                Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(classInfo.Name)));
-                EmitIntConstant(GetFieldCount(classInfo.Name));
+                // Decision 0105: with traits, the object is of the class that extends this one and applies them.
+                var hasTraits = _traitApplications.TryGetValue(newPosition, out var application);
+                var objectClassName = hasTraits ? application.Class.Name : classInfo.Name;
+                Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(objectClassName)));
+                EmitIntConstant(GetFieldCount(objectClassName));
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectAllocate);
                 var objectSlot = _nextLocalSlot++;
-                if (_forWasm) DeclareWasmTemp(objectSlot, ExprType.Object, classInfo.Name);
+                if (_forWasm) DeclareWasmTemp(objectSlot, ExprType.Object, objectClassName);
                 Emit(EnumOpcode.StoreLocal, objectSlot);
 
                 Expect(TokenKind.LParen);
@@ -4320,7 +4328,8 @@ namespace Aloe.CompilerLib
                     EmitBaseConstructors(classInfo, objectSlot, className);
                     EmitClassFieldInitializers(classInfo, objectSlot);
                     Emit(EnumOpcode.LoadLocal, objectSlot);
-                    _lastExpressionClassName = classInfo.Name;
+                    if (hasTraits) _position = application.End;
+                    _lastExpressionClassName = objectClassName;
                     return ExprType.Object;
                 }
 
@@ -4363,7 +4372,8 @@ namespace Aloe.CompilerLib
                     Emit(EnumOpcode.LoadLocal, argumentSlot);
                 Emit(EnumOpcode.Call, constructor.Index);
                 Emit(EnumOpcode.LoadLocal, objectSlot);
-                _lastExpressionClassName = classInfo.Name;
+                if (hasTraits) _position = application.End;
+                _lastExpressionClassName = objectClassName;
                 return ExprType.Object;
             }
 
