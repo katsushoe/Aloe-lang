@@ -71,7 +71,7 @@ let name: string = "Aloe";
 ### Clear Distinction Between Value Types and Reference Types
 
 
-- `struct` … value type (copied by value)
+- `struct` … value type (copied by value; `==` compares the fields)
 - `class` … reference type (heap-allocated)
 - `delete obj;` … dedicated syntax that sets the reference to `null`
   (`obj = null;` is not allowed in source code)

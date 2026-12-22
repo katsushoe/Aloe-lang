@@ -108,11 +108,6 @@ public sealed class ScalarPropertySetterTests
             "\nclass Utility { public static method invalid(): void { this.Value=1; } }"));
 
     [Test]
-    public void StructSetterRemainsUnsupported()
-        => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile(
-            "struct S { field x: int; public property Value: int { get { return this.x; } set { this.x=value; } } } function main(args: string[]): int { return 0; }"));
-
-    [Test]
     public void SetterRetainsExceptionalInterfaceFlow()
     {
         var source=Source("int","0","let marker: object=new C(); if(marker is I) { try { box.Value=1; } catch { marker=new Plain(); } marker.emit(); } return 0;")+

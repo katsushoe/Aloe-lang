@@ -107,7 +107,9 @@ namespace Aloe.CompilerLib
             bool IsExtern = false,
             bool IsPublicSync = false,
             int LambdaCaptureCount = 0,
-            bool IsExpressionLambda = false);
+            bool IsExpressionLambda = false,
+            bool IsStructSetter = false,
+            bool IsStructEquality = false);
 
 
         private sealed record FieldSignature(string Name, int Index, ExprType Type, string? ClassName = null,
@@ -304,7 +306,8 @@ namespace Aloe.CompilerLib
                     var isExtern = function.IsExtern;
                     if (isExtern)
                         EmitExternBody(function);
-                    var isStructConstructor = !isExtern && (CompileStructConstructor(function) || CompileFieldInitializer(function));
+                    var isStructConstructor = !isExtern && (CompileStructConstructor(function) || CompileFieldInitializer(function) ||
+                        CompileStructEquality(function));
                     var bodyCanFallThrough = !isStructConstructor && !isExtern;
                     if (function.IsExpressionLambda)
                     {
@@ -328,7 +331,7 @@ namespace Aloe.CompilerLib
                     }
 
 
-                    if (!isExtern && !function.IsFieldInitializer && !function.IsExpressionLambda &&
+                    if (!isExtern && !function.IsFieldInitializer && !function.IsExpressionLambda && !function.IsStructEquality &&
                         (_position != function.BodyEnd || !Check(TokenKind.RBrace)))
                         throw Error(Current, $"Function '{function.Name}' body did not end as expected.");
 
@@ -340,6 +343,11 @@ namespace Aloe.CompilerLib
                     {
                         if (bodyCanFallThrough)
                             Emit(EnumOpcode.Return);
+                    }
+                    else if (function.IsStructSetter)
+                    {
+                        if (bodyCanFallThrough)
+                            EmitStructSetterReturn();
                     }
                     else if (bodyCanFallThrough)
                     {
@@ -1607,6 +1615,11 @@ namespace Aloe.CompilerLib
                         ParseStructConstructorThisAssignment(_constructingStruct);
                         return true;
                     }
+                    if (_currentFunction is { IsStructSetter: true })
+                    {
+                        ParseStructSetterThisAssignment();
+                        return true;
+                    }
                     if (_currentFunction?.DeclaringStruct != null)
                         throw Error(Current, "Struct methods are read-only; assigning to this or its fields is not supported.");
                     ParseThisFieldAssignment();
@@ -1705,6 +1718,11 @@ namespace Aloe.CompilerLib
                     if (_constructingStruct != null)
                     {
                         ParseStructConstructorReturn(_constructingStruct);
+                        return false;
+                    }
+                    if (_currentFunction is { IsStructSetter: true })
+                    {
+                        ParseStructSetterReturn();
                         return false;
                     }
                     ParseReturn();
@@ -3425,7 +3443,7 @@ namespace Aloe.CompilerLib
                     UnboxOperatorOperands(op, ref leftType, leftClassName, ref rightType, rightClassName, rightStart);
 
                 if (leftType == ExprType.Struct || rightType == ExprType.Struct)
-                    throw Error(op, "Struct comparisons are not supported by the current subset.");
+                    return EmitStructComparison(op, leftType, leftClassName, rightType, rightClassName);
                 if (IsFunctionTypeName(leftClassName) || IsFunctionTypeName(rightClassName))
                     throw Error(op, "Function values cannot be compared; only == invalid and != invalid are allowed (decision 0094).");
 

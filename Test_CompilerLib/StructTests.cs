@@ -69,11 +69,10 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void StructProperties_RejectSettersInvalidTypesAndDuplicateMembers()
+    public void StructProperties_RejectInvalidTypesDuplicateMembersAndGetterOnlyAssignment()
     {
         string[] sources =
         [
-            "struct S { public property Value: int { get { return 1; } set { } } }",
             "struct S { public property Value: string { get { return \"x\"; } } }",
             "struct S { field Value: int; public property Value: int { get { return 1; } } }",
             "struct S { public property Value: int { get { return 1; } } method Value(): int { return 2; } }",
@@ -239,7 +238,7 @@ function main(args: string[]): int {
             "var s = S { };", "var s = S { x: 1, x: 2 };", "var s = S { y: 1 };",
             "var s = S { x: true };", "let s: S = T { x: 1 };", "var s = S { x: 1 }; s = T { x: 2 };",
             "var s = S { x: 1 }; s.x = true;", "var s = S { x: 1 }; s.y = 2;",
-            "var s = S { x: 1 }; print(s == s);", "var s = S { x: 1 }; print(s + s);",
+            "var s = S { x: 1 }; print(s < s);", "var s = S { x: 1 }; print(s + s);",
             "var s = S { x: 1 }; print(s.x.y);", "var s = S { x: 1 }; with (S { x: 2 }) { .x = 3; }",
             "var s = S { x: 1 }; with (s) { .missing = 2; }", "with (S) { .x = 2; }"
         ];
