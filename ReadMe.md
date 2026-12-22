@@ -140,54 +140,43 @@ filter lineSplit {
 ---
 
 
-## Proposed Mix-in Style with `trait` + `with`
+## Mix-ins with `trait` + `with`
 
-The following is a design sketch, not executable Aloe code: the current compiler does not implement trait declarations or applying traits with `with`.
+A trait is a set of methods without state. `with` applies traits in a class declaration, or to one object when it is created.
 
 
 ```aloe
 trait Printable {
-    method printSelf(): void {
-        print(this.toString());
-    }
+    require method toString(): string;
+    public method printSelf(): void { print(this.toString()); }
 }
-
 
 class User {
-    private name: string;
-
-
-    construct(name: string) {
-        this.name = name;
-    }
-
-
-    public property Name: string {
-        get { return name; }
-    }
-
-
-    private method toString(): string {
-        return "User(" + name + ")";
-    }
+    private field name: string;
+    construct(name: string) { this.name = name; }
+    public property Name: string { get { return this.name; } }
+    private method toString(): string { return "User(" + this.name + ")"; }
 }
 
+class Guest with Printable {
+    private method toString(): string { return "Guest"; }
+}
 
 function main(args: string[]): int {
-    var u = new User("alice");
+    var guest = new Guest();
+    guest.printSelf();                              // Guest
 
-
-    var p = u with Printable;
-    p.printSelf();   // "User(alice)"
-
-
+    var user = new User("alice") with Printable;
+    user.printSelf();                               // User(alice)
+    print(user.Name);                               // alice
     return 0;
 }
 ```
 
 
-- A trait is intended to be a reusable unit that can define methods.
-- Applying traits to instances with `with` remains planned; ordinary `with` blocks have separate supported behavior.
+- `require method` names a method that the class must provide.
+- Write several traits as `class C with A, B` or `new C() with (A, B)`.
+- Traits cannot be applied to an object that already exists. `with (x) { ... }` blocks are a separate feature.
 
 
 ---
@@ -503,7 +492,7 @@ Resolution does not modify the index or package files. It neither downloads, ins
 
 Implemented compiler subset: fixed-length int[]/bool[]/byte[]/char[]/float[]/decimal[]/string[] and normal/bitfield enum or struct array literals, class/object arrays with invariant types and shared instances, Object identity equality, checked reference and primitive identity `as` casts with lazy `ifnot` fallback (no numeric conversion), primitive boxing and nonconsuming extraction in generic object/expected primitive and operator/condition contexts, named box types/constructors/ToXxx, captured named-box `with` targets and invariant named-box arrays, typed mutable Lists with Add/RemoveAt, primitive/string/enum/class-reference Sets with literals, Add/Remove/Contains/Clear, UnionWith/IntersectWith/ExceptWith, Count and foreach, primitive/enum/class-reference-keyed scalar/string/enum/class/object-reference Maps with literals, indexed reads, Set/Remove/ContainsKey/Count and insertion-order key and key/value-pair foreach, inheritable interface `void` async-operation contracts with `extends` and `implements` conformance and interface-typed async dispatch plus interface-targeted checked casts and boolean `is` tests with local parentheses/and/or/not condition narrowing with unique common-interface ancestor joins across mixed boolean proof groups and unique common-interface joins after both continuing if/else branches and false-condition exits and reachable break edges from while loops, including re-evaluation after continue and continuation facts after no-else and sole-continuation if/else exit guards with declaration-preserving write invalidation and nested conditional branch merging for if/else-if/else/while bodies, with incoming facts and write invalidation in single-pass with blocks and synchronous try/catch joins that infer a unique common nominal interface when both continuing outcomes guarantee it and while/foreach entry invalidation that distinguishes scopes and heap storage targets with per-iteration while proofs, interface elements in invariant arrays/Lists/Sets and Map keys/values, nested and mixed List/array literals/indexes/Length/foreach and shared aliases, a persistent-VM native/browser REPL subset, synchronous catch-all and ordered type-only try/catch clauses over existing exception classes with bare rethrow, local/parameter and accessible reference-field/element delete and expected-type consuming unbox with invalid checks, nested jagged arrays with shared inner references, array-expression index reads/writes, struct-element field write-back, Length and foreach; typed primitive expressions/functions and control flow; class instances with async methods and getter queries; normal/bitfield enums; value-copy structs with primitive/enum/nested-struct fields, constructors, read-only methods/getters and local `with` members. See the [language specification](Documents/en/Aloe-lang-spec.html#interface-status), [Set limits](Documents/en/Aloe-lang-spec.html#set-subset) and [Map limits](Documents/en/Aloe-lang-spec.html#map-subset). These prototypes do not establish full language conformance.
 
-- Extend interface coverage (broader flow analysis and default members), implement trait composition, and complete structured exceptions; then verify specification coverage before freezing the 0.x syntax and type system
+- Extend interface coverage (broader flow analysis) and complete structured exceptions; then verify specification coverage before freezing the 0.x syntax and type system
 - Stabilize the standard filter library spec
 - Flesh out the details of collections and standard types
 

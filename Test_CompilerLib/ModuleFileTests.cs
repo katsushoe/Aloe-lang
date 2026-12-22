@@ -37,6 +37,33 @@ function main(args: string[]): int {
     }
 
     [Test]
+    public void ImportedClassesAndTraits_AreAppliedAtCreation()
+    {
+        using var project = new Project();
+        project.Write("app/model/user.aloe", """
+namespace app.model;
+trait Loud { require method label(): string; public method shout(): string { return this.label() + "!"; } }
+class User {
+    field name: string;
+    construct(name: string) { this.name = name; }
+    private method label(): string { return this.name; }
+}
+""");
+        var entry = project.Write("main.aloe", """
+import app.model.*;
+function main(args: string[]): int {
+    var user = new User("ann") with Loud;
+    print(user.shout());
+    let other: app.model.Loud = new app.model.User("bob") with app.model.Loud;
+    print(other.shout());
+    print(user);
+    return 0;
+}
+""");
+        Assert.That(Run(entry), Is.EqualTo("ann!\nbob!\napp_model_User_with_app_model_Loud\n"));
+    }
+
+    [Test]
     public void FullyQualifiedName_LoadsTheNamespaceWithoutImport()
     {
         using var project = new Project();
