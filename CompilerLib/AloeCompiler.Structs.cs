@@ -193,34 +193,40 @@ public sealed partial class AloeCompiler
             var getToken = TokenAt(position++);
             if (getToken.Lexeme != "get")
                 throw Error(getToken, "Struct properties must declare a getter.");
-            ExpectAt(ref position, TokenKind.LBrace);
-            var bodyStart = position;
-            var depth = 1;
-            while (depth > 0)
-            {
-                var bodyToken = TokenAt(position++);
-                if (bodyToken.Kind == TokenKind.EndOfFile)
-                    throw Error(bodyToken, $"Unexpected end of file in struct property '{signature.Name}.{name.Lexeme}'.");
-                if (bodyToken.Kind == TokenKind.LBrace) depth++;
-                else if (bodyToken.Kind == TokenKind.RBrace) depth--;
-            }
-            if (TokenAt(position).Kind != TokenKind.RBrace)
-                throw Error(TokenAt(position), "Struct property setters are not supported; close the property after get { ... }.");
-            position++; // property }
-
+            var (bodyStart, bodyEnd) = ScanStructAccessorBody(signature, name, ref position);
             var getter = new FunctionSignature(
                 Name: $"{signature.Name}.get.{name.Lexeme}",
                 Index: _functions.Count,
                 Parameters: Array.Empty<ParameterSignature>(),
                 ReturnType: propertyType,
                 BodyStart: bodyStart,
-                BodyEnd: position - 2,
+                BodyEnd: bodyEnd,
                 IsMain: false,
                 ReturnClassName: propertyClassName,
                 IsPropertyGetter: true,
                 DeclaringStruct: signature.Name);
             _functions.Add(getter);
-            signature.Properties.Add(new PropertySignature(name.Lexeme, propertyType, propertyClassName, getter));
+            var setter = CollectStructSetter(signature, name, propertyType, propertyClassName, ref position);
+            if (TokenAt(position).Kind != TokenKind.RBrace)
+                throw Error(TokenAt(position), "A struct property has get { ... } and, after it, an optional set { ... }.");
+            position++; // property }
+            signature.Properties.Add(new PropertySignature(name.Lexeme, propertyType, propertyClassName, getter, setter));
+        }
+
+        private (int Start, int End) ScanStructAccessorBody(StructSignature signature, AloeToken property, ref int position)
+        {
+            ExpectAt(ref position, TokenKind.LBrace);
+            var start = position;
+            var depth = 1;
+            while (depth > 0)
+            {
+                var token = TokenAt(position++);
+                if (token.Kind == TokenKind.EndOfFile)
+                    throw Error(token, $"Unexpected end of file in struct property '{signature.Name}.{property.Lexeme}'.");
+                if (token.Kind == TokenKind.LBrace) depth++;
+                else if (token.Kind == TokenKind.RBrace) depth--;
+            }
+            return (start, position - 1);
         }
 
         private void CollectStructConstructor(StructSignature signature, ref int position)
@@ -312,6 +318,8 @@ public sealed partial class AloeCompiler
             Advance(); // this
             Expect(TokenKind.Dot);
             var rootMember = Expect(TokenKind.Identifier);
+            if (FindStructProperty(signature.Name, rootMember) != null)
+                throw Error(rootMember, $"A struct constructor cannot assign its own property '{rootMember.Lexeme}'; assign the fields.");
             var rootField = ResolveStructField(signature.Name, rootMember);
             var root = _constructorFields[rootField.Name];
             var path = new List<AloeToken>();
@@ -337,48 +345,7 @@ public sealed partial class AloeCompiler
 
             if (!_initializedConstructorFields.Contains(rootField.Name))
                 throw Error(rootMember, "Nested constructor assignment requires the containing field to be initialized first.");
-
-            var parent = root;
-            var parents = new List<(LocalInfo Parent, FieldSignature Field, LocalInfo Child)>();
-            var currentStructName = rootField.ClassName;
-            FieldSignature? field = null;
-            for (var i = 0; i < path.Count; i++)
-            {
-                var pathMember = path[i];
-                field = ResolveStructField(currentStructName, pathMember);
-                RequireWritableStructField(pathMember, field);
-                if (i == path.Count - 1) break;
-                if (field.Type != ExprType.Struct)
-                    throw Error(pathMember, "Nested field assignment requires a struct field.");
-                var child = DeclareImplicitLocal($"$struct${_nextLocalSlot}", field.Type, field.ClassName);
-                Emit(EnumOpcode.LoadLocal, parent.Slot);
-                EmitStructGet(field);
-                Emit(EnumOpcode.StoreLocal, child.Slot);
-                parents.Add((parent, field, child));
-                parent = child;
-                currentStructName = field.ClassName;
-            }
-
-            Expect(TokenKind.Assign);
-            Emit(EnumOpcode.LoadLocal, parent.Slot);
-            var expressionStart = _code.Count;
-            var target = field!;
-            var actual = ParseExpectedExpression(target.Type, target.ClassName);
-            var actualName = _lastExpressionClassName;
-            var member = path[^1];
-            actual = AdaptByteLiteral(member, target.Type, actual, expressionStart);
-            RequireAssignable(member, target.Type, actual, target.ClassName, actualName);
-            Emit(EnumOpcode.StructSet, target.Index);
-            for (var i = parents.Count - 1; i >= 0; i--)
-            {
-                var ancestor = parents[i];
-                Emit(EnumOpcode.StoreLocal, ancestor.Child.Slot);
-                Emit(EnumOpcode.LoadLocal, ancestor.Parent.Slot);
-                Emit(EnumOpcode.LoadLocal, ancestor.Child.Slot);
-                Emit(EnumOpcode.StructSet, ancestor.Field.Index);
-            }
-            Emit(EnumOpcode.StoreLocal, root.Slot);
-            Expect(TokenKind.Semicolon);
+            ParseStructFieldAssignment(root, path);
         }
 
         private void ParseStructConstructorReturn(StructSignature signature)
@@ -715,33 +682,47 @@ public sealed partial class AloeCompiler
 
         private void ParseStructFieldAssignment(LocalInfo root, AloeToken firstMember)
         {
+            var path = new List<AloeToken> { firstMember };
+            while (Check(TokenKind.Dot))
+            {
+                Advance();
+                path.Add(Expect(TokenKind.Identifier));
+            }
+            ParseStructFieldAssignment(root, path);
+        }
+
+        /// <summary>Assigns to the last member of the path, a field or a property with a setter, and rebuilds the parents.</summary>
+        private void ParseStructFieldAssignment(LocalInfo root, List<AloeToken> path)
+        {
             var parent = root;
             var parents = new List<(LocalInfo Parent, FieldSignature Field, LocalInfo Child)>();
-            FieldSignature field;
-            var member = firstMember;
-            while (true)
+            foreach (var parentMember in path.Take(path.Count - 1))
             {
-                field = ResolveStructField(parent.ClassName, member);
-                RequireWritableStructField(member, field);
-                if (!Check(TokenKind.Dot)) break;
-                Advance();
-                if (field.Type != ExprType.Struct) throw Error(member, "Nested field assignment requires a struct field.");
+                var field = ResolveAssignedStructField(parent.ClassName, parentMember);
+                if (field.Type != ExprType.Struct) throw Error(parentMember, "Nested field assignment requires a struct field.");
                 var child = DeclareImplicitLocal($"$struct${_nextLocalSlot}", field.Type, field.ClassName);
                 Emit(EnumOpcode.LoadLocal, parent.Slot);
                 EmitStructGet(field);
                 Emit(EnumOpcode.StoreLocal, child.Slot);
                 parents.Add((parent, field, child));
                 parent = child;
-                member = Expect(TokenKind.Identifier);
             }
+            var member = path[^1];
+            var property = FindStructProperty(parent.ClassName, member);
+            if (property is { Setter: null }) throw Error(member, "Cannot assign a getter-only property.");
+            var target = property == null ? ResolveAssignedStructField(parent.ClassName, member) : null;
+            var targetType = property?.Type ?? target!.Type;
+            var targetName = property == null ? target!.ClassName : property.ClassName;
             Expect(TokenKind.Assign);
             Emit(EnumOpcode.LoadLocal, parent.Slot);
             var expressionStart = _code.Count;
-            var actual = ParseExpectedExpression(field.Type, field.ClassName);
+            var actual = ParseExpectedExpression(targetType, targetName);
             var actualName = _lastExpressionClassName;
-            actual = AdaptByteLiteral(member, field.Type, actual, expressionStart);
-            RequireAssignable(member, field.Type, actual, field.ClassName, actualName);
-            Emit(EnumOpcode.StructSet, field.Index);
+            actual = AdaptByteLiteral(member, targetType, actual, expressionStart);
+            RequireAssignable(member, targetType, actual, targetName, actualName);
+            // Both take the struct and the value and leave the changed struct (decision 0107).
+            if (property != null) Emit(EnumOpcode.Call, property.Setter!.Index);
+            else Emit(EnumOpcode.StructSet, target!.Index);
             for (var i = parents.Count - 1; i >= 0; i--)
             {
                 var ancestor = parents[i];

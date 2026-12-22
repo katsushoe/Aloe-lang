@@ -96,12 +96,12 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void ObjectEquality_RejectsOpaqueOrderingStructEqualityWasmAndChecksScalarExtraction()
+    public void ObjectEquality_RejectsObjectAndStructOrderingAndChecksScalarExtraction()
     {
         string[] statements =
         [
             "var box = new Box(); var result = box < box;",
-            "var value = Point { x: 1 }; var result = value == value;"
+            "var value = Point { x: 1 }; var result = value < value;"
         ];
         const string declarations = "class Box {} struct Point { field x: int; }";
         foreach (var statement in statements)
