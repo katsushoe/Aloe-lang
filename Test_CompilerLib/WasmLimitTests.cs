@@ -222,4 +222,12 @@ function rows(n: int): int[][] { return [[n], [n, n]]; }
         Assert.That(string.Join("|", output), Is.EqualTo(expected));
         AssertTaskParity(source);
     }
+
+    // The specification notes say direct WASM supports these combinations.
+    [TestCase("let l: int() = (1, 2); lock (l) { print(l.Length); } let m: map<string/int> = [\"a\": 1]; lock (m) { print(m.Count); }", "2|1", TestName = "WasmSpecNote_LockCollections")]
+    [TestCase("let a: Result<int> = Result.Ok(5); print(a.IsOk); print(a.Value); let b: Result<int> = Result.Err(Error { code: \"x\", message: \"m\" }); print(b.IsOk); print(b.Error.code);", "true|5|false|x", TestName = "WasmSpecNote_ResultValues")]
+    [TestCase("let a: Integer[] = [new Integer(3), new Integer(4)]; let n: int = a[1]; print(n); let b: Byte = new Byte(255); print(b == 255);", "4|true", TestName = "WasmSpecNote_NamedBoxes")]
+    [TestCase("const d: decimal = 1.5:d; var a = 2.5:d; var b = d; swap(a, b); print(a); print(b);", "1.5|2.5", TestName = "WasmSpecNote_DecimalConstAndSwap")]
+    public void SpecificationNotesMatchVm(string body, string expected)
+        => AssertVmAndWasm("function main(args: string[]): int { " + body + " return 0; }", expected);
 }
