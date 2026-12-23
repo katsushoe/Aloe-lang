@@ -15,13 +15,13 @@ public sealed partial class AloeCompiler
                 throw Error(name, $"Cannot write to const local '{name.Lexeme}'.");
         }
 
-        /// <summary>A struct field assignment stores the changed struct in its variable, so a captured struct rejects it (decision 0094).</summary>
-        private void RequireMutableStruct(AloeToken member, LocalInfo root)
+        /// <summary>A struct field assignment, delete and unbox change the variable itself, so a captured variable rejects them (decision 0094).</summary>
+        private void RequireMutableVariable(AloeToken position, LocalInfo local)
         {
-            if (!_immutableLocalSlots.Contains(root.Slot)) return;
+            if (!_immutableLocalSlots.Contains(local.Slot)) return;
             // A with block reaches the variable without its name.
-            var name = _scopes.SelectMany(scope => scope).First(entry => entry.Value.Slot == root.Slot).Key;
-            throw Error(member, $"Cannot write to const local '{name}'.");
+            var name = _scopes.SelectMany(scope => scope).First(entry => entry.Value.Slot == local.Slot).Key;
+            throw Error(position, $"Cannot write to const local '{name}'.");
         }
     }
 }

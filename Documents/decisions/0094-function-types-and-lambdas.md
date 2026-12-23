@@ -87,6 +87,14 @@ Spec: 言語仕様 19.18 guarded function types。
 ### 修正：取り込んだstructのフィールドへの代入（2026-12-22）
 
 - **不具合**: ラムダの中で、取り込んだ変数への代入 `n = v` はエラーでしたが、取り込んだstructのフィールドへの代入 `p.x = v` はエラーになりませんでした。ラムダの中の写しだけが変わり、外側の `p` は変わりませんでした。
-- **修正**: フィールド、入れ子のフィールド、setterのあるプロパティ（決定0107）への代入と、`with (p) { .x = v; }` を、`n = v` と同じエラー「Cannot write to const local 'p'.」で拒否します（`CompilerLib/AloeCompiler.Structs.cs` の `ParseStructFieldAssignment`、`AloeCompiler.Const.cs` の `RequireMutableStruct`）。
+- **修正**: フィールド、入れ子のフィールド、setterのあるプロパティ（決定0107）への代入と、`with (p) { .x = v; }` を、`n = v` と同じエラー「Cannot write to const local 'p'.」で拒否します（`CompilerLib/AloeCompiler.Structs.cs` の `ParseStructFieldAssignment`、`AloeCompiler.Const.cs` の `RequireMutableVariable`）。
 - **変わらないこと**: ラムダの中で写した変数（`var q = p; q.x = v;`）、ラムダの引数、取り込んだ配列の要素（`a[0].x = v`）、取り込んだオブジェクトのプロパティには、これまでどおり代入できます。VM・AloeBC・syscall は変わりません。
 - **試験**: `Test_CompilerLib/StructSetterAndEqualityTests.cs` の `CapturedStruct_*` 10件（拒否7件、VMと直接WASMで代入できること3件）。
+
+### 修正：取り込んだ変数の delete と unbox（2026-12-23、利用者の指示「エラーにする」）
+
+- **不具合**: ラムダの中で、取り込んだ変数を `delete c;` や `unbox c` で無効にしてもエラーになりませんでした。ラムダの中の写しだけが無効になり、外側の `c` は有効なままでした。
+- **修正**: どちらも `n = v` と同じエラー「Cannot write to const local 'c'.」で拒否します（`CompilerLib/AloeCompiler.ReferenceValidity.cs` の `ParseReferenceTarget`）。
+- **変わらないこと**: ラムダの中で写した変数、ラムダの引数、取り込んだ配列の要素は、これまでどおり無効にできます。外側の変数を、ラムダを作った後に外側で `delete` した場合の動作（決定0099）も変わりません。VM・AloeBC・syscall は変わりません。
+- **試験**: `Test_CompilerLib/LambdaInvalidationTests.cs`。
+- **検証**: net8.0・net10.0 の全試験 6208件が合格。Release ビルドは警告0、エラー0。
