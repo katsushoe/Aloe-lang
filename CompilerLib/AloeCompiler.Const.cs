@@ -14,5 +14,14 @@ public sealed partial class AloeCompiler
             if (_immutableLocalSlots.Contains(local.Slot))
                 throw Error(name, $"Cannot write to const local '{name.Lexeme}'.");
         }
+
+        /// <summary>A struct field assignment stores the changed struct in its variable, so a captured struct rejects it (decision 0094).</summary>
+        private void RequireMutableStruct(AloeToken member, LocalInfo root)
+        {
+            if (!_immutableLocalSlots.Contains(root.Slot)) return;
+            // A with block reaches the variable without its name.
+            var name = _scopes.SelectMany(scope => scope).First(entry => entry.Value.Slot == root.Slot).Key;
+            throw Error(member, $"Cannot write to const local '{name}'.");
+        }
     }
 }
