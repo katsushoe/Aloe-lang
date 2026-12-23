@@ -45,4 +45,11 @@
   </ItemGroup>
 
 
+  <!-- Decision 0109: the tests compare the VS Code grammar with the lexer. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\Editors\VSCode\**\*.json" LogicalName="VSCode/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\AloeSample\*.aloe" LogicalName="AloeSample/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+
 </Project>

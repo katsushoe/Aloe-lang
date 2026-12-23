@@ -1,0 +1,485 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Aloe",
+  "scopeName": "source.aloe",
+  "fileTypes": [
+    "aloe"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#pipelines"
+    },
+    {
+      "include": "#members"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#functions"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    },
+    {
+      "include": "#identifiers"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.aloe",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.aloe",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.aloe",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.aloe",
+              "match": "\\\\[nrt\"\\\\]"
+            },
+            {
+              "name": "invalid.illegal.escape.aloe",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.aloe",
+          "match": "'(?:(\\\\[nrt'\\\\])|(\\\\.)|[^\\\\])'",
+          "captures": {
+            "1": {
+              "name": "constant.character.escape.aloe"
+            },
+            "2": {
+              "name": "invalid.illegal.escape.aloe"
+            }
+          }
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.aloe",
+          "match": "(?<![A-Za-z0-9_])0[xX][0-9A-Fa-f]*"
+        },
+        {
+          "name": "constant.numeric.binary.aloe",
+          "match": "(?<![A-Za-z0-9_])0[bB][01]*"
+        },
+        {
+          "name": "constant.numeric.decimal.aloe",
+          "match": "(?<![A-Za-z0-9_])[0-9]+(?:\\.[0-9]+)?:[dD]"
+        },
+        {
+          "name": "constant.numeric.float.aloe",
+          "match": "(?<![A-Za-z0-9_])[0-9]+\\.[0-9]+"
+        },
+        {
+          "name": "constant.numeric.integer.aloe",
+          "match": "(?<![A-Za-z0-9_])[0-9]+"
+        }
+      ]
+    },
+    "pipelines": {
+      "patterns": [
+        {
+          "match": "(\\|\\s*:)\\s*(while|switch)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.pipeline.aloe"
+            },
+            "2": {
+              "name": "keyword.control.aloe"
+            }
+          }
+        },
+        {
+          "match": "(\\|\\s*:)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.pipeline.aloe"
+            },
+            "2": {
+              "name": "support.function.filter.aloe"
+            }
+          }
+        },
+        {
+          "name": "keyword.operator.pipeline.aloe",
+          "match": "\\|\\s*:"
+        },
+        {
+          "match": "(\\|)\\s*(filter)\\s*(\\()\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.pipeline.aloe"
+            },
+            "2": {
+              "name": "keyword.control.aloe"
+            },
+            "3": {
+              "name": "punctuation.parenthesis.open.aloe"
+            },
+            "4": {
+              "name": "support.function.filter.aloe"
+            }
+          }
+        },
+        {
+          "match": "(\\|>)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.pipeline.aloe"
+            },
+            "2": {
+              "name": "entity.name.function.aloe"
+            }
+          }
+        },
+        {
+          "name": "keyword.operator.pipeline.aloe",
+          "match": "\\|>"
+        },
+        {
+          "match": "(=>)\\s*(drop)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.arrow.aloe"
+            },
+            "2": {
+              "name": "keyword.control.aloe"
+            }
+          }
+        },
+        {
+          "name": "keyword.control.aloe",
+          "match": "\\b(default|_)(?=\\s*=>)"
+        }
+      ]
+    },
+    "members": {
+      "patterns": [
+        {
+          "match": "(\\.)([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.aloe"
+            },
+            "2": {
+              "name": "entity.name.function.member.aloe"
+            }
+          }
+        },
+        {
+          "match": "(\\.)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.aloe"
+            },
+            "2": {
+              "name": "variable.other.property.aloe"
+            }
+          }
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(namespace)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.aloe"
+            },
+            "2": {
+              "name": "entity.name.namespace.aloe"
+            }
+          }
+        },
+        {
+          "match": "\\b(import)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*(?:\\.\\*)?)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.aloe"
+            },
+            "2": {
+              "name": "entity.name.namespace.aloe"
+            }
+          }
+        },
+        {
+          "match": "\\b(function|method)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.aloe"
+            },
+            "2": {
+              "name": "entity.name.function.aloe"
+            }
+          }
+        },
+        {
+          "match": "\\b(filter)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|$))",
+          "captures": {
+            "1": {
+              "name": "storage.type.aloe"
+            },
+            "2": {
+              "name": "entity.name.function.aloe"
+            }
+          }
+        },
+        {
+          "match": "\\b(class|struct|enum|interface|trait|task|exception)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.aloe"
+            },
+            "2": {
+              "name": "entity.name.type.aloe"
+            }
+          }
+        },
+        {
+          "match": "\\b(property)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.aloe"
+            },
+            "2": {
+              "name": "variable.other.property.aloe"
+            }
+          }
+        },
+        {
+          "match": "\\b(field)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.aloe"
+            },
+            "2": {
+              "name": "variable.other.property.aloe"
+            }
+          }
+        },
+        {
+          "match": "\\b(let|var|const)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.aloe"
+            },
+            "2": {
+              "name": "variable.other.readwrite.aloe"
+            }
+          }
+        },
+        {
+          "match": "(?:^|(?<=[{};]))\\s*(get|set)\\b(?=\\s*[{;])",
+          "captures": {
+            "1": {
+              "name": "storage.type.accessor.aloe"
+            }
+          }
+        },
+        {
+          "name": "storage.modifier.aloe",
+          "match": "\\b(in|out)(?=\\s*:\\s*pipe\\b)"
+        },
+        {
+          "match": "\\b(on)\\s+(error)\\b(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.control.aloe"
+            },
+            "2": {
+              "name": "keyword.control.aloe"
+            }
+          }
+        },
+        {
+          "name": "storage.type.aloe",
+          "match": "\\bbound(?=\\s*\\()"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.aloe",
+          "match": "\\b(?:if|else|elseif|while|for|foreach|do|switch|case|break|continue|return|yield|try|catch|finally|throw|with|in|lock|own|owners)\\b"
+        },
+        {
+          "name": "keyword.operator.word.aloe",
+          "match": "\\b(?:and|or|not|is|as|ifnot|new|delete|unbox|swap)\\b"
+        },
+        {
+          "name": "storage.modifier.aloe",
+          "match": "\\b(?:public|private|protected|static|abstract|sealed|readonly|guarded|extern|async|bitfield|extends|implements|throws)\\b"
+        },
+        {
+          "name": "storage.modifier.aloe",
+          "match": "\\b(?:internal|virtual|override|require)\\b(?=\\s+(?:public|private|protected|static|abstract|virtual|override|readonly|sealed|guarded|extern|async|bitfield|method|property|field|function|class|struct|enum|interface|trait|task|exception|filter)\\b)"
+        },
+        {
+          "name": "storage.type.aloe",
+          "match": "\\b(?:function|method|class|struct|enum|interface|trait|task|field|let|var|const|construct)\\b"
+        },
+        {
+          "name": "keyword.other.aloe",
+          "match": "\\b(?:namespace|import)\\b"
+        },
+        {
+          "name": "variable.language.aloe",
+          "match": "\\b(?:this|super)\\b"
+        },
+        {
+          "name": "constant.language.boolean.aloe",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.aloe",
+          "match": "\\b(?:null|invalid)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "support.constant.aloe",
+          "match": "\\b(?:ALOE_[A-Za-z0-9_]*|__[A-Za-z0-9_]+__)(?![A-Za-z0-9_])"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.primitive.aloe",
+          "match": "\\b(?:int|float|decimal|bool|boolean|byte|char|string|object|void)\\b"
+        },
+        {
+          "name": "support.type.collection.aloe",
+          "match": "\\b(?:pipe|map)\\b(?=\\s*<)"
+        },
+        {
+          "name": "support.class.aloe",
+          "match": "\\bGC\\b(?=\\s*\\.)"
+        },
+        {
+          "name": "variable.other.property.aloe",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b(?=\\s*:)"
+        },
+        {
+          "name": "entity.name.type.aloe",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "name": "support.function.aloe",
+          "match": "\\b(?:print|log|log_ex|tick|exit|set_error_handler|clear_error_handler)\\b(?=\\s*\\()"
+        },
+        {
+          "name": "entity.name.function.aloe",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "storage.type.function.arrow.aloe",
+          "match": "=>|->"
+        },
+        {
+          "name": "keyword.operator.bitwise.shift.aloe",
+          "match": "<<|>>"
+        },
+        {
+          "name": "keyword.operator.comparison.aloe",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.aloe",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.assignment.aloe",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.arithmetic.aloe",
+          "match": "[-+*/%]"
+        },
+        {
+          "name": "keyword.operator.bitwise.aloe",
+          "match": "[&|^~]"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.terminator.statement.aloe",
+          "match": ";"
+        },
+        {
+          "name": "punctuation.separator.comma.aloe",
+          "match": ","
+        },
+        {
+          "name": "punctuation.separator.colon.aloe",
+          "match": ":"
+        },
+        {
+          "name": "punctuation.accessor.aloe",
+          "match": "\\."
+        }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "variable.other.readwrite.aloe",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    }
+  }
+}
