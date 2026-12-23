@@ -18,6 +18,8 @@
 | `SECURITY.ja.md` | 日本語の信頼境界、実装済みの対策と制約、安全な実行、脆弱性報告。 | 日本語・公開 |
 | `Installer/README.md` | WiX MSIのビルド、識別子、ライフサイクル試験要件。 | 英語・公開 |
 | `Installer/README-ja.md` | WiX MSIのビルド、識別子、ライフサイクル試験要件。 | 日本語・公開 |
+| `Editors/VSCode/README.md` | VS Codeの色分けの導入と保守。 | 英語・公開 |
+| `Editors/VSCode/README-ja.md` | VS Codeの色分けの導入と保守。 | 日本語・公開 |
 
 ## 生成仕様書
 

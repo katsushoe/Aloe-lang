@@ -1,0 +1,42 @@
+{
+  "name": "aloe-lang",
+  "displayName": "Aloe",
+  "description": "Syntax highlighting for the Aloe programming language.",
+  "version": "0.1.0",
+  "publisher": "aloe-lang",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/katsushoe/Aloe-lang.git",
+    "directory": "Editors/VSCode"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "aloe",
+        "aliases": [
+          "Aloe",
+          "aloe"
+        ],
+        "extensions": [
+          ".aloe"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "aloe",
+        "scopeName": "source.aloe",
+        "path": "./syntaxes/aloe.tmLanguage.json"
+      }
+    ]
+  }
+}

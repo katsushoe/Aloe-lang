@@ -18,6 +18,8 @@ This index identifies the repository's primary documentation and its purpose. Pr
 | `SECURITY.ja.md` | Japanese security boundaries, implemented controls and limits, safer execution, and vulnerability reporting. | Japanese, public |
 | `Installer/README.md` | WiX MSI build, identity, and lifecycle-test requirements. | English, public |
 | `Installer/README-ja.md` | Japanese WiX MSI build, identity, and lifecycle-test requirements. | Japanese, public |
+| `Editors/VSCode/README.md` | VS Code syntax highlighting: install and maintenance. | English, public |
+| `Editors/VSCode/README-ja.md` | Japanese VS Code syntax highlighting: install and maintenance. | Japanese, public |
 
 ## Generated specifications
 
