@@ -694,6 +694,7 @@ public sealed partial class AloeCompiler
         /// <summary>Assigns to the last member of the path, a field or a property with a setter, and rebuilds the parents.</summary>
         private void ParseStructFieldAssignment(LocalInfo root, List<AloeToken> path)
         {
+            RequireMutableVariable(path[0], root);
             var parent = root;
             var parents = new List<(LocalInfo Parent, FieldSignature Field, LocalInfo Child)>();
             foreach (var parentMember in path.Take(path.Count - 1))

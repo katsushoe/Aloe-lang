@@ -48,6 +48,7 @@ public sealed partial class AloeCompiler
                     throw Error(operation, "The this receiver cannot be invalidated.");
                 _code.RemoveAt(_code.Count - 1);
                 var local = new LocalInfo(last.Operand0, type, _lastExpressionClassName);
+                RequireMutableVariable(operation, local);
                 return new ReferenceTarget(local, null, null, default, default);
             }
             if (last.Opcode != EnumOpcode.Syscall || last.Operand0 is not ((int)EnumSyscall.ArrayGet) and not ((int)EnumSyscall.ReferenceFieldGet))

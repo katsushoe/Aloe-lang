@@ -41,6 +41,29 @@ function box(): Box { return Box { p: Pt { x: 1, y: 2 }, c: Color.Red, b: 1, d: 
     public void StructSettersMatchVm(string body, string expected)
         => AssertVmAndWasm(SetterTypes + "function main(args: string[]): int { " + body + " return 0; }", expected);
 
+    // Decision 0094: a lambda cannot change what it captured, and a field assignment changes the struct variable.
+    [TestCase("p.x = 5;", TestName = "CapturedStruct_Field")]
+    [TestCase("p.X = 5;", TestName = "CapturedStruct_Setter")]
+    [TestCase("with (p) { .x = 5; }", TestName = "CapturedStruct_WithField")]
+    [TestCase("with (p) { .X = 5; }", TestName = "CapturedStruct_WithSetter")]
+    [TestCase("let g: () -> void = () => { p.x = 5; }; g();", TestName = "CapturedStruct_NestedLambda")]
+    [TestCase("b.p.x = 5;", "b", TestName = "CapturedStruct_NestedField")]
+    [TestCase("b.p.X = 5;", "b", TestName = "CapturedStruct_NestedSetter")]
+    public void CapturedStructFieldsAreReadOnly(string statement, string name = "p")
+    {
+        var source = SetterTypes + "function main(args: string[]): int { var p = Pt { x: 1, y: 2 }; var b = box(); " +
+            "let f: () -> void = () => { " + statement + " }; f(); return 0; }";
+        var message = $"Cannot write to const local '{name}'";
+        Assert.That(() => new AloeCompiler().Compile(source), Throws.TypeOf<AloeCompileException>().With.Message.Contains(message));
+        Assert.That(() => new AloeCompiler().CompileForWasm(source), Throws.TypeOf<AloeCompileException>().With.Message.Contains(message));
+    }
+
+    [TestCase("var p = Pt { x: 1, y: 2 }; let f: () -> int = () => { var q = p; q.x = 5; q.X = q.x + 1; with (q) { .y = 9; } return q.x + q.y + p.x; }; print(f()); print(p.x);", "16|1", TestName = "CapturedStruct_CopyIsWritable")]
+    [TestCase("let f: (Pt) -> int = (p: Pt): int => { p.x = 5; p.X = p.x + 1; return p.x; }; var a = Pt { x: 1, y: 2 }; print(f(a)); print(a.x);", "6|1", TestName = "CapturedStruct_ParameterIsWritable")]
+    [TestCase("var a = [Pt { x: 1, y: 2 }]; let f: () -> void = () => { a[0].x = 5; a[0].X = a[0].x + 1; }; f(); print(a[0].x);", "6", TestName = "CapturedStruct_ArrayElementIsWritable")]
+    public void LambdaStructWritesThatStayAllowed(string body, string expected)
+        => AssertVmAndWasm(SetterTypes + "function main(args: string[]): int { " + body + " return 0; }", expected);
+
     private const string EqualityTypes = """
 enum Color { Red = 0, Blue = 1 }
 struct Empty { }
