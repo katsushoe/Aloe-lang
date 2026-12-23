@@ -1743,6 +1743,11 @@ namespace Aloe.CompilerLib
                     }
                     if (Check(TokenKind.Dot))
                         throw Error(Current, "Nested with field assignment is supported only for struct values.");
+                    if (IsWithPropertyAssignment(context, member))
+                    {
+                        ParsePropertyAssignment(new LocalInfo(context.InstanceSlot.Value, ExprType.Object, context.TypeName), member);
+                        return true;
+                    }
                     var field = ResolveWithField(context.TypeName, member, context.InstanceSlot);
                     RequireWritableField(member, field, throughThis: false);
                     RequireGuardedWrite(member, field, context.InstanceSlot.Value);
@@ -1796,6 +1801,12 @@ namespace Aloe.CompilerLib
                     if (targetType.InstanceSlot is int structSlot && _structs.TryGetValue(targetType.TypeName, out var structInfo))
                     {
                         ParseStructWithMethodStatement(structInfo, structSlot, member);
+                        return true;
+                    }
+                    if (targetType.InstanceSlot is int interfaceSlot && _interfaces.TryGetValue(targetType.TypeName, out var interfaceInfo))
+                    {
+                        ParseInstanceMethodCallStatement(new LocalInfo(interfaceSlot, ExprType.Object, interfaceInfo.Name),
+                            interfaceInfo.Name, interfaceInfo.Methods.FirstOrDefault(x => x.Name == member.Lexeme), member);
                         return true;
                     }
                     if (!_classes.TryGetValue(targetType.TypeName, out var classInfo))
@@ -2033,8 +2044,8 @@ namespace Aloe.CompilerLib
                         className = _lastExpressionClassName;
                     }
                     if (type != ExprType.Object || className == null ||
-                        (!_classes.ContainsKey(className) && !TryGetNamedBoxType(className, out _)))
-                        throw Error(typeToken, "Instance with requires a statically known class or named box instance.");
+                        (!IsClassOrInterface(className) && !TryGetNamedBoxType(className, out _)))
+                        throw Error(typeToken, "Instance with requires a statically known class, interface, trait or named box instance.");
                     var slot = _nextLocalSlot++;
                     if (_forWasm) DeclareWasmTemp(slot, ExprType.Object, className); // decision 0106
                     Emit(EnumOpcode.StoreLocal, slot);
@@ -4291,6 +4302,14 @@ namespace Aloe.CompilerLib
                 }
                 if (_structs.TryGetValue(className, out var structInfo))
                     return ParseStructWithRead(structInfo, slot, member);
+                if (_interfaces.ContainsKey(className)) // decision 0108
+                {
+                    Emit(EnumOpcode.LoadLocal, slot);
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
+                    return Check(TokenKind.LParen)
+                        ? ParsePublicMethodValue(className, member)
+                        : ParseInterfacePropertyRead(className, member);
+                }
 
                 var property = FindProperty(className, member.Lexeme);
                 Emit(EnumOpcode.LoadLocal, slot);
@@ -4444,6 +4463,9 @@ namespace Aloe.CompilerLib
                                 FindMethod(candidate.TypeName, memberName) != null ||
                                 FindField(candidate.TypeName, memberName) != null ||
                                 FindProperty(candidate.TypeName, memberName) != null;
+                        if (!enumOnly && candidate.InstanceSlot != null && _interfaces.TryGetValue(candidate.TypeName, out var interfaceInfo))
+                            hasMember = interfaceInfo.Methods.Any(method => method.Name == memberName) ||
+                                interfaceInfo.Properties.Any(property => property.Name == memberName);
                         if (!enumOnly && candidate.InstanceSlot != null && _structs.TryGetValue(candidate.TypeName, out var structInfo))
                             hasMember = structInfo.Fields.Any(field => field.Name == memberName) ||
                                 structInfo.Methods.Any(method => method.Name == memberName) ||
