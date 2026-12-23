@@ -70,6 +70,6 @@ internal static class Program
     {
         Console.WriteLine("Aloe to WebAssembly compiler");
         Console.WriteLine("  aloe2wasm <source.aloe|module.aloebc> [-o output.wasm]");
-        Console.WriteLine("  Source subset: synchronous functions over int/float/bool/byte/char/enum/string and arrays of them, with structured control flow; main args must be unused.");
+        Console.WriteLine("  Source subset: the language that aloec compiles, except the standard-library calls that have no host import (AES, shuffle, zip and tar).");
     }
 }

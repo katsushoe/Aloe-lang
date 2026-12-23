@@ -60,13 +60,36 @@ public sealed partial class AloeCompiler
             }
             else local = ResolveLocal(receiver);
             Expect(TokenKind.Dot);
-            var member = Expect(TokenKind.Identifier);
+            ParsePropertyAssignment(local, Expect(TokenKind.Identifier));
+        }
+
+        // Decision 0108: `.Name = value;` in a with block is `(target).Name = value;`. A field that the current code
+        // may assign keeps precedence over a property of the same name.
+        private bool IsWithPropertyAssignment(WithContext context, AloeToken member)
+        {
+            if (_interfaces.ContainsKey(context.TypeName))
+                return true;
+            if (FindProperty(context.TypeName, member.Lexeme) == null)
+                return false;
+            var field = FindField(context.TypeName, member.Lexeme);
+            if (field == null)
+                return true;
+            if (_currentFunction?.DeclaringClass is string owner &&
+                _classes[owner].Fields.Any(candidate => ReferenceEquals(candidate, field)))
+                return false;
+            return !IsOwnedSlot(context.InstanceSlot!.Value) || field.IsPrivate || field.IsProtected || !CanOwn(context.TypeName);
+        }
+
+        // The receiver and the member token are consumed.
+        private void ParsePropertyAssignment(LocalInfo local, AloeToken member)
+        {
             if (FindInterfaceProperty(local.ClassName, member.Lexeme) is { } contract)
             {
                 ParseInterfacePropertyAssignment(local, contract, member);
                 return;
             }
-            var property = FindProperty(local.ClassName, member.Lexeme)!;
+            var property = FindProperty(local.ClassName, member.Lexeme)
+                ?? throw Error(member, $"'{local.ClassName}.{member.Lexeme}' is not a property.");
             var setter = property.Setter ?? throw Error(member, "Cannot assign a getter-only property.");
             Expect(TokenKind.Assign);
             Emit(EnumOpcode.LoadLocal, local.Slot);
