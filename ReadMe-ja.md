@@ -410,7 +410,7 @@ function main(args: string[]): int {
 - ⏳ **実装**
   一部のコンパイラ／VM機能を実装し、下記ロードマップに示しています。言語全体とWASM設計は未完です。
 - ⏳ **ツールチェーン**
-  成功した入力間でVM／ヒープ状態を保持するサブセットREPLをネイティブ版とブラウザー版で提供しています。`Editors/VSCode` には、Aloeのソースに色を付けるVS Code拡張があります（決定0109）。フォーマッタ、LSP、パッケージマネージャ、REPLの対応言語・副作用範囲の拡張は今後の課題です。
+  成功した入力間でVM／ヒープ状態を保持するサブセットREPLをネイティブ版とブラウザー版で提供しています。`Editors/VSCode` には、Aloeのソースに色を付けるVS Code拡張があります（決定0109）。`aloec format` でソースを整形できます（決定0110）。LSP、パッケージマネージャ、REPLの対応言語・副作用範囲の拡張は今後の課題です。
 
 
 実験的な言語・ランタイム設計に興味がある方からの Issue / PR / 議論を歓迎します。
@@ -515,7 +515,7 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 
 
 - CLI ツール（例: `aloec`, `aloevm`）
-- フォーマッタ
+- ✅ フォーマッタ（`aloec format`）
 - ✅ VS Code用のシンタックスハイライト（`Editors/VSCode`）
 - 簡易なパッケージ管理の仕組み（最初はシンプルなもので良い）
 
