@@ -78,7 +78,7 @@ public sealed class AloeFormatterTests
             Red,
             Green=2
             }
-            """), Is.EqualTo("""
+            """.Replace("\r\n", "\n")), Is.EqualTo("""
             // the player
             class Player
                 extends Body
@@ -135,7 +135,7 @@ public sealed class AloeFormatterTests
             }
             return 0;
             }
-            """), Is.EqualTo("""
+            """.Replace("\r\n", "\n")), Is.EqualTo("""
             class A extends B
                 implements C {
                 field n: int;
