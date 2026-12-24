@@ -10,7 +10,19 @@ namespace Aloe.CompilerLib
 {
     public sealed class AloeCompileException : Exception
     {
-        public AloeCompileException(string message) : base(message) { }
+        public AloeCompileException(string message) : base(message) => Description = message;
+
+        internal AloeCompileException(string message, AloeToken token) : base($"{message} ({token.Location})")
+        {
+            Description = message;
+            Token = token;
+        }
+
+        /// <summary>The message without the location.</summary>
+        public string Description { get; }
+
+        /// <summary>Where the error was found; null when the compiler does not know it (decision 0111).</summary>
+        internal AloeToken? Token { get; }
     }
 
 
@@ -237,7 +249,9 @@ namespace Aloe.CompilerLib
             }
 
 
-            public Module CompileProgram()
+            public Module CompileProgram() => CompileProgramOrCheck()!;
+
+            private Module? CompileProgramOrCheck()
             {
                 // Decision 0098: a character outside ASCII may appear only in comments, strings and chars.
                 if (_tokens.FirstOrDefault(token => token.Kind == TokenKind.Identifier && token.Lexeme.Any(ch => ch > 0x7F)) is { } invalid)
@@ -253,7 +267,7 @@ namespace Aloe.CompilerLib
 
 
                 var main = _functions.SingleOrDefault(f => f.IsMain);
-                if (main == null)
+                if (main == null && !CheckOnlyValue)
                     throw new AloeCompileException(
                         "Program must declare exactly one function main(args: string[]): int.");
 
@@ -265,6 +279,8 @@ namespace Aloe.CompilerLib
                 for (var functionNumber = 0; functionNumber < _functions.Count; functionNumber++)
                 {
                     var function = _functions[functionNumber];
+                    if (SkippedBodiesValue?.Contains(function.BodyStart) == true)
+                        continue; // decision 0111
                     if (functionInfos.Length < _functions.Count)
                         Array.Resize(ref functionInfos, _functions.Count);
                     _position = function.BodyStart;
@@ -385,6 +401,8 @@ namespace Aloe.CompilerLib
 
 
                 _currentFunction = null;
+                if (CheckOnlyValue || main == null)
+                    return null; // decision 0111: a check needs no module
                 if (_forWasm && _code.Any(i => i.Opcode == EnumOpcode.Call && i.Operand0 == main.Index))
                     throw new AloeCompileException("Direct WASM source compilation does not support calls to main.");
 
@@ -632,7 +650,7 @@ namespace Aloe.CompilerLib
 
                 CollectTraitApplications();
                 ValidateClassOwners();
-                if (mainCount != 1)
+                if (mainCount != 1 && !(CheckOnlyValue && mainCount == 0))
                     throw new AloeCompileException(
                         $"Program must declare exactly one main function; found {mainCount}.");
             }
@@ -5161,7 +5179,7 @@ namespace Aloe.CompilerLib
             private static AloeCompileException Error(
                 AloeToken token,
                 string message)
-                => new($"{message} ({token.Location})");
+                => new(message, token);
         }
     }
 }

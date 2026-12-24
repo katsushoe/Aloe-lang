@@ -194,11 +194,11 @@ internal static partial class AloeModuleResolver
     }
 
     private static List<AloeToken> ResolveProgram(List<FileHeader> headers, bool multiFile, out IReadOnlyDictionary<string, string> standardNames,
-        out IReadOnlyDictionary<string, int> packages)
+        out IReadOnlyDictionary<string, int> packages, bool checkOnly = false)
     {
         var entry = headers.Single(header => header.File.IsEntry);
         foreach (var header in headers)
-            if (!header.File.IsEntry && header.MainToken != null)
+            if (!header.File.IsEntry && header.MainToken != null && !(checkOnly && entry.MainToken == null))
                 throw Error(header.MainToken, "Only the entry file can declare main.");
 
         var table = BuildSymbolTable(headers, entry.NamespaceKey, multiFile);
@@ -563,5 +563,5 @@ internal static partial class AloeModuleResolver
     }
 
     private static AloeCompileException Error(AloeToken token, string message)
-        => new($"{message} ({token.Location})");
+        => new(message, token);
 }

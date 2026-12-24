@@ -187,5 +187,5 @@ internal sealed class TaskDeclarationReader
         if (token.Kind != kind) throw Error(token, "Expected " + kind + ".");
     }
     private static AloeCompileException Error(AloeToken token, string message)
-        => new($"{message} ({token.Location})");
+        => new(message, token);
 }

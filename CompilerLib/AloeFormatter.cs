@@ -7,6 +7,15 @@ namespace Aloe.CompilerLib;
 public sealed class AloeFormatException : Exception
 {
     public AloeFormatException(string message) : base(message) { }
+
+    internal AloeFormatException(string message, AloeToken token) : base($"{message} ({token.Location})")
+    {
+        Description = message;
+        Token = token;
+    }
+
+    internal string? Description { get; }
+    internal AloeToken? Token { get; }
 }
 
 /// <summary>
@@ -31,6 +40,20 @@ public static class AloeFormatter
         return bom ? '\uFEFF' + formatted : formatted;
     }
 
+    /// <summary>The first unmatched bracket, unclosed literal or invalid character; null when there is none (decision 0111).</summary>
+    internal static AloeFormatException? FindStructureError(string source)
+    {
+        try
+        {
+            Scan(source.StartsWith('\uFEFF') ? source[1..] : source);
+            return null;
+        }
+        catch (AloeFormatException error)
+        {
+            return error.Token == null ? null : error;
+        }
+    }
+
     /// <summary>A token, or a comment (<see cref="Token"/> is null), with the white space before it.</summary>
     private sealed record Item(AloeToken? Token, string Text, int NewLines, string Gap)
     {
@@ -53,7 +76,7 @@ public static class AloeFormatter
             end = token.Position + token.Lexeme.Length;
         }
         if (brackets.TryPeek(out var open))
-            throw new AloeFormatException($"'{open.Lexeme}' is not closed. ({open.Location})");
+            throw new AloeFormatException($"'{open.Lexeme}' is not closed.", open);
         return items;
     }
 
@@ -95,15 +118,15 @@ public static class AloeFormatter
         switch (token.Kind)
         {
             case TokenKind.StringLiteral or TokenKind.CharLiteral when !IsClosed(token):
-                throw new AloeFormatException($"A string or character literal is not closed. ({token.Location})");
+                throw new AloeFormatException("A string or character literal is not closed.", token);
             case TokenKind.Identifier when !char.IsAsciiLetter(token.Lexeme[0]) && token.Lexeme[0] != '_':
-                throw new AloeFormatException($"Unexpected character '{token.Lexeme}'. ({token.Location})");
+                throw new AloeFormatException($"Unexpected character '{token.Lexeme}'.", token);
             case TokenKind.LParen or TokenKind.LBrace or TokenKind.LBracket:
                 brackets.Push(token);
                 break;
             case TokenKind.RParen or TokenKind.RBrace or TokenKind.RBracket:
                 if (!brackets.TryPop(out var open) || open.Kind != Opener(token.Kind))
-                    throw new AloeFormatException($"'{token.Lexeme}' has no matching opening bracket. ({token.Location})");
+                    throw new AloeFormatException($"'{token.Lexeme}' has no matching opening bracket.", token);
                 break;
         }
     }

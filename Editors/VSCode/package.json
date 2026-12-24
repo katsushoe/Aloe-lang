@@ -1,8 +1,8 @@
 {
   "name": "aloe-lang",
   "displayName": "Aloe",
-  "description": "Syntax highlighting for the Aloe programming language.",
-  "version": "0.1.0",
+  "description": "Syntax highlighting, error display and formatting for the Aloe programming language.",
+  "version": "0.2.0",
   "publisher": "aloe-lang",
   "license": "MIT",
   "private": true,
@@ -15,9 +15,56 @@
     "vscode": "^1.75.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Linters",
+    "Formatters"
   ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:aloe"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Error display and formatting run the Aloe compiler, so they start only in a trusted workspace."
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Only syntax highlighting is available without files on disk."
+    }
+  },
   "contributes": {
+    "commands": [
+      {
+        "command": "aloe.restartServer",
+        "title": "Restart Language Server",
+        "category": "Aloe"
+      }
+    ],
+    "configuration": {
+      "title": "Aloe",
+      "properties": {
+        "aloe.compilerPath": {
+          "type": "string",
+          "default": "aloec",
+          "scope": "machine",
+          "description": "Full path of the Aloe compiler (aloec), or its name when it is on PATH."
+        },
+        "aloe.sourceRoot": {
+          "type": "string",
+          "default": "",
+          "description": "Folder that maps namespaces to folders, as in aloec --source-root. Empty: taken from the namespace and the folder of each file. A relative path starts at the first workspace folder."
+        },
+        "aloe.packageRoots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Source roots of dependency packages, as in aloec --package-root. A relative path starts at the first workspace folder."
+        }
+      }
+    },
     "languages": [
       {
         "id": "aloe",

@@ -24,6 +24,7 @@ internal static class Program
                 "build" => Build(args, logger),
                 "run" => Run(args, logger),
                 "format" => FormatCommand.Run(args),
+                "lsp" => Lsp(args),
                 "package-db" => PackageDb(args),
                 "pack" => Pack(args),
                 "repo" => Repo(args),
@@ -41,6 +42,16 @@ internal static class Program
             Console.Error.WriteLine(ex.Message);
             return 1;
         }
+    }
+
+    // Decision 0111: standard output carries only protocol messages.
+    private static int Lsp(string[] args)
+    {
+        if (args.Length > 1) throw new ArgumentException($"Unknown option: {args[1]}");
+        using var input = Console.OpenStandardInput();
+        using var output = Console.OpenStandardOutput();
+        Console.SetOut(Console.Error);
+        return new LanguageServer(input, output).Run();
     }
 
     private static int Build(string[] args, AloeLogger logger)
@@ -500,6 +511,7 @@ internal static class Program
         Console.WriteLine("  aloec build <source.aloe> [-o output.aloebc] [--source-root dir] [--package-root dir]... [--packages-dir dir]");
         Console.WriteLine("  aloec run <source.aloe> [--source-root dir] [--package-root dir]... [--packages-dir dir]");
         Console.WriteLine("  aloec format <source.aloe|folder>... [--check]");
+        Console.WriteLine("  aloec lsp   (language server for editors, on standard input and output)");
         Console.WriteLine("  aloec package-db <list|add|remove|resolve|lock|verify-lock> [--package-db path]");
         Console.WriteLine("  aloec package-db lock --name name (--version 1.2.3 | --version-range range) --out aloe.lock.json [--package-db path]");
         Console.WriteLine("  aloec package-db verify-lock --lock aloe.lock.json [--package-db path]");

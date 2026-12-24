@@ -38,6 +38,10 @@ public sealed class VsCodeSyntaxTests
             Assert.That(language.GetProperty("extensions")[0].GetString(), Is.EqualTo(".aloe"));
             Assert.That(grammar.GetProperty("language").GetString(), Is.EqualTo(language.GetProperty("id").GetString()));
             Assert.That(syntax.RootElement.GetProperty("scopeName").GetString(), Is.EqualTo(grammar.GetProperty("scopeName").GetString()));
+            Assert.That(package.RootElement.GetProperty("main").GetString(), Is.EqualTo("./extension.js"));
+            Assert.That(Resource(Prefix + "build-vsix.ps1"), Does.Contain("'extension.js'"));
+            // Decision 0111: a workspace must not choose the program that is started.
+            Assert.That(contributes.GetProperty("configuration").GetProperty("properties").GetProperty("aloe.compilerPath").GetProperty("scope").GetString(), Is.EqualTo("machine"));
             Assert.That(configuration.RootElement.GetProperty("comments").GetProperty("lineComment").GetString(), Is.EqualTo("//"));
         });
     }
