@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe ビルドツール仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="5" />
+  <meta name="edit-version" content="6" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -166,7 +166,7 @@
         <li><a href="#ch6"><span class="chapter-index">6.</span><code>pack</code> コマンド</a></li>
         <li><a href="#ch7"><span class="chapter-index">7.</span>依存パッケージ（<code>restore</code> / <code>install</code>）</a></li>
         <li><a href="#ch8"><span class="chapter-index">8.</span><code>package-db</code> サブコマンド</a></li>
-        <li><a href="#ch9"><span class="chapter-index">9.</span>静的チェック（<code>check</code> / <code>lint</code>）</a></li>
+        <li><a href="#ch9"><span class="chapter-index">9.</span>静的チェック（<code>check</code> / <code>lint</code> / <code>format</code>）</a></li>
         <li><a href="#appendix"><span class="chapter-index">A.</span>編集ポリシー（生成AI向け）</a></li>
       </ul>
     </nav>
@@ -200,7 +200,7 @@
       <li><code>compile</code> / <code>build</code> / <code>run</code> / <code>pack</code> のコマンド仕様</li>
       <li>依存パッケージ取得（<code>restore</code> / <code>install</code>）の仕様</li>
       <li><code>package-db</code> サブコマンドによる <code>package-db.json</code> 操作の仕様</li>
-      <li>静的チェック（<code>check</code> / <code>lint</code>）のコマンド枠組み</li>
+      <li>静的チェック（<code>check</code> / <code>lint</code> / <code>format</code>）のコマンド枠組み</li>
     </ul>
     <p>以下は本仕様書の対象外とする。</p>
     <ul>
@@ -734,7 +734,7 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
 
     <hr />
 
-    <h2 id="ch9">9. 静的チェック（<code>check</code> / <code>lint</code>）</h2>
+    <h2 id="ch9">9. 静的チェック（<code>check</code> / <code>lint</code> / <code>format</code>）</h2>
 
     <h3>9.1 概要</h3>
     <p>
@@ -765,6 +765,18 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
     <ul>
       <li>2 つの <code>.meta.json</code> を比較し、破壊的変更の有無を検査する用途を想定する。</li>
       <li>判定ルール（何を破壊的とみなすか）は、パッケージ仕様書と共に定義・調整される。</li>
+    </ul>
+
+    <h3 id="format">9.5 <code>format</code>（決定0110）</h3>
+    <pre><code>aloec format &lt;source.aloe|folder&gt;... [--check]
+</code></pre>
+    <ul>
+      <li>Aloe のソースファイルを整形し、上書きする。フォルダーを指定すると、その下のすべての <code>.aloe</code> を整形する。リンクと、名前が <code>.</code> で始まるフォルダー（導入済みパッケージが入る <code>.aloe</code> など）は対象外とする。</li>
+      <li>字下げを1段4文字の空白にし、字句の間の空白をそろえ、行末の空白を消し、連続する空行を1行にまとめ、ファイルの末尾を改行で終える。書き方を選ぶ設定はない。</li>
+      <li>行をつなげたり分けたりはしない。字句とコメントは変えない。<code>//</code> コメントの前の空白は残すので、そろえたコメントはそろったままになる。BOM と改行の種類（LF・CRLF）も残す。</li>
+      <li><code>--check</code> はファイルを変えず、整形が必要なファイルを一覧にする。</li>
+      <li>かっこの対応が取れない、文字列・文字・ブロックコメントが閉じていない、Aloe にない文字がある、UTF-8 として正しくない、のどれかに当たるファイルは標準エラーに報告し、変えない。残りのファイルの整形は続ける。</li>
+      <li>終了コードは、失敗したファイルがある時と、<code>--check</code> で整形が必要なファイルがある時に1、それ以外は0とする。</li>
     </ul>
 
     <hr />

@@ -23,6 +23,7 @@ internal static class Program
             {
                 "build" => Build(args, logger),
                 "run" => Run(args, logger),
+                "format" => FormatCommand.Run(args),
                 "package-db" => PackageDb(args),
                 "pack" => Pack(args),
                 "repo" => Repo(args),
@@ -498,6 +499,7 @@ internal static class Program
         Console.WriteLine("Aloe Compiler CLI");
         Console.WriteLine("  aloec build <source.aloe> [-o output.aloebc] [--source-root dir] [--package-root dir]... [--packages-dir dir]");
         Console.WriteLine("  aloec run <source.aloe> [--source-root dir] [--package-root dir]... [--packages-dir dir]");
+        Console.WriteLine("  aloec format <source.aloe|folder>... [--check]");
         Console.WriteLine("  aloec package-db <list|add|remove|resolve|lock|verify-lock> [--package-db path]");
         Console.WriteLine("  aloec package-db lock --name name (--version 1.2.3 | --version-range range) --out aloe.lock.json [--package-db path]");
         Console.WriteLine("  aloec package-db verify-lock --lock aloe.lock.json [--package-db path]");

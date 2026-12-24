@@ -49,6 +49,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\Editors\VSCode\**\*.json" LogicalName="VSCode/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\AloeSample\*.aloe" LogicalName="AloeSample/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Documents\en\Aloe-lang-spec.html" LogicalName="Documents/Aloe-lang-spec.html" />
   </ItemGroup>
 
 

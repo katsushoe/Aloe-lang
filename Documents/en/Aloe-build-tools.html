@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe Build Tool Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="5" />
+  <meta name="edit-version" content="6" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -166,7 +166,7 @@
         <li><a href="#ch6"><span class="chapter-index">6.</span><code>pack</code> Command</a></li>
         <li><a href="#ch7"><span class="chapter-index">7.</span>Dependency Packages (<code>restore</code> / <code>install</code>)</a></li>
         <li><a href="#ch8"><span class="chapter-index">8.</span><code>package-db</code> Subcommands</a></li>
-        <li><a href="#ch9"><span class="chapter-index">9.</span>Static Checks (<code>check</code> / <code>lint</code>)</a></li>
+        <li><a href="#ch9"><span class="chapter-index">9.</span>Static Checks (<code>check</code> / <code>lint</code> / <code>format</code>)</a></li>
         <li><a href="#appendix"><span class="chapter-index">A.</span>Editing Policy (for Generative AI)</a></li>
       </ul>
     </nav>
@@ -201,7 +201,7 @@
       <li>Command specifications for <code>compile</code> / <code>build</code> / <code>run</code> / <code>pack</code></li>
       <li>Specifications for obtaining dependency packages (<code>restore</code> / <code>install</code>)</li>
       <li>Specifications for operating on <code>package-db.json</code> via the <code>package-db</code> subcommands</li>
-      <li>The command framework for static checks (<code>check</code> / <code>lint</code>)</li>
+      <li>The command framework for static checks (<code>check</code> / <code>lint</code> / <code>format</code>)</li>
     </ul>
     <p>The following are out of scope for this document:</p>
     <ul>
@@ -742,7 +742,7 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
 
     <hr />
 
-    <h2 id="ch9">9. Static Checks (<code>check</code> / <code>lint</code>)</h2>
+    <h2 id="ch9">9. Static Checks (<code>check</code> / <code>lint</code> / <code>format</code>)</h2>
 
     <h3>9.1 Overview</h3>
     <p>
@@ -774,6 +774,18 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
       <li>Intended for checking whether there are breaking changes by comparing two <code>.meta.json</code> files.</li>
       <li>Rules for judging what constitutes a breaking change will be defined and tuned together with
           the Package Specification.</li>
+    </ul>
+
+    <h3 id="format">9.5 <code>format</code> (decision 0110)</h3>
+    <pre><code>aloec format &lt;source.aloe|folder&gt;... [--check]
+</code></pre>
+    <ul>
+      <li>Formats Aloe source files in place. For a folder, every <code>.aloe</code> file below it is formatted; links and folders whose name starts with <code>.</code> (such as <code>.aloe</code>, which holds installed packages) are skipped.</li>
+      <li>It sets the indentation to 4 spaces per level, sets the spaces between tokens, removes trailing spaces, keeps at most one blank line in a row, and ends the file with a line break. There are no style options.</li>
+      <li>It never joins or splits lines, and never changes tokens or comments. The spaces before a <code>//</code> comment stay, so aligned comments stay aligned. The byte order mark and the kind of line break (LF or CRLF) stay.</li>
+      <li><code>--check</code> changes no file; it lists the files that need formatting.</li>
+      <li>A file with unmatched brackets, an unclosed string, character or block comment, a character that Aloe does not have, or invalid UTF-8 is reported on standard error and is not changed; the other files are still formatted.</li>
+      <li>The exit code is 1 when a file failed, or when <code>--check</code> found a file that needs formatting; otherwise 0.</li>
     </ul>
 
     <hr />

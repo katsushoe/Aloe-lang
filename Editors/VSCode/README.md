@@ -2,7 +2,7 @@
 
 [English](README.md) | [日本語](README-ja.md)
 
-Syntax highlighting for Aloe source files (`.aloe`). It also gives VS Code the comment marks, the bracket pairs and the automatic closing of brackets and quotes. It has no completion, no error display and no formatter.
+Syntax highlighting for Aloe source files (`.aloe`). It also gives VS Code the comment marks, the bracket pairs and the automatic closing of brackets and quotes. It has no completion, no error display and no formatter; to format a file, run `aloec format <file>`.
 
 ## Install
 

@@ -690,7 +690,7 @@ let f: (int) -&gt; int = twice;               // 関数の名前は値になる
 let square: (int) -&gt; int = (x: int) =&gt; x * x;
 let hello: () -&gt; void = () =&gt; print("hello");
 let pick: (string, int) -&gt; string = (s: string, n: int): string =&gt; { if (n &gt; 1) { return s + "s"; } return s; };
-print(f(21));                               // 42
+print(f(21));                               // 42</code></pre>
     <ul>
       <li>関数型は <code>(T1, T2) -&gt; R</code> と書きます。引数なしは <code>() -&gt; R</code>、戻り値なしは <code>-&gt; void</code> です。型の一致は構造的で、引数と戻り値の型が完全に同じ時だけ代入できます（変性はありません）。</li>
       <li>トップレベルの関数の名前を呼び出さずに書くと、関数の値になります。ラムダは <code>(x: T, ...): R =&gt; 式</code> か <code>=&gt; { 文 }</code> です。引数の型は必須です。<code>: R</code> は、関数型へ代入・引数として渡す・戻り値として返す時だけ省略できます。戻り値が void で本体が式のラムダは、本体が呼び出しでなければなりません。</li>
