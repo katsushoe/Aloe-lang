@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe ビルドツール仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="7" />
+  <meta name="edit-version" content="8" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -779,15 +779,17 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
       <li>終了コードは、失敗したファイルがある時と、<code>--check</code> で整形が必要なファイルがある時に1、それ以外は0とする。</li>
     </ul>
 
-    <h3 id="lsp">9.6 <code>lsp</code>（決定0111）</h3>
+    <h3 id="lsp">9.6 <code>lsp</code>（決定0111・0112）</h3>
     <pre><code>aloec lsp
 </code></pre>
     <ul>
       <li>エディター用の Language Server Protocol サーバーを、標準入出力で動かす。<code>Editors/VSCode</code> の VS Code 拡張が起動する。</li>
       <li>開いているファイルと、その <code>import</code> 先のエラーと警告を報告する。保存していなくても、エディターの内容を使う。関数ごとに最初のエラーだけを報告する。宣言、<code>import</code>、かっこ、文字列のエラーは、その1件だけを報告する。<code>main</code> は求めない。</li>
       <li>9.5 の規則で、文書全体を整形する。</li>
+      <li>名前の上で、その宣言を表示し（hover）、宣言の場所を返す（definition）。対象は、ソースで宣言した関数、型、メンバー、変数、引数と、<code>import</code> や修飾名の最後の名前とする。組み込みの名前と標準ライブラリの名前は対象外とする。</li>
+      <li>ファイルの宣言の一覧（documentSymbol）を、型とメンバーの階層で返す。エラーのあるファイルでも返す。</li>
       <li><code>initializationOptions</code> に <code>sourceRoot</code>（フォルダー）と <code>packageRoots</code>（フォルダーの一覧）を指定できる。意味は <code>--source-root</code>、<code>--package-root</code> と同じとする。<code>sourceRoot</code> がなければ、ファイルのフォルダーから名前空間の分のフォルダーを除いたものを、そのファイルのソースルートとする。</li>
-      <li>位置は UTF-16 で数える。文書は全体を同期する。入力補完、型の表示、定義への移動には対応しない。</li>
+      <li>位置は UTF-16 で数える。文書は全体を同期する。入力補完には対応しない。</li>
     </ul>
 
     <hr />

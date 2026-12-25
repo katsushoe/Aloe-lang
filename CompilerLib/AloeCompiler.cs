@@ -294,6 +294,7 @@ namespace Aloe.CompilerLib
                     _currentFunction = function;
                     _catchDepth = function.IsErrorHandler ? 1 : 0;
                     _scopes.Clear();
+                    _symbolScopes.Clear();
                     _loops.Clear();
                     _typeWithScopes.Clear();
                     _interfaceFlowReachable = true;
@@ -311,7 +312,8 @@ namespace Aloe.CompilerLib
                     for (var parameterNumber = 0; parameterNumber < function.Parameters.Count; parameterNumber++)
                     {
                         var parameter = function.Parameters[parameterNumber];
-                        var parameterLocal = DeclareLocal(parameter.Name, parameter.Type, parameter.ClassName);
+                        var parameterLocal = DeclareLocal(parameter.Name, parameter.Type, parameter.ClassName,
+                            isCapture: parameterNumber < function.LambdaCaptureCount);
                         if (parameterNumber < function.LambdaCaptureCount)
                             _immutableLocalSlots.Add(parameterLocal.Slot); // decision 0094: captures are read-only
                     }
@@ -796,6 +798,7 @@ namespace Aloe.CompilerLib
                     position++;
                     member = TokenAt(position++);
                 }
+                RecordMember(enumName, member);
                 if (member.Kind != TokenKind.Identifier || !members.TryGetValue(member.Lexeme, out var result))
                     throw Error(member, "Enum initializer must reference an earlier member of the same enum.");
                 return result;
@@ -1787,9 +1790,9 @@ namespace Aloe.CompilerLib
                     Current.Kind == TokenKind.Identifier &&
                     Peek(1).Kind == TokenKind.Semicolon &&
                     !TryResolveLocal(Current.Lexeme, out _) &&
-                    TryResolveEnumWithMember(Current.Lexeme, out _, out _))
+                    TryResolveEnumWithMember(Current.Lexeme, out var statementEnum, out _))
                 {
-                    Advance();
+                    RecordMember(statementEnum, Advance());
                     Advance();
                     return true;
                 }
@@ -1802,7 +1805,7 @@ namespace Aloe.CompilerLib
                     literalType.InstanceSlot == null && _enumMembers.ContainsKey(literalType.TypeName))
                 {
                     Advance();
-                    Advance();
+                    RecordMember(literalType.TypeName, Advance());
                     Advance();
                     return true;
                 }
@@ -1834,6 +1837,7 @@ namespace Aloe.CompilerLib
                             classInfo.Name, FindMethod(classInfo.Name, member.Lexeme), member);
                     else if (classInfo.SynchronousStaticMethods.FirstOrDefault(x => x.Name == member.Lexeme) is { } staticMethod)
                     {
+                        RecordMember(classInfo.Name, member);
                         var staticResult = ParseResolvedFunctionCall(member, staticMethod.Function, requireValue: false, isInstanceSelfCall: false);
                         if (staticResult != ExprType.Void)
                             throw Error(member, "Ignoring a non-void static method result is not supported.");
@@ -2171,6 +2175,7 @@ namespace Aloe.CompilerLib
 
             private FieldSignature ResolveField(string className, AloeToken fieldToken)
             {
+                RecordMember(className, fieldToken);
                 if (_currentFunction?.DeclaringTrait is string trait)
                     throw Error(fieldToken, $"Trait '{trait}' methods cannot access class fields; call a required method instead.");
                 if (!_classes.TryGetValue(className, out var classInfo))
@@ -2724,6 +2729,7 @@ namespace Aloe.CompilerLib
                                     throw Error(filterName, "Keyed sort requires a pipe of a declared struct type.");
                                 Expect(TokenKind.Dot);
                                 var keyToken = Expect(TokenKind.Identifier);
+                                RecordMember(elementName, keyToken);
                                 var fieldIndex = structSignature.Fields.FindIndex(field => field.Name == keyToken.Lexeme);
                                 if (fieldIndex < 0)
                                     throw Error(keyToken, $"Struct '{elementName}' has no field '{keyToken.Lexeme}'.");
@@ -3675,6 +3681,7 @@ namespace Aloe.CompilerLib
 
             private void ParseInstanceMethodCallStatement(LocalInfo target, string declaredTypeName, MethodSignature? method, AloeToken member)
             {
+                RecordMember(declaredTypeName, member);
                 if (method == null || !IsPublicInstanceMethod(method.Function))
                     throw Error(member, NotPublicInstanceMethodMessage(declaredTypeName, member));
                 Emit(EnumOpcode.LoadLocal, target.Slot);
@@ -3684,6 +3691,7 @@ namespace Aloe.CompilerLib
 
             private void ParseStaticMethodCallStatement(ClassSignature classInfo, AloeToken member)
             {
+                RecordMember(classInfo.Name, member);
                 var method = classInfo.SynchronousStaticMethods.FirstOrDefault(x => x.Name == member.Lexeme)
                     ?? throw Error(member, $"'{classInfo.Name}.{member.Lexeme}' is not a public static method.");
                 var result = ParseResolvedFunctionCall(member, method.Function, requireValue: false, isInstanceSelfCall: false);
@@ -3728,6 +3736,7 @@ namespace Aloe.CompilerLib
                         {
                             function = method.Function;
                             isInstanceSelfCall = true;
+                            RecordMember(declaringStruct, name);
                         }
                     }
                     var declaringClass = _currentFunction?.DeclaringClass;
@@ -3739,6 +3748,7 @@ namespace Aloe.CompilerLib
                         {
                             function = method.Function;
                             isInstanceSelfCall = true;
+                            RecordMember(classInfo.Name, name);
                         }
                     }
                 }
@@ -3807,6 +3817,7 @@ namespace Aloe.CompilerLib
 
             private ExprType ParseStructMethodCall(StructSignature structInfo, AloeToken member, bool requireValue)
             {
+                RecordMember(structInfo.Name, member);
                 var method = structInfo.Methods.FirstOrDefault(candidate => candidate.Name == member.Lexeme);
                 if (method == null)
                     throw Error(member, $"'{structInfo.Name}.{member.Lexeme}' is not a struct method.");
@@ -3921,6 +3932,7 @@ namespace Aloe.CompilerLib
                     var memberToken = Expect(TokenKind.Identifier);
                     if (!TryResolveTypeWithMember(memberToken.Lexeme, out var dotEnumName))
                         throw Error(memberToken, $"Unknown type-based with member '{memberToken.Lexeme}'.");
+                    RecordMember(dotEnumName.TypeName, memberToken);
                     if (dotEnumName.InstanceSlot is int instanceSlot)
                         return ParseWithInstanceRead(dotEnumName.TypeName, instanceSlot, memberToken);
                     if (!_enumMembers.TryGetValue(dotEnumName.TypeName, out var members))
@@ -4079,7 +4091,7 @@ namespace Aloe.CompilerLib
                     !TryResolveLocal(Current.Lexeme, out _) &&
                     TryResolveEnumWithMember(Current.Lexeme, out var enumName, out var enumValue))
                 {
-                    Advance();
+                    RecordMember(enumName, Advance());
                     Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromInt(enumValue)));
                     _lastExpressionClassName = enumName;
                     return ExprType.Enum;
@@ -4276,6 +4288,7 @@ namespace Aloe.CompilerLib
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                 Expect(TokenKind.Dot);
                 var member = Expect(TokenKind.Identifier);
+                RecordMember(classInfo.Name, member);
                 if (Check(TokenKind.LParen) && !classInfo.IsTask && FindMethod(classInfo.Name, member.Lexeme) == null &&
                     IsFunctionTypeName(FindField(classInfo.Name, member.Lexeme)?.ClassName)) // decision 0094: x.f(...)
                 {
@@ -4439,6 +4452,7 @@ namespace Aloe.CompilerLib
                 var enumToken = Advance();
                 Expect(TokenKind.Dot);
                 var memberToken = Expect(TokenKind.Identifier);
+                RecordMember(enumToken.Lexeme, memberToken);
                 var members = _enumMembers[enumToken.Lexeme];
                 if (!members.TryGetValue(memberToken.Lexeme, out var value))
                     throw Error(memberToken, $"Enum '{enumToken.Lexeme}' has no member '{memberToken.Lexeme}'.");
@@ -4703,7 +4717,7 @@ namespace Aloe.CompilerLib
             }
 
 
-            private LocalInfo DeclareLocal(AloeToken name, ExprType type, string? className = null)
+            private LocalInfo DeclareLocal(AloeToken name, ExprType type, string? className = null, bool isCapture = false)
             {
                 if (IsReservedStandardName(name.Lexeme))
                     throw Error(name, $"'{name.Lexeme}' is reserved for standard constants (decision 0060).");
@@ -4720,6 +4734,7 @@ namespace Aloe.CompilerLib
                 _localTypes.Add(local.Slot, type);
                 _declaredLocals.Add(local.Slot, local);
                 scope.Add(name.Lexeme, local);
+                if (!isCapture) RecordLocal(name, type, className); // a captured variable is declared outside the lambda
                 return local;
             }
 
@@ -4788,12 +4803,18 @@ namespace Aloe.CompilerLib
 
 
             private void EnterScope()
-                => _scopes.Push(
+            {
+                _scopes.Push(
                     new Dictionary<string, LocalInfo>(StringComparer.Ordinal));
+                _symbolScopes.Push(new List<LocalSymbol>());
+            }
 
 
             private void ExitScope()
-                => _scopes.Pop();
+            {
+                _scopes.Pop();
+                CloseSymbolScope();
+            }
 
 
             private static bool IsComparison(TokenKind kind)

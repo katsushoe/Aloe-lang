@@ -114,6 +114,7 @@ public sealed partial class AloeCompiler
             }
             else
             {
+                RecordMember(target.ClassName, member);
                 var method = FindMethod(target.ClassName!, member.Lexeme)
                     ?? throw Error(member, "Unknown Task method.");
                 var count = ParseTaskArguments(method.Function.Parameters, member);

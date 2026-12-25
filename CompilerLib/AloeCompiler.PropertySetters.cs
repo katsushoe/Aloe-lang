@@ -83,6 +83,7 @@ public sealed partial class AloeCompiler
         // The receiver and the member token are consumed.
         private void ParsePropertyAssignment(LocalInfo local, AloeToken member)
         {
+            RecordMember(local.ClassName, member);
             if (FindInterfaceProperty(local.ClassName, member.Lexeme) is { } contract)
             {
                 ParseInterfacePropertyAssignment(local, contract, member);

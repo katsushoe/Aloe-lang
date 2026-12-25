@@ -15,7 +15,8 @@ internal static partial class AloeModuleResolver
     /// </summary>
     public static List<AloeToken> ResolveFiles(string entryPath, string sourceRoot, IReadOnlyList<string> packageRoots,
         out IReadOnlyDictionary<string, string> standardNames, out IReadOnlyDictionary<string, int> packages,
-        IReadOnlyDictionary<string, string>? sourceTexts = null, IDictionary<string, string>? pathsByLogicalPath = null, bool checkOnly = false)
+        IReadOnlyDictionary<string, string>? sourceTexts = null, IDictionary<string, string>? pathsByLogicalPath = null, bool checkOnly = false,
+        ICollection<(AloeToken Token, string InternalName)>? references = null)
     {
         var entry = Path.GetFullPath(entryPath);
         if (sourceTexts?.ContainsKey(entry) != true && !File.Exists(entry))
@@ -72,7 +73,7 @@ internal static partial class AloeModuleResolver
             RequestQualifiedNames(header, Request);
         }
 
-        return ResolveProgram(headers, multiFile: true, out standardNames, out packages, checkOnly);
+        return ResolveProgram(headers, multiFile: true, out standardNames, out packages, checkOnly, references);
     }
 
     // A dotted chain a.b.c may name a symbol of a namespace folder; the longest existing prefix is loaded.

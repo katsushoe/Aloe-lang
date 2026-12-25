@@ -41,7 +41,10 @@ public sealed partial class AloeCompiler
     /// A file without main is accepted. An error in a declaration ends the check; errors in function bodies are reported
     /// once per function: the program is compiled again without the failed body, so no state of the failure is left.
     /// </summary>
-    public IReadOnlyList<AloeDiagnostic> CheckFile(string entryPath, AloeSourceOptions? options = null)
+    public IReadOnlyList<AloeDiagnostic> CheckFile(string entryPath, AloeSourceOptions? options = null) => AnalyzeFile(entryPath, options).Diagnostics;
+
+    /// <summary><see cref="CheckFile"/>, and answers to what the names in the files refer to (decision 0112).</summary>
+    public AloeFileAnalysis AnalyzeFile(string entryPath, AloeSourceOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(entryPath);
         var entry = Path.GetFullPath(entryPath);
@@ -49,6 +52,9 @@ public sealed partial class AloeCompiler
         var result = new List<AloeDiagnostic>();
         var warnings = StartWarnings();
         var skipped = new HashSet<int>();
+        var symbols = new SymbolRecorder();
+        List<AloeToken>? tokens = null;
+        Parser? parser = null;
 
         AloeDiagnostic At(string? logicalPath, int line, int column, string message, string? code = null)
             => new(code != null, message, logicalPath == null ? entry : paths.GetValueOrDefault(logicalPath, entry),
@@ -68,13 +74,13 @@ public sealed partial class AloeCompiler
 
         try
         {
-            var tokens = ResolveFiles(entry, options, out var standardNames, out var packages, paths, checkOnly: true);
+            tokens = ResolveFiles(entry, options, out var standardNames, out var packages, paths, checkOnly: true, symbols.References);
             while (result.Count < MaxCheckErrors)
             {
-                var parser = new Parser(tokens)
+                parser = new Parser(tokens)
                 {
                     SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, PackagesValue = packages,
-                    WarningSink = warnings = StartWarnings(), CheckOnlyValue = true, SkippedBodiesValue = skipped
+                    WarningSink = warnings = StartWarnings(), CheckOnlyValue = true, SkippedBodiesValue = skipped, SymbolsValue = symbols
                 };
                 try
                 {
@@ -83,6 +89,7 @@ public sealed partial class AloeCompiler
                 }
                 catch (Exception exception)
                 {
+                    parser.CloseSymbolScopes();
                     var body = parser.CurrentBodyStart;
                     Add(exception, body is { } start ? tokens[Math.Min(start, tokens.Count - 1)] : null);
                     if (body == null || !skipped.Add(body.Value)) break;
@@ -96,10 +103,12 @@ public sealed partial class AloeCompiler
 
         // An unmatched bracket or an unclosed string is the cause of the other errors, and its own place is more useful.
         if (result.Count > 0 && FindStructureError(result[0].Path, options) is { } structure)
-            return [new AloeDiagnostic(false, structure.Description!, result[0].Path, structure.Token!.Line, structure.Token.Column)];
+            result = [new AloeDiagnostic(false, structure.Description!, result[0].Path, structure.Token!.Line, structure.Token.Column)];
+        else
+            result.AddRange(warnings.Select(warning => At(warning.SourcePath, warning.Line, warning.Column, warning.Message, warning.Code)));
 
-        result.AddRange(warnings.Select(warning => At(warning.SourcePath, warning.Line, warning.Column, warning.Message, warning.Code)));
-        return result;
+        var index = new Lazy<SymbolIndex?>(() => tokens == null ? null : new SymbolIndex(tokens, symbols, parser, paths, options?.SourceTexts));
+        return new AloeFileAnalysis(result, (path, line, column) => index.Value?.Find(path, line, column));
     }
 
     private static AloeFormatException? FindStructureError(string path, AloeSourceOptions? options)

@@ -507,6 +507,7 @@ public sealed partial class AloeCompiler
 
         private FieldSignature ResolveStructField(string? name, AloeToken member)
         {
+            RecordMember(name, member);
             if (name == null || !_structs.TryGetValue(name, out var signature))
                 throw Error(member, "Field access requires a statically known struct value.");
             return signature.Fields.FirstOrDefault(f => f.Name == member.Lexeme)
@@ -542,6 +543,7 @@ public sealed partial class AloeCompiler
 
         private ExprType ParseStructPropertyRead(StructSignature structInfo, AloeToken member)
         {
+            RecordMember(structInfo.Name, member);
             var property = structInfo.Properties.FirstOrDefault(candidate => candidate.Name == member.Lexeme)
                 ?? throw Error(member, $"Struct '{structInfo.Name}' has no property '{member.Lexeme}'.");
             Emit(EnumOpcode.Call, property.Getter.Index);
@@ -709,6 +711,7 @@ public sealed partial class AloeCompiler
                 parent = child;
             }
             var member = path[^1];
+            RecordMember(parent.ClassName, member);
             var property = FindStructProperty(parent.ClassName, member);
             if (property is { Setter: null }) throw Error(member, "Cannot assign a getter-only property.");
             var target = property == null ? ResolveAssignedStructField(parent.ClassName, member) : null;

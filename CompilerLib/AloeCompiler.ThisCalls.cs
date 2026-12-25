@@ -15,6 +15,7 @@ public sealed partial class AloeCompiler
             var function = _currentFunction;
             if (function?.DeclaringClass is not string className || function.IsStaticMethod)
                 throw Error(receiver, "this method calls require class instance code.");
+            RecordMember(function.DeclaringTrait ?? className, member);
             var method = FindMethod(className, member.Lexeme);
             if (method == null || method.Function.IsStaticMethod)
                 throw Error(member, $"Unknown instance method '{className}.{member.Lexeme}'.");

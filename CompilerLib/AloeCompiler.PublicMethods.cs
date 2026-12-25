@@ -89,6 +89,7 @@ public sealed partial class AloeCompiler
         /// <summary>A public method call on a class or interface reference used as a value; the receiver is on the stack.</summary>
         private ExprType ParsePublicMethodValue(string declaredTypeName, AloeToken member)
         {
+            RecordMember(declaredTypeName, member);
             var method = _interfaces.TryGetValue(declaredTypeName, out var interfaceInfo) && !_classes.ContainsKey(declaredTypeName)
                 ? interfaceInfo.Methods.FirstOrDefault(candidate => candidate.Name == member.Lexeme)
                 : FindMethod(declaredTypeName, member.Lexeme);

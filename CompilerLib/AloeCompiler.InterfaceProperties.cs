@@ -86,6 +86,7 @@ public sealed partial class AloeCompiler
         // The Object receiver is already on the stack and checked live.
         private ExprType ParseInterfacePropertyRead(string interfaceName, AloeToken member)
         {
+            RecordMember(interfaceName, member);
             var contract = FindInterfaceProperty(interfaceName, member.Lexeme)
                 ?? throw Error(member, $"'{interfaceName}.{member.Lexeme}' is not a property contract of interface '{interfaceName}'.");
             EmitInterfacePropertyDispatch(interfaceName, contract, member, write: false);

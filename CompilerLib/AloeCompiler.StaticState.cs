@@ -99,6 +99,7 @@ public sealed partial class AloeCompiler
         {
             if (TryResolveLocal(name.Lexeme, out _) || FindOwnStaticField(name.Lexeme) is not { } field)
                 return null;
+            RecordMember(field.DeclaringClass, name);
             if (!InStaticCodeOf(field.DeclaringClass))
                 throw Error(name, $"Static field '{field.Name}' of '{field.DeclaringClass}' can be used directly only in its static methods and static property accessors.");
             return field;
@@ -158,6 +159,7 @@ public sealed partial class AloeCompiler
             var owner = _classes[type.Lexeme];
             Expect(TokenKind.Dot);
             var member = Expect(TokenKind.Identifier);
+            RecordMember(owner.Name, member);
             var property = owner.StaticProperties.FirstOrDefault(candidate => candidate.Name == member.Lexeme);
             if (property == null)
                 throw Error(member, $"Static field '{owner.Name}.{member.Lexeme}' is private to its type; read or write it through a public static property.");

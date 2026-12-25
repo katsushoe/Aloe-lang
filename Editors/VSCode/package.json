@@ -1,8 +1,8 @@
 {
   "name": "aloe-lang",
   "displayName": "Aloe",
-  "description": "Syntax highlighting, error display and formatting for the Aloe programming language.",
-  "version": "0.2.0",
+  "description": "Syntax highlighting, error display, formatting and code navigation for the Aloe programming language.",
+  "version": "0.3.0",
   "publisher": "aloe-lang",
   "license": "MIT",
   "private": true,
@@ -26,7 +26,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Error display and formatting run the Aloe compiler, so they start only in a trusted workspace."
+      "description": "Everything except the syntax highlighting runs the Aloe compiler, so it starts only in a trusted workspace."
     },
     "virtualWorkspaces": {
       "supported": "limited",
