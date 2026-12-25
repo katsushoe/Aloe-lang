@@ -191,6 +191,7 @@ public sealed partial class AloeCompiler
                 var fieldToken = Advance();
                 if (elementType != ExprType.Struct || !_structs.TryGetValue(elementName, out var structSignature))
                     throw Error(fieldToken, $"'.{fieldToken.Lexeme}' requires a pipe of a declared struct type.");
+                RecordMember(elementName, fieldToken);
                 var fieldIndex = structSignature.Fields.FindIndex(f => f.Name == fieldToken.Lexeme);
                 if (fieldIndex < 0)
                     throw Error(fieldToken, $"Struct '{elementName}' has no field '{fieldToken.Lexeme}'.");
@@ -207,6 +208,7 @@ public sealed partial class AloeCompiler
                 var enumToken = Advance();
                 Advance(); // .
                 var member = Expect(TokenKind.Identifier);
+                RecordMember(enumToken.Lexeme, member);
                 if (!members.TryGetValue(member.Lexeme, out var value))
                     throw Error(member, $"Enum '{enumToken.Lexeme}' has no member '{member.Lexeme}'.");
                 type = ExprType.Enum;

@@ -1,4 +1,4 @@
-// Decision 0111: connects VS Code to `aloec lsp`. Plain JavaScript without packages, so the extension needs no npm.
+// Decisions 0111 and 0112: connects VS Code to `aloec lsp`. Plain JavaScript without packages, so the extension needs no npm.
 'use strict';
 
 const vscode = require('vscode');
@@ -115,6 +115,13 @@ function toDiagnostic(item) {
     return diagnostic;
 }
 
+// The symbol kinds of VS Code are those of the protocol minus one.
+function toSymbol(item) {
+    const symbol = new vscode.DocumentSymbol(item.name, item.detail, item.kind - 1, toRange(item.range), toRange(item.selectionRange));
+    symbol.children = item.children.map(toSymbol);
+    return symbol;
+}
+
 const isAloe = document => document.languageId === 'aloe' && document.uri.scheme === 'file';
 
 /** The full path of the compiler. PATH is searched here because Windows would also run a program from the current folder. */
@@ -199,6 +206,20 @@ function activate(context) {
     stopServer = async () => { stopping = true; await restarting; await stop(); };
 
     const watcher = vscode.workspace.createFileSystemWatcher('**/*.aloe');
+    const selector = { language: 'aloe', scheme: 'file' };
+
+    /** The answer to a request about a document; undefined when there is none. */
+    async function ask(method, document, position) {
+        if (!server) return undefined;
+        try {
+            await server.ready;
+            return await server.request(method, { textDocument: { uri: document.uri.toString() }, position });
+        } catch (error) {
+            output.appendLine(`${method}: ${error.message}`);
+            return undefined;
+        }
+    }
+
     const filesChanged = () => server?.notify('workspace/didChangeWatchedFiles', { changes: [] });
     context.subscriptions.push(
         output, diagnostics, watcher,
@@ -216,7 +237,7 @@ function activate(context) {
         vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('aloe')) restart(); }),
         vscode.workspace.onDidGrantWorkspaceTrust(start),
         vscode.commands.registerCommand('aloe.restartServer', restart),
-        vscode.languages.registerDocumentFormattingEditProvider({ language: 'aloe', scheme: 'file' }, {
+        vscode.languages.registerDocumentFormattingEditProvider(selector, {
             async provideDocumentFormattingEdits(document) {
                 if (!server) return [];
                 try {
@@ -227,6 +248,23 @@ function activate(context) {
                     output.appendLine(`Not formatted: ${error.message}`); // the reason is also shown as an error in the source
                     return [];
                 }
+            }
+        }),
+        vscode.languages.registerHoverProvider(selector, {
+            async provideHover(document, { line, character }) {
+                const hover = await ask('textDocument/hover', document, { line, character });
+                return hover ? new vscode.Hover(new vscode.MarkdownString(hover.contents.value)) : undefined;
+            }
+        }),
+        vscode.languages.registerDefinitionProvider(selector, {
+            async provideDefinition(document, { line, character }) {
+                const found = await ask('textDocument/definition', document, { line, character });
+                return found ? new vscode.Location(vscode.Uri.parse(found.uri), toRange(found.range)) : undefined;
+            }
+        }),
+        vscode.languages.registerDocumentSymbolProvider(selector, {
+            async provideDocumentSymbols(document) {
+                return (await ask('textDocument/documentSymbol', document) || []).map(toSymbol);
             }
         }));
     start();

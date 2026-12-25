@@ -8,8 +8,8 @@ using Aloe.CompilerLib;
 namespace Aloe.Cli;
 
 /// <summary>
-/// Decision 0111: <c>aloec lsp</c>, a Language Server Protocol server on standard input and output.
-/// It reports errors and warnings while the user types, and formats documents.
+/// Decisions 0111 and 0112: <c>aloec lsp</c>, a Language Server Protocol server on standard input and output.
+/// It reports errors and warnings while the user types, formats documents, and answers what a name is and where it is declared.
 /// </summary>
 internal sealed class LanguageServer
 {
@@ -31,6 +31,7 @@ internal sealed class LanguageServer
     private readonly BlockingCollection<JsonObject> _messages = new();
     private readonly Dictionary<string, Document> _documents = new(PathComparer); // open documents by full path
     private Dictionary<string, string> _published = new(PathComparer);            // path -> URI of the last non-empty diagnostics
+    private readonly Dictionary<string, AloeFileAnalysis> _analyses = new(PathComparer); // valid until a text or a file changes
     private string? _sourceRoot;
     private IReadOnlyList<string> _packageRoots = [];
     private bool _initialized, _shutdown, _checkNeeded;
@@ -167,6 +168,12 @@ internal sealed class LanguageServer
                 return null;
             case "textDocument/formatting":
                 return Format(parameters);
+            case "textDocument/hover":
+                return Hover(parameters);
+            case "textDocument/definition":
+                return Definition(parameters);
+            case "textDocument/documentSymbol":
+                return new JsonArray(AloeOutline.Read(OpenDocument(parameters, out _).Text).Select(ToJson).ToArray());
             default:
                 throw new RequestException(MethodNotFound, $"Unknown method: {method}");
         }
@@ -183,12 +190,18 @@ internal sealed class LanguageServer
                 SetText(parameters["textDocument"], Text((parameters["contentChanges"] as JsonArray)?.LastOrDefault()?["text"]));
                 break;
             case "textDocument/didClose":
-                if (PathOf(parameters["textDocument"]) is { } path && _documents.Remove(path)) _checkNeeded = true;
+                if (PathOf(parameters["textDocument"]) is { } path && _documents.Remove(path)) Changed();
                 break;
             case "textDocument/didSave" or "workspace/didChangeWatchedFiles":
-                _checkNeeded = true;
+                Changed();
                 break;
         }
+    }
+
+    private void Changed()
+    {
+        _checkNeeded = true;
+        _analyses.Clear();
     }
 
     private JsonObject Initialize(JsonObject parameters)
@@ -204,7 +217,10 @@ internal sealed class LanguageServer
             {
                 ["positionEncoding"] = "utf-16",
                 ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1, ["save"] = true },
-                ["documentFormattingProvider"] = true
+                ["documentFormattingProvider"] = true,
+                ["hoverProvider"] = true,
+                ["definitionProvider"] = true,
+                ["documentSymbolProvider"] = true
             },
             ["serverInfo"] = new JsonObject { ["name"] = "aloec" }
         };
@@ -226,25 +242,32 @@ internal sealed class LanguageServer
     {
         if (text == null || PathOf(document) is not { } path) return;
         _documents[path] = new Document(Text(document!["uri"])!, text);
-        _checkNeeded = true;
+        Changed();
     }
 
     // ---- diagnostics ----
 
+    /// <summary>Checks an open document, once for each state of the texts and files.</summary>
+    private AloeFileAnalysis Analyze(string path)
+    {
+        if (_analyses.TryGetValue(path, out var known)) return known;
+        var texts = _documents.ToDictionary(pair => pair.Key, pair => pair.Value.Text, PathComparer);
+        var root = _sourceRoot ?? AloeSourceOptions.FindSourceRoot(path, texts[path]);
+        // A file opened from a package is checked with that package as its source root.
+        if (_packageRoots.FirstOrDefault(package => IsInside(path, package)) is { } own) root = own;
+        var options = new AloeSourceOptions
+        {
+            SourceRoot = root, SourceTexts = texts, PackageRoots = _packageRoots.Where(package => !PathComparer.Equals(package, root)).ToList()
+        };
+        return _analyses[path] = new AloeCompiler().AnalyzeFile(path, options);
+    }
+
     private void PublishDiagnostics()
     {
-        var texts = _documents.ToDictionary(pair => pair.Key, pair => pair.Value.Text, PathComparer);
         var found = new Dictionary<string, List<AloeDiagnostic>>(PathComparer);
-        foreach (var (path, text) in texts)
+        foreach (var path in _documents.Keys)
         {
-            var root = _sourceRoot ?? AloeSourceOptions.FindSourceRoot(path, text);
-            // A file opened from a package is checked with that package as its source root.
-            if (_packageRoots.FirstOrDefault(package => IsInside(path, package)) is { } own) root = own;
-            var options = new AloeSourceOptions
-            {
-                SourceRoot = root, SourceTexts = texts, PackageRoots = _packageRoots.Where(package => !PathComparer.Equals(package, root)).ToList()
-            };
-            foreach (var diagnostic in new AloeCompiler().CheckFile(path, options))
+            foreach (var diagnostic in Analyze(path).Diagnostics)
             {
                 if (!found.TryGetValue(diagnostic.Path, out var list)) found.Add(diagnostic.Path, list = []);
                 // Two open files can reach the same file. Its own check spells its names as the source does, so that message is kept.
@@ -257,9 +280,9 @@ internal sealed class LanguageServer
         var published = new Dictionary<string, string>(PathComparer);
         foreach (var (path, list) in found)
         {
-            var uri = _documents.TryGetValue(path, out var document) ? document.Uri : new Uri(path).AbsoluteUri;
+            var uri = UriOf(path);
             published.Add(path, uri);
-            var lines = Lines(texts.GetValueOrDefault(path) ?? ReadFile(path));
+            var lines = Lines(_documents.GetValueOrDefault(path)?.Text ?? ReadFile(path));
             Publish(uri, new JsonArray(list.OrderBy(item => item.Line).ThenBy(item => item.Column).Select(item => ToJson(item, lines)).ToArray()));
         }
         foreach (var (path, uri) in _published)
@@ -308,8 +331,7 @@ internal sealed class LanguageServer
 
     private JsonArray Format(JsonObject parameters)
     {
-        if (PathOf(parameters["textDocument"]) is not { } path || !_documents.TryGetValue(path, out var document))
-            throw new RequestException(InvalidParams, "The document is not open.");
+        var document = OpenDocument(parameters, out _);
         string formatted;
         try
         {
@@ -324,7 +346,55 @@ internal sealed class LanguageServer
         return [new JsonObject { ["range"] = Range(0, 0, lines.Length - 1, lines[^1].Length), ["newText"] = formatted }];
     }
 
+    // ---- names ----
+
+    private AloeSymbolInfo? FindSymbol(JsonObject parameters)
+    {
+        OpenDocument(parameters, out var path);
+        if (parameters["position"] is not JsonObject position || Number(position["line"]) is not { } line || Number(position["character"]) is not { } character)
+            throw new RequestException(InvalidParams, "The position is missing.");
+        return Analyze(path).FindSymbol(path, line + 1, character + 1);
+    }
+
+    private JsonObject? Hover(JsonObject parameters)
+    {
+        if (FindSymbol(parameters) is not { } symbol) return null;
+        var text = $"```aloe\n{symbol.Signature}\n```";
+        if (symbol.Container != null) text += $"\n\nMember of `{symbol.Container}`";
+        return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = text } };
+    }
+
+    private JsonObject? Definition(JsonObject parameters)
+        => FindSymbol(parameters) is { } symbol
+            ? new JsonObject { ["uri"] = UriOf(symbol.Path), ["range"] = Range(symbol.Line - 1, symbol.Column - 1, symbol.Line - 1, symbol.Column - 1 + symbol.Length) }
+            : null;
+
+    private static JsonNode ToJson(AloeSymbol symbol)
+        => new JsonObject
+        {
+            ["name"] = symbol.Name, ["detail"] = symbol.Signature,
+            ["kind"] = symbol.Kind switch // the numbers of SymbolKind in the protocol
+            {
+                AloeSymbolKind.Method => 6, AloeSymbolKind.Property => 7, AloeSymbolKind.Field => 8, AloeSymbolKind.Constructor => 9,
+                AloeSymbolKind.Enum => 10, AloeSymbolKind.Interface or AloeSymbolKind.Trait => 11, AloeSymbolKind.Function or AloeSymbolKind.Filter => 12,
+                AloeSymbolKind.Variable => 13, AloeSymbolKind.EnumMember => 22, AloeSymbolKind.Struct => 23, _ => 5 // class, task, exception
+            },
+            ["range"] = Range(symbol.Line - 1, symbol.Column - 1, symbol.EndLine - 1, symbol.EndColumn - 1),
+            ["selectionRange"] = Range(symbol.NameLine - 1, symbol.NameColumn - 1, symbol.NameLine - 1, symbol.NameColumn - 1 + symbol.Name.Length),
+            ["children"] = new JsonArray(symbol.Children.Select(ToJson).ToArray())
+        };
+
     // ---- helpers ----
+
+    private Document OpenDocument(JsonObject parameters, out string path)
+    {
+        path = PathOf(parameters["textDocument"]) ?? "";
+        return _documents.TryGetValue(path, out var document) ? document : throw new RequestException(InvalidParams, "The document is not open.");
+    }
+
+    private string UriOf(string path) => _documents.TryGetValue(path, out var document) ? document.Uri : new Uri(path).AbsoluteUri;
+
+    private static int? Number(JsonNode? node) => node is JsonValue value && value.TryGetValue<int>(out var number) && number is >= 0 and < int.MaxValue ? number : null;
 
     private static JsonObject Range(int startLine, int startCharacter, int endLine, int endCharacter)
         => new()

@@ -183,6 +183,53 @@ public sealed class LanguageServerTests
         Assert.That(client.Request("textDocument/formatting", Client.Document(UriOf("b.aloe")))["error"], Is.Not.Null);
     }
 
+    private static JsonObject At(string uri, int line, int character)
+    {
+        var parameters = Client.Document(uri);
+        parameters["position"] = new JsonObject { ["line"] = line, ["character"] = character };
+        return parameters;
+    }
+
+    [Test]
+    public void HoverAndDefinitionUseTheUnsavedText()
+    {
+        using var client = new Client();
+        var library = Write("util/a.aloe", "namespace util;\nfunction f(): int { return 1; }\n");
+        var main = Write("main.aloe", Good);
+        client.Open(main, "import util.f;\nfunction main(args: string[]): int { return f(); }\n");
+        Assert.That(client.Request("textDocument/hover", At(main, 1, 44))["result"]!["contents"]!["value"]!.GetValue<string>(), Is.EqualTo("```aloe\nfunction f(): int\n```"));
+        var found = client.Request("textDocument/definition", At(main, 1, 45))["result"]!;
+        Assert.That(new Uri(found["uri"]!.GetValue<string>()).LocalPath, Is.EqualTo(new Uri(PathOf("util/a.aloe")).LocalPath).IgnoreCase);
+        Assert.That(found["range"]!.ToJsonString(), Is.EqualTo("{\"start\":{\"line\":1,\"character\":9},\"end\":{\"line\":1,\"character\":10}}"));
+
+        client.Open(library, "namespace util;\n\n\nstruct P { field x: int; }\nfunction f(): int { let p: P = P { x: 1 }; return p.x; }\n");
+        found = client.Request("textDocument/definition", At(main, 1, 44))["result"]!;
+        Assert.That(found["uri"]!.GetValue<string>(), Is.EqualTo(library), "an open document keeps the URI of the client");
+        Assert.That(found["range"]!["start"]!["line"]!.GetValue<int>(), Is.EqualTo(4));
+        Assert.That(client.Request("textDocument/hover", At(library, 4, 52))["result"]!["contents"]!["value"]!.GetValue<string>(),
+            Is.EqualTo("```aloe\nfield x: int\n```\n\nMember of `P`"));
+
+        var none = client.Request("textDocument/hover", At(main, 0, 0));
+        Assert.That(none.ContainsKey("result") && none["result"] == null, Is.True);
+        Assert.That(client.Request("textDocument/definition", At(main, 99, 0))["result"], Is.Null);
+        Assert.That(client.Request("textDocument/hover", At(main, -1, 0))["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32602));
+        Assert.That(client.Request("textDocument/hover", Client.Document(main))["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32602));
+        Assert.That(client.Request("textDocument/definition", At(UriOf("closed.aloe"), 0, 0))["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32602));
+    }
+
+    [Test]
+    public void DocumentSymbolsAreATree()
+    {
+        using var client = new Client();
+        var uri = UriOf("a.aloe");
+        client.Open(uri, "enum E { A, B }\nclass C {\n    field n: int = 1;\n    public method m(): int { return missing; }\n}\n");
+        var symbols = client.Request("textDocument/documentSymbol", Client.Document(uri))["result"]!.AsArray();
+        Assert.That(symbols.Select(item => $"{item!["name"]} {item["kind"]}: {string.Join(' ', item["children"]!.AsArray().Select(child => $"{child!["name"]} {child["kind"]}"))}"),
+            Is.EqualTo(new[] { "E 10: A 22 B 22", "C 5: n 8 m 6" }));
+        Assert.That(symbols[1]!["range"]!.ToJsonString(), Is.EqualTo("{\"start\":{\"line\":1,\"character\":0},\"end\":{\"line\":4,\"character\":1}}"));
+        Assert.That(symbols[1]!["selectionRange"]!.ToJsonString(), Is.EqualTo("{\"start\":{\"line\":1,\"character\":6},\"end\":{\"line\":1,\"character\":7}}"));
+    }
+
     [Test]
     public void RequestsFollowTheProtocol()
     {
@@ -191,7 +238,7 @@ public sealed class LanguageServerTests
         client.SendRaw("Content-Length: 1\r\n\r\n{");
         Assert.That(client.Request("initialize", new JsonObject())["result"], Is.Not.Null);
         Assert.That(client.Request("initialize", new JsonObject())["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32600));
-        Assert.That(client.Request("textDocument/hover", new JsonObject())["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32601));
+        Assert.That(client.Request("textDocument/completion", new JsonObject())["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32601));
         client.Notify("$/unknown", null);
         client.Open("untitled:Untitled-1", Bad);
         client.Notify("textDocument/didOpen", null);

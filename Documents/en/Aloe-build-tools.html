@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe Build Tool Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="7" />
+  <meta name="edit-version" content="8" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -788,15 +788,17 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
       <li>The exit code is 1 when a file failed, or when <code>--check</code> found a file that needs formatting; otherwise 0.</li>
     </ul>
 
-    <h3 id="lsp">9.6 <code>lsp</code> (decision 0111)</h3>
+    <h3 id="lsp">9.6 <code>lsp</code> (decisions 0111 and 0112)</h3>
     <pre><code>aloec lsp
 </code></pre>
     <ul>
       <li>Runs a Language Server Protocol server for editors on standard input and output. The VS Code extension in <code>Editors/VSCode</code> starts it.</li>
       <li>It reports the errors and warnings of the open files and of the files they import, using the text in the editor, saved or not. A function reports its first error only; an error in a declaration, an import, a bracket or a string is reported alone. <code>main</code> is not required.</li>
       <li>It formats a whole document with the rules of 9.5.</li>
+      <li>For a name, it shows its declaration (hover) and returns the place of the declaration (definition). This covers the functions, types, members, variables and parameters declared in source files, and the last name of an import or of a qualified name. It does not cover built-in names and the names of the standard library.</li>
+      <li>It lists the declarations of a file (documentSymbol) as a tree of types and members, also when the file has errors.</li>
       <li><code>initializationOptions</code> may hold <code>sourceRoot</code> (a folder) and <code>packageRoots</code> (a list of folders); they mean the same as <code>--source-root</code> and <code>--package-root</code>. Without <code>sourceRoot</code>, the source root of a file is its folder without the folders of its namespace.</li>
-      <li>Positions are UTF-16. Documents are synchronized as a whole. Completion, hover and go to definition are not supported.</li>
+      <li>Positions are UTF-16. Documents are synchronized as a whole. Completion is not supported.</li>
     </ul>
 
     <hr />

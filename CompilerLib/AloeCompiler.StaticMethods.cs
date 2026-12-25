@@ -16,6 +16,7 @@ public sealed partial class AloeCompiler
             var classInfo = _classes[type.Lexeme];
             Expect(TokenKind.Dot);
             var member = Expect(TokenKind.Identifier);
+            RecordMember(classInfo.Name, member);
             var method = classInfo.SynchronousStaticMethods.FirstOrDefault(x => x.Name == member.Lexeme)
                 ?? throw Error(member, $"'{classInfo.Name}.{member.Lexeme}' is not a public synchronous static method.");
             return ParseResolvedFunctionCall(member, method.Function, requireValue: true, isInstanceSelfCall: false);
@@ -27,6 +28,7 @@ public sealed partial class AloeCompiler
             var classInfo = _classes[type.Lexeme];
             Expect(TokenKind.Dot);
             var member = Expect(TokenKind.Identifier);
+            RecordMember(classInfo.Name, member);
             var method = classInfo.SynchronousStaticMethods.FirstOrDefault(x => x.Name == member.Lexeme);
             if (method == null)
             {

@@ -194,7 +194,7 @@ internal static partial class AloeModuleResolver
     }
 
     private static List<AloeToken> ResolveProgram(List<FileHeader> headers, bool multiFile, out IReadOnlyDictionary<string, string> standardNames,
-        out IReadOnlyDictionary<string, int> packages, bool checkOnly = false)
+        out IReadOnlyDictionary<string, int> packages, bool checkOnly = false, ICollection<(AloeToken Token, string InternalName)>? references = null)
     {
         var entry = headers.Single(header => header.File.IsEntry);
         foreach (var header in headers)
@@ -206,7 +206,7 @@ internal static partial class AloeModuleResolver
         var output = new List<AloeToken>();
         foreach (var header in headers)
         {
-            var resolved = ResolveFile(header, table, internalNames);
+            var resolved = ResolveFile(header, table, internalNames, references);
             if (resolved.Count > 0 && resolved[^1].Kind == TokenKind.EndOfFile)
                 resolved.RemoveAt(resolved.Count - 1);
             output.AddRange(resolved);
@@ -282,7 +282,9 @@ internal static partial class AloeModuleResolver
         return table;
     }
 
-    private static List<AloeToken> ResolveFile(FileHeader header, SymbolTable table, Dictionary<Target, string> internalNames)
+    // Decision 0112: references receives the names of imports and qualified names, which are not in the result.
+    private static List<AloeToken> ResolveFile(FileHeader header, SymbolTable table, Dictionary<Target, string> internalNames,
+        ICollection<(AloeToken Token, string InternalName)>? references)
     {
         var tokens = header.Tokens;
         var currentNamespace = header.Namespace;
@@ -342,6 +344,11 @@ internal static partial class AloeModuleResolver
                 throw Error(import.SegmentTokens[^1], $"'{name}' is not declared in namespace '{ns}'.");
             var target = new Target(ns, name);
             RequireAccessible(target, import.SegmentTokens[^1]);
+            if (TryGetUserSymbol(ns, name, out var imported))
+            {
+                references?.Add((import.SegmentTokens[^1], imported.InternalName));
+                if (import.Alias != null) references?.Add((import.Alias, imported.InternalName));
+            }
             var binding = import.Alias?.Lexeme ?? name;
             if (singles.TryGetValue(binding, out var existing) && existing != target)
                 throw Error(import.ImportToken, $"'{binding}' is imported from both '{existing.Namespace}.{existing.Name}' and '{ns}.{name}'.");
@@ -443,6 +450,7 @@ internal static partial class AloeModuleResolver
                     throw Error(token, $"'{qualified.Namespace}.{qualified.Name}' is hidden by a declaration of '{qualified.Name}' in this namespace.");
                 RequireAccessible(qualified, symbolToken);
                 output.Add(Rename(token, InternalName(qualified)));
+                references?.Add((symbolToken, output[^1].Lexeme));
                 index += consumed - 1;
                 continue;
             }
