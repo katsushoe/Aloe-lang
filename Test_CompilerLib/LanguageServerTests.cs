@@ -218,6 +218,29 @@ public sealed class LanguageServerTests
     }
 
     [Test]
+    public void CompletionsUseTheUnsavedText()
+    {
+        using var client = new Client();
+        var library = UriOf("app/shapes.aloe");
+        Write("app/shapes.aloe", "namespace app;\n");
+        client.Open(library, "namespace app;\nstruct Point { field x: int; field y: int; }\n");
+        var main = UriOf("main.aloe");
+        client.Open(main, "import app.Point;\nfunction main(args: string[]): int {\n    let p: Point = Point { x: 1, y: 2 };\n    print(p.);\n    return 0;\n}\n");
+        var members = client.Request("textDocument/completion", At(main, 3, 12))["result"]!.AsArray();
+        Assert.That(members.Select(item => item!.ToJsonString()), Is.EqualTo(new[]
+        {
+            "{\"label\":\"x\",\"kind\":5,\"sortText\":\"1x\",\"detail\":\"field x: int\",\"labelDetails\":{\"description\":\"Point\"}}",
+            "{\"label\":\"y\",\"kind\":5,\"sortText\":\"1y\",\"detail\":\"field y: int\",\"labelDetails\":{\"description\":\"Point\"}}"
+        }));
+        var names = client.Request("textDocument/completion", At(main, 3, 10))["result"]!.AsArray().ToDictionary(item => item!["label"]!.GetValue<string>(), item => item!);
+        Assert.That(names["p"]["kind"]!.GetValue<int>(), Is.EqualTo(6));
+        Assert.That(names["Point"]["kind"]!.GetValue<int>(), Is.EqualTo(22));
+        Assert.That(names["while"]["kind"]!.GetValue<int>(), Is.EqualTo(14));
+        Assert.That(client.Request("textDocument/completion", At(main, 99, 0))["result"]!.AsArray(), Is.Empty);
+        Assert.That(client.Request("textDocument/completion", Client.Document(main))["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32602));
+    }
+
+    [Test]
     public void DocumentSymbolsAreATree()
     {
         using var client = new Client();
@@ -238,7 +261,7 @@ public sealed class LanguageServerTests
         client.SendRaw("Content-Length: 1\r\n\r\n{");
         Assert.That(client.Request("initialize", new JsonObject())["result"], Is.Not.Null);
         Assert.That(client.Request("initialize", new JsonObject())["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32600));
-        Assert.That(client.Request("textDocument/completion", new JsonObject())["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32601));
+        Assert.That(client.Request("textDocument/references", new JsonObject())["error"]!["code"]!.GetValue<int>(), Is.EqualTo(-32601));
         client.Notify("$/unknown", null);
         client.Open("untitled:Untitled-1", Bad);
         client.Notify("textDocument/didOpen", null);

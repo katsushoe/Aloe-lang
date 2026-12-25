@@ -37,12 +37,12 @@ public sealed partial class AloeCompiler
     private static List<Lexer.AloeToken> ResolveFiles(string entryPath, AloeSourceOptions? options,
         out IReadOnlyDictionary<string, string> standardNames, out IReadOnlyDictionary<string, int> packages,
         IDictionary<string, string>? pathsByLogicalPath = null, bool checkOnly = false,
-        ICollection<(Lexer.AloeToken Token, string InternalName)>? references = null)
+        AloeResolvedNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(entryPath);
         var entry = Path.GetFullPath(entryPath);
         var sourceRoot = options?.SourceRoot ?? Path.GetDirectoryName(entry) ?? Environment.CurrentDirectory;
         return AloeModuleResolver.ResolveFiles(entry, sourceRoot, options?.PackageRoots ?? Array.Empty<string>(), out standardNames, out packages,
-            options?.SourceTexts, pathsByLogicalPath, checkOnly, references);
+            options?.SourceTexts, pathsByLogicalPath, checkOnly, names);
     }
 }

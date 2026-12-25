@@ -8,8 +8,9 @@ using Aloe.CompilerLib;
 namespace Aloe.Cli;
 
 /// <summary>
-/// Decisions 0111 and 0112: <c>aloec lsp</c>, a Language Server Protocol server on standard input and output.
-/// It reports errors and warnings while the user types, formats documents, and answers what a name is and where it is declared.
+/// Decisions 0111 to 0113: <c>aloec lsp</c>, a Language Server Protocol server on standard input and output.
+/// It reports errors and warnings while the user types, formats documents, answers what a name is and where it is declared,
+/// and offers the names that fit at the cursor.
 /// </summary>
 internal sealed class LanguageServer
 {
@@ -172,6 +173,8 @@ internal sealed class LanguageServer
                 return Hover(parameters);
             case "textDocument/definition":
                 return Definition(parameters);
+            case "textDocument/completion":
+                return Complete(parameters);
             case "textDocument/documentSymbol":
                 return new JsonArray(AloeOutline.Read(OpenDocument(parameters, out _).Text).Select(ToJson).ToArray());
             default:
@@ -220,7 +223,8 @@ internal sealed class LanguageServer
                 ["documentFormattingProvider"] = true,
                 ["hoverProvider"] = true,
                 ["definitionProvider"] = true,
-                ["documentSymbolProvider"] = true
+                ["documentSymbolProvider"] = true,
+                ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") }
             },
             ["serverInfo"] = new JsonObject { ["name"] = "aloec" }
         };
@@ -250,16 +254,20 @@ internal sealed class LanguageServer
     /// <summary>Checks an open document, once for each state of the texts and files.</summary>
     private AloeFileAnalysis Analyze(string path)
     {
-        if (_analyses.TryGetValue(path, out var known)) return known;
+        if (!_analyses.TryGetValue(path, out var analysis)) _analyses.Add(path, analysis = new AloeCompiler().AnalyzeFile(path, SourceOptions(path)));
+        return analysis;
+    }
+
+    private AloeSourceOptions SourceOptions(string path)
+    {
         var texts = _documents.ToDictionary(pair => pair.Key, pair => pair.Value.Text, PathComparer);
         var root = _sourceRoot ?? AloeSourceOptions.FindSourceRoot(path, texts[path]);
         // A file opened from a package is checked with that package as its source root.
         if (_packageRoots.FirstOrDefault(package => IsInside(path, package)) is { } own) root = own;
-        var options = new AloeSourceOptions
+        return new AloeSourceOptions
         {
             SourceRoot = root, SourceTexts = texts, PackageRoots = _packageRoots.Where(package => !PathComparer.Equals(package, root)).ToList()
         };
-        return _analyses[path] = new AloeCompiler().AnalyzeFile(path, options);
     }
 
     private void PublishDiagnostics()
@@ -348,12 +356,45 @@ internal sealed class LanguageServer
 
     // ---- names ----
 
-    private AloeSymbolInfo? FindSymbol(JsonObject parameters)
+    /// <summary>The document and the 1-based position of a request.</summary>
+    private (string Path, int Line, int Column) Position(JsonObject parameters)
     {
         OpenDocument(parameters, out var path);
         if (parameters["position"] is not JsonObject position || Number(position["line"]) is not { } line || Number(position["character"]) is not { } character)
             throw new RequestException(InvalidParams, "The position is missing.");
-        return Analyze(path).FindSymbol(path, line + 1, character + 1);
+        return (path, line + 1, character + 1);
+    }
+
+    private AloeSymbolInfo? FindSymbol(JsonObject parameters)
+    {
+        var (path, line, column) = Position(parameters);
+        return Analyze(path).FindSymbol(path, line, column);
+    }
+
+    /// <summary>All names that fit; the editor filters them by what is typed.</summary>
+    private JsonArray Complete(JsonObject parameters)
+    {
+        var (path, line, column) = Position(parameters);
+        return new JsonArray(new AloeCompiler().Complete(path, line, column, SourceOptions(path)).Select(ToJson).ToArray());
+    }
+
+    private static JsonNode ToJson(AloeCompletion item)
+    {
+        var json = new JsonObject
+        {
+            ["label"] = item.Name,
+            ["kind"] = item.Kind switch // the numbers of CompletionItemKind in the protocol
+            {
+                AloeSymbolKind.Method => 2, AloeSymbolKind.Function or AloeSymbolKind.Filter => 3, AloeSymbolKind.Constructor => 4,
+                AloeSymbolKind.Field => 5, AloeSymbolKind.Variable => 6, AloeSymbolKind.Interface or AloeSymbolKind.Trait => 8,
+                AloeSymbolKind.Property => 10, AloeSymbolKind.Enum => 13, AloeSymbolKind.EnumMember => 20, AloeSymbolKind.Struct => 22,
+                null => 14, _ => 7 // keyword; class, task, exception
+            },
+            ["sortText"] = $"{(int)item.Group}{item.Name}"
+        };
+        if (item.Signature != null) json["detail"] = item.Signature;
+        if (item.Container != null) json["labelDetails"] = new JsonObject { ["description"] = item.Container };
+        return json;
     }
 
     private JsonObject? Hover(JsonObject parameters)

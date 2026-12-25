@@ -779,7 +779,7 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
       <li>終了コードは、失敗したファイルがある時と、<code>--check</code> で整形が必要なファイルがある時に1、それ以外は0とする。</li>
     </ul>
 
-    <h3 id="lsp">9.6 <code>lsp</code>（決定0111・0112）</h3>
+    <h3 id="lsp">9.6 <code>lsp</code>（決定0111～0113）</h3>
     <pre><code>aloec lsp
 </code></pre>
     <ul>
@@ -788,8 +788,9 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
       <li>9.5 の規則で、文書全体を整形する。</li>
       <li>名前の上で、その宣言を表示し（hover）、宣言の場所を返す（definition）。対象は、ソースで宣言した関数、型、メンバー、変数、引数と、<code>import</code> や修飾名の最後の名前とする。組み込みの名前と標準ライブラリの名前は対象外とする。</li>
       <li>ファイルの宣言の一覧（documentSymbol）を、型とメンバーの階層で返す。エラーのあるファイルでも返す。</li>
+      <li>カーソルの位置に書ける名前を返す（completion）。<code>.</code> の後では、その式の型のメンバーのうち、そこから使えるものを返す。それ以外では、有効な変数、ファイルで見える宣言、組み込みの名前、予約語を、場所に合わせて返す。新しい名前を付ける所、コメント、文字列、<code>import</code> と <code>namespace</code> の行では返さない。同じ関数の前の部分や、宣言にエラーがある間は、メンバーと変数を返せないことがある。</li>
       <li><code>initializationOptions</code> に <code>sourceRoot</code>（フォルダー）と <code>packageRoots</code>（フォルダーの一覧）を指定できる。意味は <code>--source-root</code>、<code>--package-root</code> と同じとする。<code>sourceRoot</code> がなければ、ファイルのフォルダーから名前空間の分のフォルダーを除いたものを、そのファイルのソースルートとする。</li>
-      <li>位置は UTF-16 で数える。文書は全体を同期する。入力補完には対応しない。</li>
+      <li>位置は UTF-16 で数える。文書は全体を同期する。</li>
     </ul>
 
     <hr />

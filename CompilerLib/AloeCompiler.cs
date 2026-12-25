@@ -281,6 +281,8 @@ namespace Aloe.CompilerLib
                     var function = _functions[functionNumber];
                     if (SkippedBodiesValue?.Contains(function.BodyStart) == true)
                         continue; // decision 0111
+                    if (IsOutsideCompletion(function))
+                        continue; // decision 0113
                     if (functionInfos.Length < _functions.Count)
                         Array.Resize(ref functionInfos, _functions.Count);
                     _position = function.BodyStart;
@@ -1574,6 +1576,7 @@ namespace Aloe.CompilerLib
 
             private bool ParseStatement()
             {
+                AnswerCompletion();
                 if (TryParseTaskStatement()) return true;
                 if (Current.Lexeme == "swap")
                 {
@@ -3856,6 +3859,7 @@ namespace Aloe.CompilerLib
 
             private ExprType ParsePrimary()
             {
+                AnswerCompletion();
                 if (InTask && Current.Lexeme == "this") return ParseTaskThisRead();
                 var type = ParsePrimaryValue();
                 if (type == ExprType.Object && IsMapType(_lastExpressionClassName) && Current.Kind is TokenKind.LBracket or TokenKind.Dot)

@@ -289,6 +289,7 @@ public sealed partial class AloeCompiler
                 var enclosingWriteReachability = _interfaceWriteReachable;
                 _interfaceFlowReachable = enclosingFlowReachability && canFallThrough;
                 _interfaceWriteReachable = enclosingWriteReachability && canFallThrough;
+                AnswerCompletion();
                 if (Current.Lexeme == "this" && Peek(1).Kind == TokenKind.Dot)
                 {
                     ParseStructConstructorThisAssignment(signature);

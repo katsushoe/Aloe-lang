@@ -36,6 +36,7 @@ public sealed partial class AloeCompiler
 
         private ReferenceTarget ParseReferenceTarget(AloeToken operation)
         {
+            AnswerCompletion();
             var start = _code.Count;
             _referenceTargetFieldRead = null;
             var type = ParsePrimary();
