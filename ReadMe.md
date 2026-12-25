@@ -413,7 +413,7 @@ At the moment, the specs under `docs/` are the “source of truth” for the lan
 - ⏳ **Implementation**
   An intentionally partial compiler/VM subset is implemented and listed in the roadmap below; the broader language and WASM designs remain incomplete.
 - ⏳ **Tooling**
-  A subset REPL now runs in both native and browser hosts with persistent VM/heap state across successful submissions. `Editors/VSCode` has a VS Code extension that highlights Aloe source (decision 0109), and `aloec format` formats it (decision 0110). LSP, package manager, and broader REPL language/effect support remain future work.
+  A subset REPL now runs in both native and browser hosts with persistent VM/heap state across successful submissions. `Editors/VSCode` has a VS Code extension that highlights Aloe source, shows its errors and formats it (decisions 0109 and 0111); `aloec format` formats it too (decision 0110). The rest of the LSP (completion and so on), package manager, and broader REPL language/effect support remain future work.
 
 
 Issues, PRs, and discussions from anyone interested in experimental language/runtime design are very welcome.
@@ -520,6 +520,7 @@ The direct backend (`aloe2wasm`) compiles Aloe to WebAssembly without an interpr
 - CLI tools (e.g. `aloec`, `aloevm`)
 - ✅ Formatter (`aloec format`)
 - ✅ Syntax highlighting for VS Code (`Editors/VSCode`)
+- Language server for editors (`aloec lsp`): ✅ errors and formatting; completion and go to definition later
 - A simple package management mechanism (can be very minimal at first)
 
 

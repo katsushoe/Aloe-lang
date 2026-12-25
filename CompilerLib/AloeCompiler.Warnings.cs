@@ -8,6 +8,10 @@ namespace Aloe.CompilerLib;
 /// <param name="Location">Where it was found (file, line and column).</param>
 public sealed record AloeCompileWarning(string Code, string Message, string Location)
 {
+    internal string? SourcePath { get; init; }
+    internal int Line { get; init; }
+    internal int Column { get; init; }
+
     public override string ToString() => $"warning {Code}: {Message} ({Location})";
 }
 
@@ -28,7 +32,8 @@ public sealed partial class AloeCompiler
         {
             if (WarningSink == null)
                 return;
-            var warning = new AloeCompileWarning(code, message, token.Location);
+            var warning = new AloeCompileWarning(code, message, token.Location)
+                { SourcePath = token.SourcePath, Line = token.Line, Column = token.Column };
             if (!WarningSink.Contains(warning)) // speculative parsing can visit the same code twice
                 WarningSink.Add(warning);
         }

@@ -3,13 +3,16 @@
 namespace Aloe.CompilerLib;
 
 /// <summary>Decision 0058 phase 2: where the files of user namespaces are searched.</summary>
-public sealed class AloeSourceOptions
+public sealed partial class AloeSourceOptions
 {
     /// <summary>Folder that maps namespaces to folders (app.util -> &lt;root&gt;/app/util/*.aloe); defaults to the entry file's folder.</summary>
     public string? SourceRoot { get; init; }
 
     /// <summary>Source roots of local dependency packages; each root is a separate package for <c>internal</c>.</summary>
     public IReadOnlyList<string> PackageRoots { get; init; } = Array.Empty<string>();
+
+    /// <summary>Texts that replace the contents of files, by full path (unsaved editor buffers, decision 0111).</summary>
+    public IReadOnlyDictionary<string, string>? SourceTexts { get; init; }
 }
 
 public sealed partial class AloeCompiler
@@ -32,11 +35,13 @@ public sealed partial class AloeCompiler
     }
 
     private static List<Lexer.AloeToken> ResolveFiles(string entryPath, AloeSourceOptions? options,
-        out IReadOnlyDictionary<string, string> standardNames, out IReadOnlyDictionary<string, int> packages)
+        out IReadOnlyDictionary<string, string> standardNames, out IReadOnlyDictionary<string, int> packages,
+        IDictionary<string, string>? pathsByLogicalPath = null, bool checkOnly = false)
     {
         ArgumentNullException.ThrowIfNull(entryPath);
         var entry = Path.GetFullPath(entryPath);
         var sourceRoot = options?.SourceRoot ?? Path.GetDirectoryName(entry) ?? Environment.CurrentDirectory;
-        return AloeModuleResolver.ResolveFiles(entry, sourceRoot, options?.PackageRoots ?? Array.Empty<string>(), out standardNames, out packages);
+        return AloeModuleResolver.ResolveFiles(entry, sourceRoot, options?.PackageRoots ?? Array.Empty<string>(), out standardNames, out packages,
+            options?.SourceTexts, pathsByLogicalPath, checkOnly);
     }
 }

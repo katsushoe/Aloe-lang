@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe ビルドツール仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="6" />
+  <meta name="edit-version" content="7" />
   <meta name="edit-date" content="2026-10-21T17:12:00+09:00" />
   <style>
     :root {
@@ -166,7 +166,7 @@
         <li><a href="#ch6"><span class="chapter-index">6.</span><code>pack</code> コマンド</a></li>
         <li><a href="#ch7"><span class="chapter-index">7.</span>依存パッケージ（<code>restore</code> / <code>install</code>）</a></li>
         <li><a href="#ch8"><span class="chapter-index">8.</span><code>package-db</code> サブコマンド</a></li>
-        <li><a href="#ch9"><span class="chapter-index">9.</span>静的チェック（<code>check</code> / <code>lint</code> / <code>format</code>）</a></li>
+        <li><a href="#ch9"><span class="chapter-index">9.</span>静的チェック（<code>check</code> / <code>lint</code> / <code>format</code> / <code>lsp</code>）</a></li>
         <li><a href="#appendix"><span class="chapter-index">A.</span>編集ポリシー（生成AI向け）</a></li>
       </ul>
     </nav>
@@ -200,7 +200,7 @@
       <li><code>compile</code> / <code>build</code> / <code>run</code> / <code>pack</code> のコマンド仕様</li>
       <li>依存パッケージ取得（<code>restore</code> / <code>install</code>）の仕様</li>
       <li><code>package-db</code> サブコマンドによる <code>package-db.json</code> 操作の仕様</li>
-      <li>静的チェック（<code>check</code> / <code>lint</code> / <code>format</code>）のコマンド枠組み</li>
+      <li>静的チェック（<code>check</code> / <code>lint</code> / <code>format</code> / <code>lsp</code>）のコマンド枠組み</li>
     </ul>
     <p>以下は本仕様書の対象外とする。</p>
     <ul>
@@ -734,7 +734,7 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
 
     <hr />
 
-    <h2 id="ch9">9. 静的チェック（<code>check</code> / <code>lint</code> / <code>format</code>）</h2>
+    <h2 id="ch9">9. 静的チェック（<code>check</code> / <code>lint</code> / <code>format</code> / <code>lsp</code>）</h2>
 
     <h3>9.1 概要</h3>
     <p>
@@ -777,6 +777,17 @@ aloec package-db update-lock --name &lt;name&gt; --version-range &lt;range&gt; -
       <li><code>--check</code> はファイルを変えず、整形が必要なファイルを一覧にする。</li>
       <li>かっこの対応が取れない、文字列・文字・ブロックコメントが閉じていない、Aloe にない文字がある、UTF-8 として正しくない、のどれかに当たるファイルは標準エラーに報告し、変えない。残りのファイルの整形は続ける。</li>
       <li>終了コードは、失敗したファイルがある時と、<code>--check</code> で整形が必要なファイルがある時に1、それ以外は0とする。</li>
+    </ul>
+
+    <h3 id="lsp">9.6 <code>lsp</code>（決定0111）</h3>
+    <pre><code>aloec lsp
+</code></pre>
+    <ul>
+      <li>エディター用の Language Server Protocol サーバーを、標準入出力で動かす。<code>Editors/VSCode</code> の VS Code 拡張が起動する。</li>
+      <li>開いているファイルと、その <code>import</code> 先のエラーと警告を報告する。保存していなくても、エディターの内容を使う。関数ごとに最初のエラーだけを報告する。宣言、<code>import</code>、かっこ、文字列のエラーは、その1件だけを報告する。<code>main</code> は求めない。</li>
+      <li>9.5 の規則で、文書全体を整形する。</li>
+      <li><code>initializationOptions</code> に <code>sourceRoot</code>（フォルダー）と <code>packageRoots</code>（フォルダーの一覧）を指定できる。意味は <code>--source-root</code>、<code>--package-root</code> と同じとする。<code>sourceRoot</code> がなければ、ファイルのフォルダーから名前空間の分のフォルダーを除いたものを、そのファイルのソースルートとする。</li>
+      <li>位置は UTF-16 で数える。文書は全体を同期する。入力補完、型の表示、定義への移動には対応しない。</li>
     </ul>
 
     <hr />

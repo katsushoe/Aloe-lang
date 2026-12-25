@@ -14,10 +14,11 @@ internal static partial class AloeModuleResolver
     /// separate package for `internal`.
     /// </summary>
     public static List<AloeToken> ResolveFiles(string entryPath, string sourceRoot, IReadOnlyList<string> packageRoots,
-        out IReadOnlyDictionary<string, string> standardNames, out IReadOnlyDictionary<string, int> packages)
+        out IReadOnlyDictionary<string, string> standardNames, out IReadOnlyDictionary<string, int> packages,
+        IReadOnlyDictionary<string, string>? sourceTexts = null, IDictionary<string, string>? pathsByLogicalPath = null, bool checkOnly = false)
     {
         var entry = Path.GetFullPath(entryPath);
-        if (!File.Exists(entry))
+        if (sourceTexts?.ContainsKey(entry) != true && !File.Exists(entry))
             throw new AloeCompileException($"Source file not found: {entry}");
         var roots = new List<string>();
         foreach (var root in packageRoots.Prepend(sourceRoot))
@@ -56,7 +57,8 @@ internal static partial class AloeModuleResolver
         while (queue.TryDequeue(out var item))
         {
             var logicalPath = LogicalPath(item.Path, roots[item.Package]);
-            var header = ReadHeader(new SourceFile(ReadTokens(item.Path, logicalPath), item.Package, IsEntry: headers.Count == 0));
+            pathsByLogicalPath?.TryAdd(logicalPath, item.Path);
+            var header = ReadHeader(new SourceFile(ReadTokens(item.Path, logicalPath, sourceTexts), item.Package, IsEntry: headers.Count == 0));
             if (item.Namespace != null && header.Namespace != item.Namespace)
                 throw new AloeCompileException(
                     $"{logicalPath} is in the folder of namespace '{item.Namespace}' but declares " +
@@ -70,7 +72,7 @@ internal static partial class AloeModuleResolver
             RequestQualifiedNames(header, Request);
         }
 
-        return ResolveProgram(headers, multiFile: true, out standardNames, out packages);
+        return ResolveProgram(headers, multiFile: true, out standardNames, out packages, checkOnly);
     }
 
     // A dotted chain a.b.c may name a symbol of a namespace folder; the longest existing prefix is loaded.
@@ -120,12 +122,12 @@ internal static partial class AloeModuleResolver
         return result;
     }
 
-    private static List<AloeToken> ReadTokens(string path, string logicalPath)
+    private static List<AloeToken> ReadTokens(string path, string logicalPath, IReadOnlyDictionary<string, string>? sourceTexts)
     {
         List<AloeToken> tokens;
         try
         {
-            tokens = AloeLexer.Parse(File.ReadAllText(path));
+            tokens = AloeLexer.Parse(sourceTexts?.GetValueOrDefault(path) ?? File.ReadAllText(path));
         }
         catch (AloeCompileException ex)
         {

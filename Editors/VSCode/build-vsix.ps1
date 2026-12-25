@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 
 $package = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'package.json') | ConvertFrom-Json
-$files = 'package.json', 'language-configuration.json', 'syntaxes/aloe.tmLanguage.json', 'README.md', 'README-ja.md'
+$files = 'package.json', 'extension.js', 'language-configuration.json', 'syntaxes/aloe.tmLanguage.json', 'README.md', 'README-ja.md'
 
 $manifest = @"
 <?xml version="1.0" encoding="utf-8"?>
@@ -33,6 +33,7 @@ $manifest = @"
 $contentTypes = @'
 <?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="js" ContentType="application/javascript" />
   <Default Extension="json" ContentType="application/json" />
   <Default Extension="md" ContentType="text/markdown" />
   <Default Extension="vsixmanifest" ContentType="text/xml" />
