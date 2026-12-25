@@ -1,4 +1,4 @@
-// Decisions 0111 and 0112: connects VS Code to `aloec lsp`. Plain JavaScript without packages, so the extension needs no npm.
+// Decisions 0111 to 0113: connects VS Code to `aloec lsp`. Plain JavaScript without packages, so the extension needs no npm.
 'use strict';
 
 const vscode = require('vscode');
@@ -120,6 +120,14 @@ function toSymbol(item) {
     const symbol = new vscode.DocumentSymbol(item.name, item.detail, item.kind - 1, toRange(item.range), toRange(item.selectionRange));
     symbol.children = item.children.map(toSymbol);
     return symbol;
+}
+
+// The completion kinds of VS Code are those of the protocol minus one.
+function toCompletion(item) {
+    const completion = new vscode.CompletionItem({ label: item.label, description: item.labelDetails?.description }, item.kind - 1);
+    completion.detail = item.detail;
+    completion.sortText = item.sortText;
+    return completion;
 }
 
 const isAloe = document => document.languageId === 'aloe' && document.uri.scheme === 'file';
@@ -266,7 +274,12 @@ function activate(context) {
             async provideDocumentSymbols(document) {
                 return (await ask('textDocument/documentSymbol', document) || []).map(toSymbol);
             }
-        }));
+        }),
+        vscode.languages.registerCompletionItemProvider(selector, {
+            async provideCompletionItems(document, { line, character }) {
+                return (await ask('textDocument/completion', document, { line, character }) || []).map(toCompletion);
+            }
+        }, '.'));
     start();
 }
 

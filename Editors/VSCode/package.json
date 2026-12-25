@@ -1,8 +1,8 @@
 {
   "name": "aloe-lang",
   "displayName": "Aloe",
-  "description": "Syntax highlighting, error display, formatting and code navigation for the Aloe programming language.",
-  "version": "0.3.0",
+  "description": "Syntax highlighting, error display, formatting, code navigation and completion for the Aloe programming language.",
+  "version": "0.4.0",
   "publisher": "aloe-lang",
   "license": "MIT",
   "private": true,

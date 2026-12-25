@@ -50,8 +50,8 @@ public sealed partial class AloeCompiler
         /// <summary>Member names in the source and the type that each is looked up in.</summary>
         public Dictionary<AloeToken, string> Owners { get; } = new(ReferenceEqualityComparer.Instance);
         public List<LocalSymbol> Locals { get; } = new();
-        /// <summary>Names of imports and qualified names, which the parser does not see, and their internal names.</summary>
-        public List<(AloeToken Token, string InternalName)> References { get; } = new();
+        /// <summary>Names that the parser does not see.</summary>
+        public AloeResolvedNames Names { get; } = new();
     }
 
     /// <summary>Finds declarations in the result of a check. The tables are built at the first question.</summary>
@@ -77,7 +77,7 @@ public sealed partial class AloeCompiler
             _parser = parser;
             for (var index = 0; index < tokens.Count; index++)
                 if (tokens[index].SourcePath != null) _positions.TryAdd(Key(tokens[index]), index);
-            foreach (var (token, internalName) in recorder.References) _references.TryAdd(Key(token), internalName);
+            foreach (var (token, internalName) in recorder.Names.References) _references.TryAdd(Key(token), internalName);
             _locals = recorder.Locals.ToLookup(local => local.Name.Lexeme, StringComparer.Ordinal);
             foreach (var (logicalPath, path) in paths)
             {
@@ -118,6 +118,16 @@ public sealed partial class AloeCompiler
                 }
             }
         }
+
+        /// <summary>The members that a type itself declares in a source file, in source order.</summary>
+        public IEnumerable<AloeSymbolInfo> MembersOf(string owner) => _members.Where(pair => pair.Key.Owner == owner).Select(pair => pair.Value);
+
+        public AloeSymbolInfo? Global(string internalName) => _globals.GetValueOrDefault(internalName);
+
+        /// <summary>The internal name of a declaration of the program, from the position of its name.</summary>
+        public string? InternalName(string path, AloeSymbol symbol)
+            => _logicalPaths.TryGetValue(path, out var logicalPath) && _positions.TryGetValue((logicalPath, symbol.NameLine, symbol.NameColumn), out var index)
+                ? _tokens[index].Lexeme : null;
 
         private static AloeSymbolInfo Info(AloeSymbol symbol, string? container, string path)
             => new(symbol.Kind, symbol.Name, symbol.Signature, container, path, symbol.NameLine, symbol.NameColumn);

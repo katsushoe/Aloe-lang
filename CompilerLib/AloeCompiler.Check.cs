@@ -74,7 +74,7 @@ public sealed partial class AloeCompiler
 
         try
         {
-            tokens = ResolveFiles(entry, options, out var standardNames, out var packages, paths, checkOnly: true, symbols.References);
+            tokens = ResolveFiles(entry, options, out var standardNames, out var packages, paths, checkOnly: true, symbols.Names);
             while (result.Count < MaxCheckErrors)
             {
                 parser = new Parser(tokens)

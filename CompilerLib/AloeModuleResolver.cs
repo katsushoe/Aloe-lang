@@ -3,6 +3,16 @@ using Aloe.CompilerLib.Lexer;
 
 namespace Aloe.CompilerLib;
 
+/// <summary>What the resolver knows about names and does not leave in its result; for questions of an editor.</summary>
+internal sealed class AloeResolvedNames
+{
+    /// <summary>Decision 0112: names of imports and qualified names, and their internal names.</summary>
+    public List<(AloeToken Token, string InternalName)> References { get; } = new();
+
+    /// <summary>Decision 0113: the declarations that the entry file can use by a simple name.</summary>
+    public Dictionary<string, (string InternalName, string Namespace)> Visible { get; } = new(StringComparer.Ordinal);
+}
+
 /// <summary>
 /// Decision 0058: `namespace` declarations, imports (one symbol, wildcard, alias), fully qualified names and the
 /// resolution order local -> current namespace -> single/alias import -> wildcard import -> implicit aloe / aloe.system.
@@ -194,7 +204,7 @@ internal static partial class AloeModuleResolver
     }
 
     private static List<AloeToken> ResolveProgram(List<FileHeader> headers, bool multiFile, out IReadOnlyDictionary<string, string> standardNames,
-        out IReadOnlyDictionary<string, int> packages, bool checkOnly = false, ICollection<(AloeToken Token, string InternalName)>? references = null)
+        out IReadOnlyDictionary<string, int> packages, bool checkOnly = false, AloeResolvedNames? resolvedNames = null)
     {
         var entry = headers.Single(header => header.File.IsEntry);
         foreach (var header in headers)
@@ -206,7 +216,7 @@ internal static partial class AloeModuleResolver
         var output = new List<AloeToken>();
         foreach (var header in headers)
         {
-            var resolved = ResolveFile(header, table, internalNames, references);
+            var resolved = ResolveFile(header, table, internalNames, resolvedNames);
             if (resolved.Count > 0 && resolved[^1].Kind == TokenKind.EndOfFile)
                 resolved.RemoveAt(resolved.Count - 1);
             output.AddRange(resolved);
@@ -282,9 +292,8 @@ internal static partial class AloeModuleResolver
         return table;
     }
 
-    // Decision 0112: references receives the names of imports and qualified names, which are not in the result.
     private static List<AloeToken> ResolveFile(FileHeader header, SymbolTable table, Dictionary<Target, string> internalNames,
-        ICollection<(AloeToken Token, string InternalName)>? references)
+        AloeResolvedNames? resolvedNames)
     {
         var tokens = header.Tokens;
         var currentNamespace = header.Namespace;
@@ -346,13 +355,25 @@ internal static partial class AloeModuleResolver
             RequireAccessible(target, import.SegmentTokens[^1]);
             if (TryGetUserSymbol(ns, name, out var imported))
             {
-                references?.Add((import.SegmentTokens[^1], imported.InternalName));
-                if (import.Alias != null) references?.Add((import.Alias, imported.InternalName));
+                resolvedNames?.References.Add((import.SegmentTokens[^1], imported.InternalName));
+                if (import.Alias != null) resolvedNames?.References.Add((import.Alias, imported.InternalName));
             }
             var binding = import.Alias?.Lexeme ?? name;
             if (singles.TryGetValue(binding, out var existing) && existing != target)
                 throw Error(import.ImportToken, $"'{binding}' is imported from both '{existing.Namespace}.{existing.Name}' and '{ns}.{name}'.");
             singles[binding] = target;
+        }
+
+        if (resolvedNames != null && header.File.IsEntry)
+        {
+            void AddVisible(string ns, string name, string binding)
+                => resolvedNames.Visible.TryAdd(binding, (TryGetUserSymbol(ns, name, out var symbol) ? symbol.InternalName : name, ns));
+
+            foreach (var symbol in current.Values) resolvedNames.Visible.TryAdd(symbol.Name, (symbol.InternalName, symbol.Namespace));
+            foreach (var (binding, target) in singles) AddVisible(target.Namespace, target.Name, binding);
+            foreach (var ns in wildcards.Concat(ImplicitNamespaces))
+                foreach (var name in StandardNamespaces.TryGetValue(ns, out var standard) ? standard : table.Namespaces[ns].Keys.Where(name => Accessible(ns, name)))
+                    AddVisible(ns, name, name);
         }
 
         var output = new List<AloeToken>(tokens.Count);
@@ -450,7 +471,7 @@ internal static partial class AloeModuleResolver
                     throw Error(token, $"'{qualified.Namespace}.{qualified.Name}' is hidden by a declaration of '{qualified.Name}' in this namespace.");
                 RequireAccessible(qualified, symbolToken);
                 output.Add(Rename(token, InternalName(qualified)));
-                references?.Add((symbolToken, output[^1].Lexeme));
+                resolvedNames?.References.Add((symbolToken, output[^1].Lexeme));
                 index += consumed - 1;
                 continue;
             }
