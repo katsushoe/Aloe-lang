@@ -442,6 +442,76 @@ function main(args: string[]): int {
     }
 
 
+    // Each input is submitted in turn; the outputs of all inputs are joined.
+    private static string SubmitAll(params string[] inputs)
+    {
+        var repl = new AloeReplSession();
+        return string.Concat(inputs.Select(input =>
+        {
+            var result = repl.Submit(input);
+            Assert.That(result.Success, Is.True, $"{input}: {result.Error}");
+            return result.Output;
+        }));
+    }
+
+
+    [TestCase("let f: (int) -> int = (x: int) => x * 2; print(f(21));", "42\n")]
+    [TestCase("let f: () -> int = () => 5; print(f());", "5\n")]
+    [TestCase("let f: (int) -> void = (x: int) => { print(x); }; f(3);", "3\n")]
+    public void Lambda_RunsInOneInput(string input, string expected)
+        => Assert.That(SubmitAll(input), Is.EqualTo(expected));
+
+
+    [Test]
+    public void Lambda_IsKeptAndNotRunAgainByLaterInputs()
+        => Assert.That(SubmitAll(
+            "var n = 10;",
+            "let add: (int) -> int = (x: int) => x + n;",
+            "print(add(1));",
+            "n = 100;",
+            "add(2)",
+            "let five: () -> int = () => 5;",
+            "five() + add(3)"), Is.EqualTo("11\n12\n18\n"));
+
+
+    [Test]
+    public void Lambda_KeepsItsFunctionWhenDeclarationsAreAdded()
+        => Assert.That(SubmitAll(
+            "let twice: (int) -> int = (x: int) => x * 2;",
+            "function minus(x: int): int { return 0 - x; }",
+            "twice(21)",
+            "let named: (int) -> int = minus;",
+            "function make(): (int) -> int { return (x: int) => x + 1000; }",
+            "class Box { public property Value: int { get { return 7; } } }",
+            "let made: (int) -> int = make();",
+            "function last(): (int) -> int { return (x: int) => x + 5; }",
+            "print(twice(4)); print(named(4)); print(made(4));",
+            "var box = new Box(); print(box.Value);"), Is.EqualTo("42\n8\n-4\n1004\n7\n"));
+
+
+    [Test]
+    public void Lambda_InAClassFieldKeepsItsFunctionWhenDeclarationsAreAdded()
+        => Assert.That(SubmitAll(
+            """
+class Holder {
+    field f: (int) -> int;
+    construct(f: (int) -> int) { this.f = f; }
+    public method call(x: int): int { let f: (int) -> int = this.f; return f(x); }
+}
+""",
+            "var holder = new Holder((x: int) => x * 3);",
+            "function other(x: int): int { return 0; }",
+            "holder.call(5)"), Is.EqualTo("15\n"));
+
+
+    [Test]
+    public void Lambda_WithAnotherResultTypeRuns()
+        => Assert.That(SubmitAll(
+            "let same: (int) -> bool = (x: int) => x == 1;",
+            "same(1)",
+            "same(2)"), Is.EqualTo("true\nfalse\n"));
+
+
     [Test]
     public void MultilineInput_WaitsForClosingBrace()
     {
