@@ -1,6 +1,6 @@
 # Windows MSI
 
-The WiX 7 project builds an x64, per-machine MSI for the command-line compiler, VM host, Aloe-to-WASM host, native REPL, and sample. Each application is published self-contained for `win-x64`; the browser REPL is a web application and is not part of this MSI. The package is a prototype until its Windows Installer lifecycle acceptance passes.
+The WiX 7 project builds an x64, per-machine MSI for the command-line compiler, VM host, Aloe-to-WASM host, native REPL, and sample. Each application is published self-contained for `win-x64`; the browser REPL is a web application and is not part of this MSI. The `0.1.0` MSI built from commit `68cf7f7` passed its Windows Installer lifecycle acceptance on 2026-12-27; the results are in [decision 0020](../Documents/decisions/0020-windows-msi-scope-and-identity.md). A rebuilt release candidate needs its own acceptance run.
 
 ## Build
 
@@ -20,7 +20,7 @@ The initial version `0.1.0` uses ProductCode `{0FDC5E40-27FB-4891-997D-255CA29F4
 
 After building, `powershell -NoProfile -ExecutionPolicy Bypass -File Installer/Test-MsiArtifact.ps1 -MsiPath .local/installer/out/Aloe-lang-0.1.0-x64.msi` decompiles the package and checks identity, architecture, host/config payloads, writable-directory ACL entries, and environment-variable authoring. This static check does not replace ICE validation or VM lifecycle acceptance.
 
-The MSI installs under 64-bit Program Files by default. It preserves a pre-existing machine `ALOE_INSTALL_ROOT`, sets that machine value only when absent or already owned by Aloe, and retains the standard per-user environment override precedence. Standard Users receive Modify rights only under `logs` and `data`; uninstall leaves nonempty user data in place.
+The MSI installs under 64-bit Program Files by default. It preserves a pre-existing machine `ALOE_INSTALL_ROOT`, sets that machine value only when absent or already owned by Aloe, and retains the standard per-user environment override precedence. When such an override points to another root, the tools read `config` and write `logs` and `data` under that root, not under Program Files. Standard Users receive Modify rights only under `logs` and `data`; uninstall leaves nonempty user data in place.
 
 ## Disposable VM lifecycle runner
 
@@ -39,7 +39,7 @@ For real execution, copy both packages and the script into a dedicated disposabl
 
 The runner installs the initial version, records payload hashes and log/data sentinels, deletes only the installed CLI executable to test full repair, upgrades, checks downgrade rejection against both the exit code and version-error log, and uninstalls. It checks product registration, restored hashes, removed installer-owned files, retained sentinels, and installer-owned machine environment creation/removal. Each step writes a verbose MSI log. A reboot-required result stops as incomplete. On failure the runner preserves the VM state and report for investigation; revert the snapshot before a fresh baseline run.
 
-This runner's baseline success does **not** complete effective standard-user ACL/write acceptance or pre-existing machine/per-user override precedence. Run those scenarios on separate clean VM snapshots and retain their evidence. Build/static checks and mocked runner contracts do not establish any real installation lifecycle result.
+This runner's baseline success does **not** complete effective standard-user ACL/write acceptance or pre-existing machine/per-user override precedence. Run those scenarios on separate clean VM snapshots and retain their evidence. Build/static checks and mocked runner contracts do not establish any real installation lifecycle result. Windows Sandbox can serve as the disposable VM: every start is a clean Windows, so each run needs a new sandbox instead of a snapshot, and reports must be copied out through a mapped folder before it closes.
 
 ### Additional evidence and standard-user probe
 

@@ -33,7 +33,15 @@ The installer is elevated and writes only within the selected install root and t
 
 Acceptance requires ICE validation and isolated Windows Installer tests for first install, upgrade, downgrade rejection, repair, uninstall, environment-value precedence, directory ACLs, file hashes, and preservation of logs/data. Real system-wide installation tests must use a disposable VM or equivalent isolated Windows environment.
 
-As of 2026-10-21, ICE/static validation and the designated disposable VM's GUI install, missing-file repair, major upgrade, downgrade rejection, uninstall and sentinel-presence checks have passed. These observations do not establish content hashes, installer exit codes/logs, registry cleanup, effective standard-user ACLs or override precedence. `Installer/Test-MsiLifecycle.ps1` collects payload hashes, targeted registration cleanup and optional pre-existing machine-value preservation. `Installer/Test-MsiUserAccess.ps1` separately checks true standard-user access and optional Windows user environment composition; it does not create accounts or change ACLs. Both default to a plan, and their real VM reports are still required for these additional acceptance items.
+As of 2026-10-21, ICE/static validation and the designated disposable VM's GUI install, missing-file repair, major upgrade, downgrade rejection, uninstall and sentinel-presence checks have passed. These observations do not establish content hashes, installer exit codes/logs, registry cleanup, effective standard-user ACLs or override precedence. `Installer/Test-MsiLifecycle.ps1` collects payload hashes, targeted registration cleanup and optional pre-existing machine-value preservation. `Installer/Test-MsiUserAccess.ps1` separately checks true standard-user access and optional Windows user environment composition; it does not create accounts or change ACLs. Both default to a plan.
+
+On 2026-12-27 the `0.1.0` MSI built from commit `68cf7f7` (SHA-256 `da0e61e3b23b08efa3e819f136988d19d2f8c80b24ffc823adbeb4c8fa78458b`) passed the remaining items in three clean Windows Sandbox runs without .NET and without drive E:
+
+- Lifecycle: install, repair, upgrade to a `0.1.1` test build, downgrade rejection (exit code 1603) and uninstall, with payload hashes, registration cleanup and preserved `logs`/`data` files.
+- Existing machine `ALOE_INSTALL_ROOT`: the same lifecycle left the value unchanged.
+- Standard user: creating, changing and deleting files works in `logs` and `data`, creating files in `bin` and `config` is denied, and a per-user `ALOE_INSTALL_ROOT` takes precedence.
+
+In each run the installed `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` were executed successfully. `AloeSample.exe` was only checked for presence. The acceptance holds for this MSI; a rebuilt release candidate needs its own run.
 
 ## Installed configuration (2026-12-27)
 
