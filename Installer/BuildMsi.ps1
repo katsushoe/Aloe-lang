@@ -119,6 +119,16 @@ try {
         }
     }
 
+    # A self-contained payload redistributes the .NET runtime, so its license and third-party notices go along.
+    if (-not $FrameworkDependent) {
+        $runtimePack = Join-Path $nugetPackageCache "microsoft.netcore.app.runtime.win-x64\$RuntimeFrameworkVersion"
+        $dotnetLicenses = Join-Path $payloadRoot 'licenses\dotnet'
+        New-Item -ItemType Directory -Path $dotnetLicenses -Force | Out-Null
+        foreach ($licenseName in @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')) {
+            Copy-Item -LiteralPath (Join-Path $runtimePack $licenseName) -Destination $dotnetLicenses
+        }
+    }
+
     $payloadFiles = Get-ChildItem -LiteralPath $payloadRoot -File -Recurse
     if ($payloadFiles.Count -eq 0) {
         throw 'The publish step produced an empty payload.'
