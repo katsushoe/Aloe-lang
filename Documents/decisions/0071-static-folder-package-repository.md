@@ -4,6 +4,7 @@ Status: Accepted (option A)
 Date: 2026-11-23 JST
 Adopted: 2026-11-23 JST, user response「A」
 Implementation status: Implemented 2026-12-03 (AloePackageArchive, AloePackageRepository, `aloec pack`, `aloec repo add|list|verify`, PackageRepositoryTests, EN/JA package spec and build tools 6.4). Product acceptance: `.local/package-repository-20261203/acceptance.json`.
+Superseded in part: HTTPS sources are supported since decision 0114 (item 1 of this decision rejected them).
 Rubric: P08 (External registry protocol and metadata retrieval). Publisher trust/signatures (P11): no signatures, decided by 0078.
 
 ## 問題
