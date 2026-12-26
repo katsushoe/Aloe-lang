@@ -1,6 +1,6 @@
 # Stable Struct Byte-Key Sort Subset
 
-Status: Accepted by the user, 2026-10-28. Implementation and local validation passed; final-candidate MSI validation remains pending.
+Status: Accepted by the user, 2026-10-28. Implementation and local validation passed; the general MSI acceptance of decision 0020 passed on 2026-12-27 for the `0.1.0` MSI of commit `68cf7f7`.
 
 ## Context
 
