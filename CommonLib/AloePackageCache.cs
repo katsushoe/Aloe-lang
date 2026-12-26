@@ -14,13 +14,17 @@ public sealed class AloePackageCache
 {
     private static readonly Regex ArchiveName = new(@"\A[0-9a-f]{64}\.aloepkg\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private readonly Func<string, Stream> openSource;
+    private readonly AloeHttpsReader? reader;
 
-    /// <summary>Creates a cache at <paramref name="root"/>; <paramref name="openSource"/> replaces source file reads (hosts and tests).</summary>
-    public AloePackageCache(string root, Func<string, Stream>? openSource = null)
+    /// <summary>Creates a cache at <paramref name="root"/>; <paramref name="openSource"/> replaces the reading of source archives, given their path or address (hosts and tests).</summary>
+    public AloePackageCache(string root, Func<string, Stream>? openSource = null) : this(root, openSource, null) { }
+
+    internal AloePackageCache(string root, Func<string, Stream>? openSource, AloeHttpsReader? reader)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         Root = Path.GetFullPath(root);
-        this.openSource = openSource ?? (path => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
+        this.reader = reader;
+        this.openSource = openSource ?? (location => AloePackageSource.OpenArchive(location, reader));
     }
 
     /// <summary>The cache under the effective install root.</summary>
@@ -51,8 +55,8 @@ public sealed class AloePackageCache
     /// <summary>The listings of every source in order: source indexes (saving their copies) or, offline, the cached copies.</summary>
     internal IReadOnlyList<AloeRepositoryListing> Listings(IReadOnlyList<string> sources, bool offline)
     {
-        var folders = AloePackageRepository.RequireFolders(sources);
-        return (offline ? CachedListings(folders) : SourceListings(folders)).ToArray();
+        var normalized = AloePackageRepository.RequireSources(sources);
+        return (offline ? CachedListings(normalized) : SourceListings(normalized)).ToArray();
     }
 
     /// <summary>Acquires one identity from listings already read by <see cref="Listings"/>.</summary>
@@ -166,29 +170,27 @@ public sealed class AloePackageCache
         return removed;
     }
 
-    private IEnumerable<AloeRepositoryListing> SourceListings(IReadOnlyList<string> folders)
+    private IEnumerable<AloeRepositoryListing> SourceListings(IReadOnlyList<string> sources)
     {
         var result = new List<AloeRepositoryListing>();
-        foreach (var folder in folders)
+        foreach (var source in sources)
         {
-            var indexPath = Path.Combine(folder, AloePackageRepository.IndexFileName);
-            if (!File.Exists(indexPath)) throw new FileNotFoundException("The package repository index was not found.", indexPath);
-            var bytes = File.ReadAllBytes(indexPath);
-            var index = ParseIndex(bytes, indexPath);
-            SaveIndex(folder, bytes);
-            result.AddRange(index.Packages.Select(package => new AloeRepositoryListing(folder, package)));
+            var bytes = AloePackageSource.ReadIndex(source, reader, out var location);
+            var index = ParseIndex(bytes, location);
+            SaveIndex(source, bytes);
+            result.AddRange(index.Packages.Select(package => new AloeRepositoryListing(source, package)));
         }
         return result;
     }
 
-    private IEnumerable<AloeRepositoryListing> CachedListings(IReadOnlyList<string> folders)
+    private IEnumerable<AloeRepositoryListing> CachedListings(IReadOnlyList<string> sources)
     {
         var result = new List<AloeRepositoryListing>();
-        foreach (var folder in folders)
+        foreach (var source in sources)
         {
-            var cached = CachedIndexPath(folder);
+            var cached = CachedIndexPath(source);
             if (!File.Exists(cached)) continue;
-            result.AddRange(ParseIndex(ReadShared(cached), cached).Packages.Select(package => new AloeRepositoryListing(folder, package)));
+            result.AddRange(ParseIndex(ReadShared(cached), cached).Packages.Select(package => new AloeRepositoryListing(source, package)));
         }
         return result;
     }
@@ -199,13 +201,13 @@ public sealed class AloePackageCache
         catch (JsonException exception) { throw new InvalidDataException($"The package repository index '{path}' contains invalid JSON.", exception); }
     }
 
-    private string CachedIndexPath(string folder) =>
-        Path.Combine(IndexDirectory, AloePackageArchive.Sha256(Encoding.UTF8.GetBytes(folder)) + ".aloe-repo.json");
+    private string CachedIndexPath(string source) =>
+        Path.Combine(IndexDirectory, AloePackageArchive.Sha256(Encoding.UTF8.GetBytes(source)) + ".aloe-repo.json");
 
-    private void SaveIndex(string folder, byte[] bytes)
+    private void SaveIndex(string source, byte[] bytes)
     {
         Directory.CreateDirectory(IndexDirectory);
-        var target = CachedIndexPath(folder);
+        var target = CachedIndexPath(source);
         // Another process may be replacing or reading the same copy; Windows then refuses the replacement briefly.
         for (var attempt = 0; ; attempt++)
         {

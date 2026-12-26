@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace Aloe.CommonLib;
 
 /// <summary>
-/// The decision 0071 static folder package repository: <c>aloe-repo.json</c> plus
-/// <c>name/version/name-version.aloepkg</c> archives. Folders only; URLs are not supported yet.
+/// The decision 0071 static package repository: <c>aloe-repo.json</c> plus
+/// <c>name/version/name-version.aloepkg</c> archives in a folder. The same files are also read from an HTTPS address (decision 0114).
 /// </summary>
 public static class AloePackageRepository
 {
@@ -22,6 +22,8 @@ public static class AloePackageRepository
     /// </summary>
     public static bool Add(string repositoryFolder, string archivePath)
     {
+        if (AloePackageSource.IsAddress(repositoryFolder))
+            throw new NotSupportedException("A package is added to a repository folder; adding to an address is not supported.");
         var bytes = File.ReadAllBytes(archivePath);
         var content = AloePackageArchive.Read(bytes);
         var root = Path.GetFullPath(repositoryFolder);
@@ -67,12 +69,16 @@ public static class AloePackageRepository
     public static AloeRepositoryIndex ReadIndex(string repositoryFolder) => ReadIndex(Path.GetFullPath(repositoryFolder), missingIsEmpty: false);
 
     /// <summary>Lists every package of every source in source order (duplicates included, each with its source).</summary>
-    public static IReadOnlyList<AloeRepositoryListing> List(IReadOnlyList<string> sources)
+    public static IReadOnlyList<AloeRepositoryListing> List(IReadOnlyList<string> sources) => List(sources, null);
+
+    internal static IReadOnlyList<AloeRepositoryListing> List(IReadOnlyList<string> sources, AloeHttpsReader? reader)
     {
         var result = new List<AloeRepositoryListing>();
-        foreach (var source in RequireFolders(sources))
-            foreach (var package in ReadIndex(source, missingIsEmpty: false).Packages)
-                result.Add(new AloeRepositoryListing(source, package));
+        foreach (var source in RequireSources(sources))
+        {
+            var bytes = AloePackageSource.ReadIndex(source, reader, out var location);
+            result.AddRange(ParseIndex(bytes, location).Packages.Select(package => new AloeRepositoryListing(source, package)));
+        }
         return result;
     }
 
@@ -98,11 +104,15 @@ public static class AloePackageRepository
     }
 
     /// <summary>Reads the archive of one identity, then verifies its SHA-256 and metadata against the index.</summary>
-    public static AloeFetchedPackage Fetch(IReadOnlyList<string> sources, string name, string version)
+    public static AloeFetchedPackage Fetch(IReadOnlyList<string> sources, string name, string version) => Fetch(sources, name, version, null);
+
+    internal static AloeFetchedPackage Fetch(IReadOnlyList<string> sources, string name, string version, AloeHttpsReader? reader)
     {
-        var listing = Find(sources, name, version);
-        var path = Path.Combine(listing.Source, listing.Package.File.Replace('/', Path.DirectorySeparatorChar));
-        var bytes = File.ReadAllBytes(path);
+        var listing = FindIn(List(sources, reader), name, version);
+        using var input = AloePackageSource.OpenArchive(ArchivePath(listing), reader);
+        using var archive = new MemoryStream();
+        input.CopyTo(archive);
+        var bytes = archive.ToArray();
         if (AloePackageArchive.Sha256(bytes) != listing.Package.Sha256)
             throw new InvalidDataException($"The archive of '{name}@{version}' does not match the SHA-256 in '{listing.Source}'.");
         return new AloeFetchedPackage(listing.Source, listing.Package, bytes, VerifyContent(listing, bytes));
@@ -118,24 +128,17 @@ public static class AloePackageRepository
         return content;
     }
 
-    /// <summary>The archive path of a listing inside its source folder.</summary>
-    internal static string ArchivePath(AloeRepositoryListing listing) =>
-        Path.Combine(listing.Source, listing.Package.File.Replace('/', Path.DirectorySeparatorChar));
+    /// <summary>The path or address of the archive of a listing.</summary>
+    internal static string ArchivePath(AloeRepositoryListing listing) => AloePackageSource.Locate(listing.Source, listing.Package.File);
 
     private static bool SameDependencies(IReadOnlyList<AloePackageDependency> left, IReadOnlyList<AloePackageDependency> right) =>
         left.Count == right.Count && left.Zip(right).All(pair => pair.First.Name == pair.Second.Name && pair.First.VersionRange == pair.Second.VersionRange);
 
-    internal static IReadOnlyList<string> RequireFolders(IReadOnlyList<string> sources)
+    internal static IReadOnlyList<string> RequireSources(IReadOnlyList<string> sources)
     {
         ArgumentNullException.ThrowIfNull(sources);
         if (sources.Count == 0) throw new ArgumentException("At least one package source is required.", nameof(sources));
-        foreach (var source in sources)
-        {
-            if (string.IsNullOrWhiteSpace(source)) throw new ArgumentException("A package source must not be empty.", nameof(sources));
-            if (source.Contains("://", StringComparison.Ordinal))
-                throw new NotSupportedException($"URL package sources are not supported yet: '{source}'. Use a folder.");
-        }
-        return sources.Select(Path.GetFullPath).ToArray();
+        return sources.Select(AloePackageSource.Normalize).ToArray();
     }
 
     private static AloeRepositoryIndex ReadIndex(string root, bool missingIsEmpty)
@@ -273,7 +276,7 @@ public sealed class AloeRepositoryPackage
     public List<AloePackageDependency> Dependencies { get; set; } = [];
 }
 
-/// <summary>A package listed by one source folder.</summary>
+/// <summary>A package listed by one source: the full path of a folder, or an address.</summary>
 public sealed record AloeRepositoryListing(string Source, AloeRepositoryPackage Package);
 
 /// <summary>A verified archive read from a source.</summary>

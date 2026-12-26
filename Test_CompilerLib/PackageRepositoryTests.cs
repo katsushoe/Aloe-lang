@@ -176,9 +176,9 @@ public sealed class PackageRepositoryTests
         Assert.Throws<KeyNotFoundException>(() => AloePackageRepository.Find([first], "missing", "1.0.0"));
     }
 
-    [TestCase("https://example.invalid/repo")]
+    [TestCase("http://example.invalid/repo")]
     [TestCase("file://C:/repo")]
-    public void UrlSources_AreNotSupported(string source) =>
+    public void AddressesWithoutHttps_AreNotSupported(string source) =>
         Assert.Throws<NotSupportedException>(() => AloePackageRepository.Find([source], "lib", "1.0.0"));
 
     [Test]

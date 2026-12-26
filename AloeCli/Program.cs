@@ -214,7 +214,7 @@ internal static class Program
         if (global)
         {
             if (project != null || packagesDir != null || noDbUpdate) throw new ArgumentException("--global cannot be combined with project options.");
-            if (packageName == null) throw new ArgumentException("Usage: aloec install --global <name>[@range] --source <folder>");
+            if (packageName == null) throw new ArgumentException("Usage: aloec install --global <name>[@range] --source <folder|https-url>");
             var installed = AloeProject.InstallGlobal(packageName, range ?? ">=0.0.0", options);
             Console.WriteLine($"Installed globally: {string.Join(", ", installed.Select(i => $"{i.Name}@{i.Version}"))}");
             return 0;
@@ -378,7 +378,7 @@ internal static class Program
                     else if (allowed.Contains(args[i]) && single.TryAdd(args[i], args[i + 1])) i++;
                     else throw new ArgumentException($"Unknown or repeated repo option: {args[i]}");
                 }
-                if (sources.Count == 0) throw new ArgumentException("At least one --source <folder> is required.");
+                if (sources.Count == 0) throw new ArgumentException("At least one --source <folder|https-url> is required.");
                 if (operation == "list")
                 {
                     var pattern = single.GetValueOrDefault("--name");
@@ -517,12 +517,12 @@ internal static class Program
         Console.WriteLine("  aloec package-db verify-lock --lock aloe.lock.json [--package-db path]");
         Console.WriteLine("  aloec pack --meta pkg.meta.json [--abc pkg.abc] --output pkg.aloepkg [--readme README.md] [--format zip]");
         Console.WriteLine("  aloec repo add --repo <folder> <package.aloepkg>");
-        Console.WriteLine("  aloec repo list --source <folder> [--source <folder>...] [--name pattern]");
-        Console.WriteLine("  aloec repo verify --source <folder> [--source <folder>...] --name name --version 1.2.3");
-        Console.WriteLine("  aloec repo fetch --source <folder> [--source <folder>...] --name name --version 1.2.3 [--offline] [--cache dir]");
+        Console.WriteLine("  aloec repo list --source <folder|https-url> [--source <folder|https-url>...] [--name pattern]");
+        Console.WriteLine("  aloec repo verify --source <folder|https-url> [--source <folder|https-url>...] --name name --version 1.2.3");
+        Console.WriteLine("  aloec repo fetch --source <folder|https-url> [--source <folder|https-url>...] --name name --version 1.2.3 [--offline] [--cache dir]");
         Console.WriteLine("  aloec cache <list|verify|clean> [--cache dir]");
-        Console.WriteLine("  aloec restore [project] [--source folder]... [--packages-dir dir] [--no-package-db-update] [--offline] [--cache dir]");
-        Console.WriteLine("  aloec install <name>[@range] [--project dir] [--source folder]... [--global] [...restore options]");
+        Console.WriteLine("  aloec restore [project] [--source folder|https-url]... [--packages-dir dir] [--no-package-db-update] [--offline] [--cache dir]");
+        Console.WriteLine("  aloec install <name>[@range] [--project dir] [--source folder|https-url]... [--global] [...restore options]");
         Console.WriteLine("  aloec remove <name> [--project dir] [...restore options]");
         Console.WriteLine("  aloec update [name] [--project dir] [...restore options]");
         Console.WriteLine("  aloec cache clean --unused [--lock aloe.lock.json]... [--package-db package-db.json]... [--cache dir]");
