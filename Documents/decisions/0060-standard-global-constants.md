@@ -3,7 +3,7 @@
 Status: Accepted (option A)
 Date: 2026-11-22 JST
 Adopted: 2026-11-22 JST, user response「A」
-Implementation status: Not implemented. Product acceptance requires `.local/global-constants-<date>/acceptance.json`.
+Implementation status: Implemented and accepted 2026-11-23 JST (evidence `.local/global-constants-20261123/acceptance.json`; committed in bdaeaa2). Tests: `Test_CompilerLib/StandardConstantsTests.cs`.
 Rubric: H08 (Source version/range/path/magic global constants)
 
 ## 問題

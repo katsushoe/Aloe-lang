@@ -3,7 +3,7 @@
 Status: Accepted (option A)
 Date: 2026-11-22 JST
 Adopted: 2026-11-22 JST, user response「推奨案ですすめて」 (option A, decompressed-size limit 64 MiB)
-Implementation status: Not implemented (after 0055/0056). Product acceptance requires `.local/archive-filters-<date>/acceptance.json`.
+Implementation status: Implemented and accepted 2026-11-23 JST (evidence `.local/archive-filters-20261123/acceptance.json`; committed in bdaeaa2). Tests: `Test_CompilerLib/ArchiveFilterTests.cs`.
 Rubric: F18 (ZIP/TAR archive filter contracts and execution)
 
 ## 問題

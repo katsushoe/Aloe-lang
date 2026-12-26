@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-11-22 JST
 Adopted: 2026-11-22 JST, user responses「if / else / elseifパイプを全面的に刷新」「|: (if-condition) => (applied filter) という文法はどうか」「推奨案ですすめて」
-Implementation status: Not implemented. Product acceptance requires `.local/conditional-stage-<date>/acceptance.json`.
+Implementation status: Implemented and accepted 2026-11-23 JST (evidence `.local/conditional-stage-20261123/acceptance.json`; committed in bdaeaa2). Tests: `Test_CompilerLib/ConditionalStageTests.cs`.
 Rubric: F16 (Conditional if/elseif/else filter contract and execution)
 
 ## 問題

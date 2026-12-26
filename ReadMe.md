@@ -413,7 +413,7 @@ At the moment, the specs under `docs/` are the “source of truth” for the lan
 - ⏳ **Implementation**
   An intentionally partial compiler/VM subset is implemented and listed in the roadmap below; the broader language and WASM designs remain incomplete.
 - ⏳ **Tooling**
-  A subset REPL now runs in both native and browser hosts with persistent VM/heap state across successful submissions. `Editors/VSCode` has a VS Code extension that highlights Aloe source, shows its errors, formats it, shows types, goes to definitions and completes names (decisions 0109 and 0111 to 0113); `aloec format` formats it too (decision 0110). The rest of the LSP (argument hints, references, renaming), package manager, and broader REPL language/effect support remain future work.
+  A subset REPL now runs in both native and browser hosts with persistent VM/heap state across successful submissions. `Editors/VSCode` has a VS Code extension that highlights Aloe source, shows its errors, formats it, shows types, goes to definitions and completes names (decisions 0109 and 0111 to 0113); `aloec format` formats it too (decision 0110). `aloec restore`, `install`, `update` and `remove` get packages from folders or `https://` addresses (decisions 0071 to 0073 and 0114). The rest of the LSP (argument hints, references, renaming), package sources that need authentication, and broader REPL language/effect support remain future work.
 
 
 Issues, PRs, and discussions from anyone interested in experimental language/runtime design are very welcome.
@@ -478,11 +478,11 @@ aloec package-db resolve --name example --version 1.0.0 --package-db package-db.
 aloec package-db remove --name example --version 1.0.0 --package-db package-db.json
 ```
 
-`resolve` reads dependencies from each current metadata file. Names are case-sensitive; root versions and dependency `versionRange` values must be exact three-part numeric versions such as `1.0.0`, with no leading zeroes except `0`. Ranges, prerelease versions and wildcard selection are unsupported.
+`resolve` reads dependencies from each current metadata file. Names are case-sensitive; root versions and dependency `versionRange` values must be exact three-part numeric versions such as `1.0.0`, with no leading zeroes except `0`. Dependency ranges such as `1.x` are used by `aloec package-db resolve-ranges` and by the project commands such as `aloec restore` (decisions 0070 and 0073). Prerelease versions are unsupported.
 
 On success, stdout contains one JSON document (`formatVersion: 1`, `root`, `packages`). Packages appear once, dependencies first, with absolute `abcPath`/`metaPath`, lowercase `abcSha256`/`metaSha256`, and exact dependency identities. Ordinal dependency ordering makes unchanged inputs produce identical output. Missing packages/files, invalid metadata or identity, unsupported versions, cycles, conflicting versions of one name and I/O failures produce a diagnostic and nonzero exit status without partial plan JSON.
 
-Resolution does not modify the index or package files. It neither downloads, installs nor executes packages. Hashes identify the bytes read; they do not establish publisher trust or guarantee that files stay unchanged after resolution. See [accepted decision0031](Documents/decisions/0031-local-exact-package-resolution-plan.md) for the precise subset and deferred registry, range, installation and source-linking policies.
+Resolution does not modify the index or package files. It neither downloads, installs nor executes packages. Hashes identify the bytes read; they do not establish publisher trust or guarantee that files stay unchanged after resolution. See [accepted decision0031](Documents/decisions/0031-local-exact-package-resolution-plan.md) for the precise subset, and decisions 0070 to 0073 and 0114 for the sources, ranges and installation added later.
 
 ## Roadmap (Rough)
 
@@ -490,7 +490,7 @@ Resolution does not modify the index or package files. It neither downloads, ins
 ### Language
 
 
-Implemented compiler subset: fixed-length int[]/bool[]/byte[]/char[]/float[]/decimal[]/string[] and normal/bitfield enum or struct array literals, class/object arrays with invariant types and shared instances, Object identity equality, checked reference and primitive identity `as` casts with lazy `ifnot` fallback (no numeric conversion), primitive boxing and nonconsuming extraction in generic object/expected primitive and operator/condition contexts, named box types/constructors/ToXxx, captured named-box `with` targets and invariant named-box arrays, typed mutable Lists with Add/RemoveAt, primitive/string/enum/class-reference Sets with literals, Add/Remove/Contains/Clear, UnionWith/IntersectWith/ExceptWith, Count and foreach, primitive/enum/class-reference-keyed scalar/string/enum/class/object-reference Maps with literals, indexed reads, Set/Remove/ContainsKey/Count and insertion-order key and key/value-pair foreach, inheritable interface `void` async-operation contracts with `extends` and `implements` conformance and interface-typed async dispatch plus interface-targeted checked casts and boolean `is` tests with local parentheses/and/or/not condition narrowing with unique common-interface ancestor joins across mixed boolean proof groups and unique common-interface joins after both continuing if/else branches and false-condition exits and reachable break edges from while loops, including re-evaluation after continue and continuation facts after no-else and sole-continuation if/else exit guards with declaration-preserving write invalidation and nested conditional branch merging for if/else-if/else/while bodies, with incoming facts and write invalidation in single-pass with blocks and synchronous try/catch joins that infer a unique common nominal interface when both continuing outcomes guarantee it and while/foreach entry invalidation that distinguishes scopes and heap storage targets with per-iteration while proofs, interface elements in invariant arrays/Lists/Sets and Map keys/values, nested and mixed List/array literals/indexes/Length/foreach and shared aliases, a persistent-VM native/browser REPL subset, synchronous catch-all and ordered type-only try/catch clauses over existing exception classes with bare rethrow, local/parameter and accessible reference-field/element delete and expected-type consuming unbox with invalid checks, nested jagged arrays with shared inner references, array-expression index reads/writes, struct-element field write-back, Length and foreach; typed primitive expressions/functions and control flow; class instances with async methods and getter queries; normal/bitfield enums; value-copy structs with primitive/enum/nested-struct fields, constructors, read-only methods/getters and local `with` members. See the [language specification](Documents/en/Aloe-lang-spec.html#interface-status), [Set limits](Documents/en/Aloe-lang-spec.html#set-subset) and [Map limits](Documents/en/Aloe-lang-spec.html#map-subset). These prototypes do not establish full language conformance.
+Implemented compiler subset: fixed-length int[]/bool[]/byte[]/char[]/float[]/decimal[]/string[] and normal/bitfield enum or struct array literals, class/object arrays with invariant types and shared instances, Object identity equality, checked reference and primitive identity `as` casts with lazy `ifnot` fallback (no numeric conversion), primitive boxing and nonconsuming extraction in generic object/expected primitive and operator/condition contexts, named box types/constructors/ToXxx, captured named-box `with` targets and invariant named-box arrays, typed mutable Lists with Add/RemoveAt, primitive/string/enum/class-reference Sets with literals, Add/Remove/Contains/Clear, UnionWith/IntersectWith/ExceptWith, Count and foreach, primitive/enum/class-reference-keyed scalar/string/enum/class/object-reference Maps with literals, indexed reads, Set/Remove/ContainsKey/Count and insertion-order key and key/value-pair foreach, inheritable interface method and getter contracts with `extends` and `implements` conformance and method calls through interface-typed values plus interface-targeted checked casts and boolean `is` tests with local parentheses/and/or/not condition narrowing with unique common-interface ancestor joins across mixed boolean proof groups and unique common-interface joins after both continuing if/else branches and false-condition exits and reachable break edges from while loops, including re-evaluation after continue and continuation facts after no-else and sole-continuation if/else exit guards with declaration-preserving write invalidation and nested conditional branch merging for if/else-if/else/while bodies, with incoming facts and write invalidation in single-pass with blocks and synchronous try/catch joins that infer a unique common nominal interface when both continuing outcomes guarantee it and while/foreach entry invalidation that distinguishes scopes and heap storage targets with per-iteration while proofs, interface elements in invariant arrays/Lists/Sets and Map keys/values, nested and mixed List/array literals/indexes/Length/foreach and shared aliases, a persistent-VM native/browser REPL subset, synchronous catch-all and ordered type-only try/catch clauses over existing exception classes with bare rethrow, local/parameter and accessible reference-field/element delete and expected-type consuming unbox with invalid checks, nested jagged arrays with shared inner references, array-expression index reads/writes, struct-element field write-back, Length and foreach; typed primitive expressions/functions and control flow; class instances with getters and methods that run at the call site and can return values; normal/bitfield enums; value-copy structs with primitive/enum/nested-struct fields, constructors, read-only methods/getters and local `with` members. See the [language specification](Documents/en/Aloe-lang-spec.html#interface-status), [Set limits](Documents/en/Aloe-lang-spec.html#set-subset) and [Map limits](Documents/en/Aloe-lang-spec.html#map-subset). These prototypes do not establish full language conformance.
 
 - Extend interface coverage (broader flow analysis) and complete structured exceptions; then verify specification coverage before freezing the 0.x syntax and type system
 - Stabilize the standard filter library spec
@@ -502,8 +502,8 @@ Implemented compiler subset: fixed-length int[]/bool[]/byte[]/char[]/float[]/dec
 
 - Finalize the instruction set (opcodes) and AloeBC binary format
 - ~~Implement Volatile / Committed State and Tick Commit~~ (implemented, then removed by decision 0088 step 5c)
-- Implement Reference Counting / Reference Groups / Destruction Candidates
-- Implement a reference C# VM including a simple GC
+- ✅ Reference Counting / Reference Groups / Destruction Candidates (reclaimed at `tick()` and `GC.require()`, decision 0087)
+- ✅ Reference C# VM including a simple GC (`RuntimeLib`)
 
 
 ### WASM
@@ -521,7 +521,7 @@ The direct backend (`aloe2wasm`) compiles Aloe to WebAssembly without an interpr
 - ✅ Formatter (`aloec format`)
 - ✅ Syntax highlighting for VS Code (`Editors/VSCode`)
 - Language server for editors (`aloec lsp`): ✅ errors, formatting, hover, go to definition, symbols and completion
-- A simple package management mechanism (can be very minimal at first)
+- ✅ Package management (`aloec pack`, `repo`, `restore`, `install`, `update` and `remove`)
 
 
 ---
@@ -530,5 +530,5 @@ The direct backend (`aloe2wasm`) compiles Aloe to WebAssembly without an interpr
 ## License
 
 
-Aloe is planned to be released under the **MIT License**.
+Aloe is released under the **MIT License**.
 See the `LICENSE` file in the repository for details.
