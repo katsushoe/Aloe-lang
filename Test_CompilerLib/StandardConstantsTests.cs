@@ -32,6 +32,22 @@ public sealed class StandardConstantsTests
     }
 
     [Test]
+    public void VersionIsTheProductVersion()
+    {
+        var version = BuildProperty("Directory.Build.props", "AloeVersion");
+        Assert.That(version, Does.Match(@"^\d+\.\d+\.\d+$"));
+        Assert.That(BuildProperty("Aloe.Installer.wixproj", "ProductVersion"), Is.EqualTo(version), "The MSI and the tools need the same version.");
+        Assert.That(Run(MainSource("print(ALOE_VERSION); print(ALOE_MAJOR_VERSION); print(ALOE_MINOR_VERSION); print(ALOE_RELEASE_VERSION);")),
+            Is.EqualTo(version + "\n" + version.Replace('.', '\n') + "\n"));
+    }
+
+    private static string BuildProperty(string file, string name)
+    {
+        using var stream = typeof(StandardConstantsTests).Assembly.GetManifestResourceStream("Build/" + file)!;
+        return System.Xml.Linq.XDocument.Load(stream).Descendants(name).First().Value;
+    }
+
+    [Test]
     public void RuntimeConstantsComeFromTheExecutingHost()
     {
         var output = Run(MainSource("""

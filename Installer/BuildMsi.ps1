@@ -86,6 +86,7 @@ try {
             '--output', $destination,
             '--no-restore',
             "-p:RuntimeFrameworkVersion=$RuntimeFrameworkVersion",
+            "-p:AloeVersion=$ProductVersion",
             '-p:PublishTrimmed=false',
             '-p:DebugType=None',
             "-p:AloeInstallRoot=$installRoot",

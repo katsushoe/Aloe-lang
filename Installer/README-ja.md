@@ -1,6 +1,6 @@
 # Windows MSI
 
-WiX 7プロジェクトから、x64・全ユーザー向けMSIを生成します。対象はCLIコンパイラー、VMホスト、AloeからWASMへのコンパイラー、Native REPL、サンプルです。各アプリは`win-x64`自己完結形式でpublishし、WebアプリであるBrowser REPLは含めません。コミット`68cf7f7`からビルドした`0.1.0`のMSIは、2026-12-27にWindows Installerのライフサイクル受け入れに合格しました。結果は[決定0020](../Documents/decisions/0020-windows-msi-scope-and-identity.md)に記録しています。リリース候補をビルドし直した場合は、そのMSIで改めて受け入れを実施します。
+WiX 7プロジェクトから、x64・全ユーザー向けMSIを生成します。対象はCLIコンパイラー、VMホスト、AloeからWASMへのコンパイラー、Native REPL、サンプルです。各アプリは`win-x64`自己完結形式でpublishし、WebアプリであるBrowser REPLは含めません。`0.1.0`のMSIの受け入れ結果は、[決定0020](../Documents/decisions/0020-windows-msi-scope-and-identity.md)に記録しています。リリース候補をビルドし直した場合は、そのMSIで改めて受け入れを実施します。
 
 ## ビルド
 
@@ -14,11 +14,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Installer/BuildMsi.ps1 -Prod
 
 ランタイムの既定版は`10.0.16`です。インストール済みSDKが既定で選ぶパッチ版には依存しません。別の.NET 10パッチ版を使う場合は`-RuntimeFrameworkVersion <10.0.patch>`を指定します。復元とpublishに同じ版を指定し、各アプリの生成済みランタイム構成がその版と一致することを確認してからMSIへ収録します。自己完結形式では、その.NETランタイムのライセンスと第三者の著作権表示も`bin/licenses/dotnet`に収録します。
 
+実行ファイルとDLLのファイル版はMSIの版と同じになり、`ALOE_VERSION`もその版を返します。MSI以外のビルドでは`Directory.Build.props`の`AloeVersion`を使います。インストーラーのプロジェクトの既定の`ProductVersion`と同じ値にしてください（テストで照合します）。
+
 初版`0.1.0`のProductCodeは`{0FDC5E40-27FB-4891-997D-255CA29F47E6}`、UpgradeCodeは`{60A2445F-3183-4842-9170-3C9E72A75C93}`です。以降のmajor upgradeでは、より大きい3フィールド版数と新しいProductCodeが必要です。PackageCodeはビルドごとにWiXが生成します。
 
 `-SkipMsiValidation`は、Windows Installer ICE検証を実行できないビルド環境向けです。MSIの検証やインストール受け入れを満たすものではありません。最終候補では、破棄可能なWindows VMでインストール・修復・更新・削除のライフサイクルを1回実行し、その中でファイルハッシュとデータ保持を確認します。downgrade・ACL・環境変数上書きの追加シナリオは、影響がある場合またはリリース受け入れで明示的に必要な場合に実施します。
 
-ビルド後、`powershell -NoProfile -ExecutionPolicy Bypass -File Installer/Test-MsiArtifact.ps1 -MsiPath .local/installer/out/Aloe-lang-0.1.0-x64.msi`を実行すると、MSIをdecompileし、識別情報、アーキテクチャ、ホストと設定ファイル、書込み可能ディレクトリのACL、環境変数の設定を検査します。この静的検査はICE検証やVMでのライフサイクル受け入れの代わりにはなりません。
+ビルド後、`powershell -NoProfile -ExecutionPolicy Bypass -File Installer/Test-MsiArtifact.ps1 -MsiPath .local/installer/out/Aloe-lang-0.1.0-x64.msi`を実行すると、MSIをdecompileし、識別情報、アーキテクチャ、ホストと設定ファイル、ファイルの版、書込み可能ディレクトリのACL、環境変数の設定を検査します。この静的検査はICE検証やVMでのライフサイクル受け入れの代わりにはなりません。
 
 既定のインストール先は64bit Program Filesです。既存のmachine `ALOE_INSTALL_ROOT`は保持し、未設定またはAloeが所有する場合だけmachine値を設定します。ユーザー単位の環境変数は通常のWindows優先順位で適用されます。これらの値が別のルートを指す場合、各ツールはProgram Filesではなく、そのルートの`config`を読み、`logs`と`data`に書き込みます。標準Usersグループの変更権限は`logs`と`data`だけに与え、uninstall後も空でないユーザーデータを残します。
 ## 使い捨てVM用ライフサイクル実行スクリプト
