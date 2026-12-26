@@ -410,7 +410,7 @@ function main(args: string[]): int {
 - ⏳ **実装**
   一部のコンパイラ／VM機能を実装し、下記ロードマップに示しています。言語全体とWASM設計は未完です。
 - ⏳ **ツールチェーン**
-  成功した入力間でVM／ヒープ状態を保持するサブセットREPLをネイティブ版とブラウザー版で提供しています。`Editors/VSCode` には、Aloeのソースに色を付け、エラーの表示、整形、型の表示、定義への移動、入力補完をするVS Code拡張があります（決定0109・0111～0113）。`aloec format` でもソースを整形できます（決定0110）。LSPの続き（引数の案内、参照の一覧、名前の変更）、パッケージマネージャ、REPLの対応言語・副作用範囲の拡張は今後の課題です。
+  成功した入力間でVM／ヒープ状態を保持するサブセットREPLをネイティブ版とブラウザー版で提供しています。`Editors/VSCode` には、Aloeのソースに色を付け、エラーの表示、整形、型の表示、定義への移動、入力補完をするVS Code拡張があります（決定0109・0111～0113）。`aloec format` でもソースを整形できます（決定0110）。`aloec` の `restore`・`install`・`update`・`remove` は、フォルダーか `https://` のアドレスからパッケージを取得します（決定0071～0073・0114）。LSPの続き（引数の案内、参照の一覧、名前の変更）、認証が必要なパッケージの取得元、REPLの対応言語・副作用範囲の拡張は今後の課題です。
 
 
 実験的な言語・ランタイム設計に興味がある方からの Issue / PR / 議論を歓迎します。
@@ -475,11 +475,11 @@ aloec package-db resolve --name example --version 1.0.0 --package-db package-db.
 aloec package-db remove --name example --version 1.0.0 --package-db package-db.json
 ```
 
-`resolve`は各メタデータファイルを読み直して依存関係を取得します。名前は大文字小文字を区別し、要求版と依存の`versionRange`は`1.0.0`のような3区分の数値による完全一致版に限定します。各区分は`0`を除き先頭ゼロを認めません。版範囲、プレリリース版、ワイルドカード選択は未対応です。
+`resolve`は各メタデータファイルを読み直して依存関係を取得します。名前は大文字小文字を区別し、要求版と依存の`versionRange`は`1.0.0`のような3区分の数値による完全一致版に限定します。各区分は`0`を除き先頭ゼロを認めません。依存の版範囲（`1.x` など）は `aloec package-db resolve-ranges` と、プロジェクトの `aloec restore` などで使います（決定0070・0073）。プレリリース版は未対応です。
 
 成功時の標準出力は1つのJSON文書（`formatVersion: 1`、`root`、`packages`）です。各パッケージは依存先から順に1回だけ現れ、絶対パス`abcPath`/`metaPath`、小文字の`abcSha256`/`metaSha256`、完全一致の依存識別子を含みます。依存先を序数順にたどるため、入力が同じなら出力も同一です。パッケージ・ファイルの不足、不正なメタデータ・識別子、不対応の版、循環、同名の版競合、I/O失敗では診断と非ゼロ終了を返し、部分的な計画JSONは出力しません。
 
-依存解決は索引・パッケージファイルを変更せず、ダウンロード・インストール・実行も行いません。ハッシュは読み取った内容の識別であり、発行元の信頼性や解決後のファイル不変性を保証しません。採用範囲と後続のregistry・版範囲・インストール・ソース連携方針は[採用済み提案0031](Documents/decisions/0031-local-exact-package-resolution-plan.md)を参照してください。
+依存解決は索引・パッケージファイルを変更せず、ダウンロード・インストール・実行も行いません。ハッシュは読み取った内容の識別であり、発行元の信頼性や解決後のファイル不変性を保証しません。採用範囲は[採用済み提案0031](Documents/decisions/0031-local-exact-package-resolution-plan.md)を、その後に加えた取得元・版範囲・インストールは決定0070～0073・0114を参照してください。
 
 ## ロードマップ（ざっくり）
 
@@ -487,7 +487,7 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 ### 言語
 
 
-現行コンパイラーの対応範囲：固定長int[]／bool[]／byte[]／char[]／float[]／decimal[]／string[]および通常／bitfield enum・struct配列リテラル、型が不変でインスタンスを共有するclass／object配列、Object同一性比較、参照／primitive同型`as` castと失敗時だけ評価する`ifnot`代替式（数値変換なし）、型を限定しないobject／期待primitive型・演算・条件式の文脈でのboxing・非消費取り出し、名前付きboxのwith対象・型・constructor・ToXxxと不変な型のbox配列、Add／RemoveAtで変更可能なList、primitive／string／enum／名前付きclass referenceのSetリテラル・Add／Remove／Contains／Count／foreach、primitive／enum／class／object参照値を持つMapリテラル・添字読み取り・Set／Remove／ContainsKey／Count・挿入順のkey foreachとkey/value pair foreach、`void` async操作契約を持つinterface・`extends`継承・`implements`適合・interface型async dispatch・interface対象のchecked cast／bool `is`検査と両分岐が継続するif/else後とwhile条件偽の出口とcontinue後の再評価、およびリテラルtrueのwhileの到達可能なbreak経路における共通interface合流と、elseなし終了ガード・片方だけが継続するif/else後の型情報引き継ぎとAND／OR／否定の混在条件を通じた一意な共通祖先interfaceへの合流と括弧／and／or／not条件によるif／else-if／else／while内の型絞り込みと、宣言型を保つ再代入・破棄での解除と入れ子の条件分岐の合流・一度だけ実行するwith本文への型情報引き継ぎ・継続するtry/catch両経路で一意な共通祖先interfaceへ合流する型解析・同名別スコープとヒープ上の格納先を区別するwhile／foreach入口での変更候補解除とwhile条件による各反復の型情報再確立、不変型の配列／List／Set要素とMap key／valueのinterface参照、入れ子・List／配列混在リテラル／添字／Length／foreachと参照共有、VM状態を保持するサブセットREPL、同期catch-all／既存例外型の順序付き型付きcatchとbare rethrow、ローカル／引数・参照可能な参照型field／要素のdelete・期待型付き消費unbox・無効参照検査、内側参照を共有する入れ子配列、配列式の添字読み書き／struct要素フィールドへの書き戻し／Length／foreach、型付きprimitive式・関数と制御構造、asyncメソッドとgetter Queryを持つclass instance、通常／bitfield enum、primitive／enum／入れ子structフィールド、constructor・読み取り専用メソッド／getter・ローカル`with`メンバーを持つ値コピーstruct。[interface対応範囲](Documents/ja/Aloe-lang-spec.html#interface-status)・[Setの制約](Documents/ja/Aloe-lang-spec.html#set-subset)・[Mapの制約](Documents/ja/Aloe-lang-spec.html#map-subset)に記載しています。プロトタイプの実装は言語仕様全体への準拠を意味しません。
+現行コンパイラーの対応範囲：固定長int[]／bool[]／byte[]／char[]／float[]／decimal[]／string[]および通常／bitfield enum・struct配列リテラル、型が不変でインスタンスを共有するclass／object配列、Object同一性比較、参照／primitive同型`as` castと失敗時だけ評価する`ifnot`代替式（数値変換なし）、型を限定しないobject／期待primitive型・演算・条件式の文脈でのboxing・非消費取り出し、名前付きboxのwith対象・型・constructor・ToXxxと不変な型のbox配列、Add／RemoveAtで変更可能なList、primitive／string／enum／名前付きclass referenceのSetリテラル・Add／Remove／Contains／Count／foreach、primitive／enum／class／object参照値を持つMapリテラル・添字読み取り・Set／Remove／ContainsKey／Count・挿入順のkey foreachとkey/value pair foreach、メソッドとgetterの契約を持つinterface・`extends`継承・`implements`適合・interface型の値を通したメソッド呼び出し・interface対象のchecked cast／bool `is`検査と両分岐が継続するif/else後とwhile条件偽の出口とcontinue後の再評価、およびリテラルtrueのwhileの到達可能なbreak経路における共通interface合流と、elseなし終了ガード・片方だけが継続するif/else後の型情報引き継ぎとAND／OR／否定の混在条件を通じた一意な共通祖先interfaceへの合流と括弧／and／or／not条件によるif／else-if／else／while内の型絞り込みと、宣言型を保つ再代入・破棄での解除と入れ子の条件分岐の合流・一度だけ実行するwith本文への型情報引き継ぎ・継続するtry/catch両経路で一意な共通祖先interfaceへ合流する型解析・同名別スコープとヒープ上の格納先を区別するwhile／foreach入口での変更候補解除とwhile条件による各反復の型情報再確立、不変型の配列／List／Set要素とMap key／valueのinterface参照、入れ子・List／配列混在リテラル／添字／Length／foreachと参照共有、VM状態を保持するサブセットREPL、同期catch-all／既存例外型の順序付き型付きcatchとbare rethrow、ローカル／引数・参照可能な参照型field／要素のdelete・期待型付き消費unbox・無効参照検査、内側参照を共有する入れ子配列、配列式の添字読み書き／struct要素フィールドへの書き戻し／Length／foreach、型付きprimitive式・関数と制御構造、呼び出した場所で実行し値を返せるメソッドとgetterを持つclass instance、通常／bitfield enum、primitive／enum／入れ子structフィールド、constructor・読み取り専用メソッド／getter・ローカル`with`メンバーを持つ値コピーstruct。[interface対応範囲](Documents/ja/Aloe-lang-spec.html#interface-status)・[Setの制約](Documents/ja/Aloe-lang-spec.html#set-subset)・[Mapの制約](Documents/ja/Aloe-lang-spec.html#map-subset)に記載しています。プロトタイプの実装は言語仕様全体への準拠を意味しません。
 
 - interfaceのflow解析を広げ、構造化例外を完成させてから、仕様全体の対応を検証して0.x系の構文・型システムを凍結する
 - 標準フィルタライブラリ仕様を固める
@@ -499,8 +499,8 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 
 - 命令セット（オペコード）と AloeBC バイナリ形式の確定
 - ~~Volatile / Committed State と Tick Commit の実装~~（実装後、決定0088の段階5cで削除）
-- Reference Counting / Reference Group / Destruction Candidate の実装
-- 簡易 GC を含むリファレンス C# VM の実装
+- ✅ Reference Counting / Reference Group / Destruction Candidate の実装（回収は`tick()`と`GC.require()`で実行、決定0087）
+- ✅ 簡易 GC を含むリファレンス C# VM の実装（`RuntimeLib`）
 
 
 ### WASM
@@ -518,7 +518,7 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 - ✅ フォーマッタ（`aloec format`）
 - ✅ VS Code用のシンタックスハイライト（`Editors/VSCode`）
 - エディター用のサーバー（`aloec lsp`）: ✅ エラー表示、整形、型の表示、定義への移動、一覧、入力補完
-- 簡易なパッケージ管理の仕組み（最初はシンプルなもので良い）
+- ✅ パッケージ管理（`aloec pack`・`repo`・`restore`・`install`・`update`・`remove`）
 
 
 ---
@@ -527,5 +527,5 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 ## ライセンス
 
 
-Aloe は **MIT License** で公開される予定です。
+Aloe は **MIT License** で公開しています。
 詳細はリポジトリ内の `LICENSE` ファイルを参照してください。

@@ -3,7 +3,7 @@
 Status: Accepted (option A)
 Date: 2026-11-22 JST
 Adopted: 2026-11-22 JST, user response「推奨案は自動採用で進める (Recommended)」 (standing approval to adopt the recommended option for small standard-filter/library contracts)
-Implementation status: Not implemented. Product acceptance requires `.local/crc32-20261122/acceptance.json`.
+Implementation status: Implemented and accepted 2026-11-22 JST (evidence `.local/crc32-20261122/acceptance.json`; committed in bdaeaa2). Tests: `Test_CompilerLib/Crc32FilterTests.cs`.
 Rubric: F19 (CRC32 output-type contract and implementation)
 
 ## 問題と現在の仕様

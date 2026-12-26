@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-11-22 JST
 Adopted: 2026-11-22 JST, user responses「switch (value) : value_A => filter_A, value_b => filter_B, value_C => filter_C, default => default_filter ではどうか」「defaultは_（アンダーバー）でも代用できるといいね」
-Implementation status: Not implemented (after 0055). Product acceptance requires `.local/switch-stage-<date>/acceptance.json`.
+Implementation status: Implemented and accepted 2026-11-23 JST (evidence `.local/switch-stage-20261123/acceptance.json`; committed in bdaeaa2). Tests: `Test_CompilerLib/SwitchStageTests.cs`.
 Rubric: F17 (Switch filter contract and execution)
 
 ## 決定

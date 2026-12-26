@@ -1,6 +1,6 @@
 # 0050: Task runtime baseline and separate VM optimizations
 
-Status: Accepted by the user on 2026-11-10; not implemented.
+Status: Accepted by the user on 2026-11-10. Tasks are implemented as specified by decision 0051; parts of both decisions were later replaced by decisions 0083 and 0088 (see the notes at the start of 0051).
 
 ## Context
 The user adopted all recommendations in the Task compatibility review and asked that unresolved details be tracked in TODO. Baseline adoption does not resolve the open details or certify an implementation. The compiler resolves types/members while emitting bytecode, without a separate AST/semantic-analysis pipeline. The existing runtime has ObjectIds, Bank allocation and reference groups, but no Task-specific type pools. Object delete clears a reference slot rather than all aliases. Tick drains CallBuffers, commits Volatile fields and updates roots/reference groups; queued unhandled exceptions currently fault Tick, discard queues and skip commit.
