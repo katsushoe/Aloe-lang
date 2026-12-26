@@ -1,6 +1,6 @@
 # Windows MSI
 
-WiX 7プロジェクトから、x64・全ユーザー向けMSIを生成します。対象はCLIコンパイラー、VMホスト、AloeからWASMへのコンパイラー、Native REPL、サンプルです。各アプリは`win-x64`自己完結形式でpublishし、WebアプリであるBrowser REPLは含めません。Windows Installerのライフサイクル受け入れが完了するまではプロトタイプです。
+WiX 7プロジェクトから、x64・全ユーザー向けMSIを生成します。対象はCLIコンパイラー、VMホスト、AloeからWASMへのコンパイラー、Native REPL、サンプルです。各アプリは`win-x64`自己完結形式でpublishし、WebアプリであるBrowser REPLは含めません。コミット`68cf7f7`からビルドした`0.1.0`のMSIは、2026-12-27にWindows Installerのライフサイクル受け入れに合格しました。結果は[決定0020](../Documents/decisions/0020-windows-msi-scope-and-identity.md)に記録しています。リリース候補をビルドし直した場合は、そのMSIで改めて受け入れを実施します。
 
 ## ビルド
 
@@ -20,7 +20,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Installer/BuildMsi.ps1 -Prod
 
 ビルド後、`powershell -NoProfile -ExecutionPolicy Bypass -File Installer/Test-MsiArtifact.ps1 -MsiPath .local/installer/out/Aloe-lang-0.1.0-x64.msi`を実行すると、MSIをdecompileし、識別情報、アーキテクチャ、ホストと設定ファイル、書込み可能ディレクトリのACL、環境変数の設定を検査します。この静的検査はICE検証やVMでのライフサイクル受け入れの代わりにはなりません。
 
-既定のインストール先は64bit Program Filesです。既存のmachine `ALOE_INSTALL_ROOT`は保持し、未設定またはAloeが所有する場合だけmachine値を設定します。ユーザー単位の環境変数は通常のWindows優先順位で適用されます。標準Usersグループの変更権限は`logs`と`data`だけに与え、uninstall後も空でないユーザーデータを残します。
+既定のインストール先は64bit Program Filesです。既存のmachine `ALOE_INSTALL_ROOT`は保持し、未設定またはAloeが所有する場合だけmachine値を設定します。ユーザー単位の環境変数は通常のWindows優先順位で適用されます。これらの値が別のルートを指す場合、各ツールはProgram Filesではなく、そのルートの`config`を読み、`logs`と`data`に書き込みます。標準Usersグループの変更権限は`logs`と`data`だけに与え、uninstall後も空でないユーザーデータを残します。
 ## 使い捨てVM用ライフサイクル実行スクリプト
 
 `Test-MsiLifecycle.ps1`は初期MSIと、版・ProductCode・PackageCodeを更新したmajor upgrade用MSIを受け取ります。Aloe製品系列・x64/per-machine・hashを読み取り専用で確認し、既定では5段階の計画と`report.json`だけを出力します。
@@ -38,7 +38,7 @@ pwsh -NoProfile -File Installer/Test-MsiLifecycle.ps1 `
 
 初期インストール後にpayload hashとlogs/dataの確認用ファイルを保存し、インストール済みCLI実行ファイル1個だけを削除して完全修復を検証します。その後、更新・旧版拒否・削除を行い、製品登録、修復後のhash、旧版拒否の終了コードと版エラーのログ、所有ファイルの削除、確認用ファイルの保持、MSI所有のmachine環境変数の作成・削除を確認します。各操作は詳細MSIログを残します。再起動が必要な結果は未完了として停止します。失敗時は調査用にVM状態とレポートを残すため、新しい基準ケースの前にsnapshotへ戻してください。
 
-この基準ケースが成功しても、標準ユーザーによる実効ACL・書き込み確認、および既存のmachine/per-user環境変数の優先順位検証は完了しません。別のクリーンなsnapshotで実行して証跡を残す必要があります。ビルド・静的検査・実操作をモックしたスクリプト契約検査は、実際のMSIライフサイクル成功を示しません。
+この基準ケースが成功しても、標準ユーザーによる実効ACL・書き込み確認、および既存のmachine/per-user環境変数の優先順位検証は完了しません。別のクリーンなsnapshotで実行して証跡を残す必要があります。ビルド・静的検査・実操作をモックしたスクリプト契約検査は、実際のMSIライフサイクル成功を示しません。使い捨てVMにはWindowsサンドボックスも使えます。起動するたびにクリーンなWindowsになるため、snapshotへ戻す代わりに実行ごとに新しく起動し、レポートは閉じる前に共有フォルダーへコピーしてください。
 
 ### 追加証跡と標準ユーザーの検証
 
