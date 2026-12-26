@@ -46,3 +46,7 @@ In each run the installed `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` were ex
 ## Installed configuration (2026-12-27)
 
 The MSI installs `aloec.json`, `aloevm.json` and `aloe2wasm.json` from the repository unchanged. Their `logging.directory` and `dataDirectory` are empty, which selects `logs` and `data` under the install root (`ALOE_INSTALL_ROOT`, or `E:\Aloe` when it is not set). They named `E:\Aloe` before, so the installed `aloec` and `aloevm` stopped with an error on a PC without drive E:; the check in Windows Sandbox found this. A test loads the three files with another install root.
+
+## File versions (2026-12-27)
+
+The executables and DLLs of Aloe carry the product version (`0.1.0.0` for `0.1.0`), and `ALOE_VERSION` returns the same version. The builds before this change, including the MSI of `68cf7f7` above, had the SDK default `1.0.0`. Windows Installer compares file versions in an upgrade, so publishing `1.0.0.0` and correcting it later would lower the file versions between releases. `AloeVersion` in `Directory.Build.props` holds the version; `BuildMsi.ps1` passes the MSI version to it, `Test-MsiArtifact.ps1` checks the files in the MSI, and a unit test compares `AloeVersion` with the default version of the installer project. The `Version` property stays unset because the lock files record it for project references.

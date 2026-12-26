@@ -65,6 +65,35 @@ try {
     if ($fileNames | Where-Object { $_ -match '\.pdb$' }) { throw 'The MSI payload unexpectedly contains debug symbol files.' }
     $checks.Add('no debug symbol files')
 
+    # Windows Installer compares file versions in an upgrade, so the Aloe files must carry the product version.
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $null
+    $view = $null
+    $versionedFiles = 0
+    try {
+        $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($resolvedMsiPath, 0))
+        $view = $database.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $database, @('SELECT `FileName`, `Version` FROM `File`'))
+        $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
+        while ($record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)) {
+            $name = ([string]$record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @(1))).Split('|')[-1]
+            $fileVersion = [string]$record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @(2))
+            [Runtime.InteropServices.Marshal]::FinalReleaseComObject($record) | Out-Null
+            if ($name -notmatch '^(aloe.*|CompilerLib)\.(exe|dll)$') { continue }
+            if ($fileVersion -ne "$ExpectedVersion.0") {
+                throw "File version mismatch for ${name}: expected '$ExpectedVersion.0', found '$fileVersion'."
+            }
+            $versionedFiles++
+        }
+        $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
+    }
+    finally {
+        foreach ($comObject in @($view, $database, $installer)) {
+            if ($null -ne $comObject) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($comObject) | Out-Null }
+        }
+    }
+    if ($versionedFiles -lt 10) { throw "Only $versionedFiles Aloe executables and DLLs were found in the MSI." }
+    $checks.Add("file version of $versionedFiles Aloe executables and DLLs")
+
     foreach ($configName in @('aloec.json', 'aloevm.json', 'aloe2wasm.json', 'LICENSE')) {
         if ($fileNames -notcontains $configName) { throw "The MSI payload is missing $configName." }
     }

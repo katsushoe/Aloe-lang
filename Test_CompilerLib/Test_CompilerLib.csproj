@@ -56,6 +56,7 @@
     <EmbeddedResource Include="..\Editors\VSCode\**\*.json;..\Editors\VSCode\build-vsix.ps1" LogicalName="VSCode/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\AloeSample\*.aloe" LogicalName="AloeSample/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\Documents\en\Aloe-lang-spec.html" LogicalName="Documents/Aloe-lang-spec.html" />
+    <EmbeddedResource Include="..\Directory.Build.props;..\Installer\Aloe.Installer.wixproj" LogicalName="Build/%(Filename)%(Extension)" />
   </ItemGroup>
 
 
