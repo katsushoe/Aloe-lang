@@ -23,3 +23,7 @@ No opcode, AloeBC encoding or heap representation changes. Reset discards the se
 ## Verification and limits
 
 `AloeReplSessionTests` verifies local and class-instance state, same-VM reuse, async calls across submissions followed by `tick()`, standalone-program isolation, and runtime-error fault/reset behavior. Browser and native hosts share `AloeRepl.Core`. Persistent unfinished pipe/scheduler contexts are not yet supported by interactive resumption.
+
+## Function values (2026-12-26)
+
+Lambdas (decision 0094) and struct comparison functions are compiled after `main`, so the body of synthesized `main` ends where the next function starts, not at the end of the code. A function value on the heap holds a function index, and recompiling with another declaration can move the functions. The REPL therefore names every function (a lambda by its position inside its own submission) and `AloeVm.ReplaceModule` moves the function values to the new indexes. A lambda written in a submitted expression, which is not kept in the program, cannot be called by a later submission. Tests: `Test_CompilerLib/AloeReplSessionTests.cs`.

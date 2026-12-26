@@ -3,6 +3,7 @@ using Aloe.CompilerLib;
 using Aloe.RuntimeLib;
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 
 namespace Aloe.Repl;
@@ -28,6 +29,10 @@ public sealed class AloeReplSession
     private AloeValue[] _locals = Array.Empty<AloeValue>();
     private int _executedInstructionCount;
     private bool _faulted;
+
+    // One key for each function of the VM's current module; see FunctionKeys.
+    private string[] _functionKeys = Array.Empty<string>();
+    private int _transientCount;
 
 
     public AloeReplSession(AloeVmSettings? vmSettings = null)
@@ -91,6 +96,7 @@ public sealed class AloeReplSession
         _vm = null;
         _locals = Array.Empty<AloeValue>();
         _executedInstructionCount = 0;
+        _functionKeys = Array.Empty<string>();
         _faulted = false;
     }
 
@@ -143,11 +149,11 @@ public sealed class AloeReplSession
             var managedStartBytes = System.GC.GetTotalMemory(false);
             var allocationStart = System.GC.GetTotalAllocatedBytes(false);
             var compileStarted = Stopwatch.GetTimestamp();
-            var module = new AloeCompiler().Compile(BuildProgram(candidateHistory, null));
+            var module = new AloeCompiler().Compile(BuildProgram(candidateHistory, null, out var snippetLines));
             var compileMs = Stopwatch.GetElapsedTime(compileStarted).TotalMilliseconds;
             var allocationAfterCompile = System.GC.GetTotalAllocatedBytes(false);
             var bodyInstructionCount = GetMainBodyInstructionCount(module);
-            var visible = RunIncremental(module, _executedInstructionCount, saveLocals: true,
+            var visible = RunIncremental(module, FunctionKeys(module, snippetLines), _executedInstructionCount, saveLocals: true,
                 compileMs, allocationStart, allocationAfterCompile, managedStartBytes);
             if (_sessionResetByExit)
             {
@@ -175,10 +181,10 @@ public sealed class AloeReplSession
             var managedStartBytes = System.GC.GetTotalMemory(false);
             var allocationStart = System.GC.GetTotalAllocatedBytes(false);
             var compileStarted = Stopwatch.GetTimestamp();
-            var module = new AloeCompiler().Compile(BuildProgram(_history, statement));
+            var module = new AloeCompiler().Compile(BuildProgram(_history, statement, out var snippetLines));
             var compileMs = Stopwatch.GetElapsedTime(compileStarted).TotalMilliseconds;
             var allocationAfterCompile = System.GC.GetTotalAllocatedBytes(false);
-            var fullOutput = RunIncremental(module, _executedInstructionCount, saveLocals: false,
+            var fullOutput = RunIncremental(module, FunctionKeys(module, snippetLines), _executedInstructionCount, saveLocals: false,
                 compileMs, allocationStart, allocationAfterCompile, managedStartBytes);
             _sessionResetByExit = false;
             return new AloeReplResult(
@@ -309,6 +315,7 @@ public sealed class AloeReplSession
 
     private string RunIncremental(
         Module module,
+        string[] functionKeys,
         int instructionOffset,
         bool saveLocals,
         double compileMs,
@@ -327,7 +334,8 @@ public sealed class AloeReplSession
                 ? new AloeVm(module)
                 : new AloeVm(module, _vmSettingsOverride);
         else
-            _vm.ReplaceModule(module);
+            _vm.ReplaceModule(module, _functionKeys.Select(key => Array.IndexOf(functionKeys, key)).ToArray());
+        _functionKeys = functionKeys;
         var vmCreateMs = Stopwatch.GetElapsedTime(vmCreateStarted).TotalMilliseconds;
 
         var locals = new AloeValue[function.LocalCount];
@@ -394,12 +402,37 @@ public sealed class AloeReplSession
         if ((uint)module.EntryPointIndex >= (uint)module.Functions.Count)
             throw new InvalidOperationException("REPL compiler returned an invalid entry point.");
         var function = module.Functions[module.EntryPointIndex];
-        var end = module.Code.Count;
+        // Lambdas and struct comparisons are compiled after main, so main ends where the next function starts.
+        var next = module.EntryPointIndex + 1;
+        var end = next < module.Functions.Count ? module.Functions[next].EntryIp : module.Code.Count;
         if (function.EntryIp > end - 2 ||
             module.Code[end - 2].Opcode != Aloe.CommonLib.Constants.EnumOpcode.PushConst ||
             module.Code[end - 1].Opcode != Aloe.CommonLib.Constants.EnumOpcode.Return)
             throw new InvalidOperationException("REPL main does not have the expected synthesized return sequence.");
         return end - function.EntryIp - 2;
+    }
+
+
+    /// <summary>
+    /// Names each function so that it can be found again after the program is recompiled with more snippets, which can
+    /// change its index. A lambda is named by its position in the snippet that contains it, because its line in the whole
+    /// program moves too. Functions with the same name are numbered in source order.
+    /// </summary>
+    private static string[] FunctionKeys(Module module, IReadOnlyList<(int Line, string Snippet)> snippetLines)
+    {
+        var seen = new Dictionary<string, int>();
+        return module.Functions.Select(function =>
+        {
+            var name = function.Name;
+            if (Regex.Match(name, @"^<lambda (\d+):(\d+)>$") is { Success: true } lambda)
+            {
+                var line = int.Parse(lambda.Groups[1].Value);
+                var start = snippetLines.Last(snippet => snippet.Line <= line);
+                name = $"<lambda {start.Snippet}:{line - start.Line}:{lambda.Groups[2].Value}>";
+            }
+            var number = seen[name] = seen.GetValueOrDefault(name) + 1;
+            return $"{name}#{number}";
+        }).ToArray();
     }
 
 
@@ -427,20 +460,37 @@ public sealed class AloeReplSession
     }
 
 
-    private static string BuildProgram(
+    private string BuildProgram(IEnumerable<string> history, string? transientStatement)
+        => BuildProgram(history, transientStatement, out _);
+
+
+    /// <param name="snippetLines">The first line of each snippet in the program, in program order. A snippet of the
+    /// history is identified by its number, a transient statement by a name that is never used again.</param>
+    private string BuildProgram(
         IEnumerable<string> history,
-        string? transientStatement)
+        string? transientStatement,
+        out List<(int Line, string Snippet)> snippetLines)
     {
-        var snippets = history.ToArray();
+        var snippets = history.Select((Text, Index) => (Text, Index)).ToArray();
         var sb = new StringBuilder();
+        var lines = snippetLines = new List<(int Line, string Snippet)>();
+
+        void StartSnippet(string name)
+        {
+            var line = 1;
+            for (var i = 0; i < sb.Length; i++)
+                if (sb[i] == '\n') line++;
+            lines.Add((line, name));
+        }
 
 
         // Module declarations live at module scope even when they were entered
         // after ordinary REPL statements. Statements remain inside synthesized main.
         // Imports must precede every other declaration (decision 0058).
-        foreach (var declaration in snippets.Where(IsModuleDeclaration).OrderBy(snippet => IsImport(snippet) ? 0 : 1))
+        foreach (var declaration in snippets.Where(s => IsModuleDeclaration(s.Text)).OrderBy(s => IsImport(s.Text) ? 0 : 1))
         {
-            sb.AppendLine(declaration);
+            StartSnippet($"{declaration.Index}");
+            sb.AppendLine(declaration.Text);
             sb.AppendLine();
         }
 
@@ -448,12 +498,18 @@ public sealed class AloeReplSession
         sb.AppendLine("function main(args: string[]): int {");
 
 
-        foreach (var statement in snippets.Where(s => !IsModuleDeclaration(s)))
-            AppendIndented(sb, statement);
+        foreach (var statement in snippets.Where(s => !IsModuleDeclaration(s.Text)))
+        {
+            StartSnippet($"{statement.Index}");
+            AppendIndented(sb, statement.Text);
+        }
 
 
         if (!string.IsNullOrWhiteSpace(transientStatement))
+        {
+            StartSnippet($"transient {++_transientCount}");
             AppendIndented(sb, transientStatement);
+        }
 
 
         sb.AppendLine("    return 0;");

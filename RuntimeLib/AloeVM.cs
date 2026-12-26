@@ -669,16 +669,36 @@ namespace Aloe.RuntimeLib
         /// Rebinds a quiescent VM to a verified module while preserving its heap.
         /// This is used by incremental hosts that keep live object handles between submissions.
         /// </summary>
-        public void ReplaceModule(Module module)
+        /// <param name="module">The new module.</param>
+        /// <param name="functionIndexMap">The new function index for each function of the current module, or -1 for a
+        /// function the new module does not have. Function values on the heap follow it, because recompiling can move the
+        /// functions; null when the functions keep their indexes.</param>
+        public void ReplaceModule(Module module, IReadOnlyList<int>? functionIndexMap = null)
         {
             ArgumentNullException.ThrowIfNull(module);
             if (_module.TaskTypes.Count != 0 || module.TaskTypes.Count != 0)
                 throw new InvalidOperationException("Module replacement with Task bytecode bindings is not implemented yet.");
             if (!_callStack.IsEmpty || _valueStack.Count != 0 || _tickCoordinatorActive)
                 throw new InvalidOperationException("A running VM cannot replace its module.");
+            if (functionIndexMap != null && functionIndexMap.Count != _module.Functions.Count)
+                throw new ArgumentException("The function index map must cover every function of the current module.", nameof(functionIndexMap));
             AloeBytecodeVerifier.Verify(module);
+            if (functionIndexMap != null)
+                MoveFunctionValues(functionIndexMap);
             _module = module;
             LoadErrorHandlers();
+        }
+
+        private void MoveFunctionValues(IReadOnlyList<int> functionIndexMap)
+        {
+            foreach (var objectId in Heap.ObjectTable.Keys.ToArray())
+            {
+                if (Heap.GetEntry(objectId).TypeName is not (FunctionValueTypeName or GuardedFunctionValueTypeName))
+                    continue;
+                var index = Heap.GetField(objectId, 0).AsInt;
+                if (index >= 0 && functionIndexMap[(int)index] != index)
+                    Heap.SetField(objectId, 0, AloeValue.FromInt(functionIndexMap[(int)index]));
+            }
         }
 
         /// <summary>
