@@ -31,21 +31,44 @@ I/O とデータ変換を第一級機能として設計しています。
 ## ドキュメント
 
 
-- Aloe 言語仕様書（HTML）
-  https://stk2k.github.io/Aloe-lang/Documents/ja/Aloe-lang-spec.html
-- AloeVM 仕様書（HTML）
-  https://stk2k.github.io/Aloe-lang/Documents/ja/Aloe-vm-spec.html
-- AloeVM オペコード仕様書（HTML）
-  https://stk2k.github.io/Aloe-lang/Documents/ja/Aloe-vm-opcode.html
-- Aloe 標準フィルタライブラリ (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/ja/Aloe-standard-filters.html
-- Aloe 標準ライブラリ仕様書 (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/ja/Aloe-stdlib-spec.html
-- Aloe パッケージ仕様書 (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/ja/Aloe-package-spec.html
+- [Aloe 言語仕様書（HTML）](Documents/ja/Aloe-lang-spec.html)
+- [AloeVM 仕様書（HTML）](Documents/ja/Aloe-vm-spec.html)
+- [AloeVM オペコード仕様書（HTML）](Documents/ja/Aloe-vm-opcode.html)
+- [Aloe 標準フィルタライブラリ (HTML)](Documents/ja/Aloe-standard-filters.html)
+- [Aloe 標準ライブラリ仕様書 (HTML)](Documents/ja/Aloe-stdlib-spec.html)
+- [Aloe パッケージ仕様書 (HTML)](Documents/ja/Aloe-package-spec.html)
 - リポジトリ文書一覧: [DOCUMENTS.ja.md](DOCUMENTS.ja.md)
 - NuGet直接参照一覧: [PACKAGES.ja.md](PACKAGES.ja.md)
 - セキュリティの保証範囲・制約・脆弱性報告: [SECURITY.ja.md](SECURITY.ja.md)
+- リリースごとの変更点（英語）: [CHANGELOG.md](CHANGELOG.md)
+
+GitHub 上では HTML がソースのまま表示されます。リポジトリを clone またはダウンロードし、ブラウザーで開いて読んでください。
+
+
+---
+
+
+## Windows へのインストール
+
+
+1. [Releases](https://github.com/katsushoe/Aloe-lang/releases) ページから `Aloe-lang-<版>-x64.msi` をダウンロードし、SHA-256 をリリースノートの値と比べます（PowerShell の `Get-FileHash`）。
+2. MSI を実行します。管理者権限が必要で、全ユーザー向けに `C:\Program Files\Aloe` へインストールします。.NET は同梱しています。MSI にはコード署名がないため、Windows が警告を表示することがあります。
+3. 次の内容を `hello.aloe` として保存します。
+
+   ```aloe
+   function main(args: string[]): int {
+       print("Hello, Aloe!");
+       return 0;
+   }
+   ```
+
+4. PowerShell で実行します。インストーラーは `PATH` を変えないので、フルパスで指定します。
+
+   ```powershell
+   & "C:\Program Files\Aloe\bin\AloeCli\aloec.exe" run hello.aloe
+   ```
+
+対話型コンソールは `bin\AloeRepl.Native\aloe-repl.exe`、WebAssembly コンパイラーは `bin\Aloe2WasmHost\aloe2wasm.exe` です。アンインストールは Windows の設定から行います。`logs` と `data` のファイルは残ります。
 
 
 ---

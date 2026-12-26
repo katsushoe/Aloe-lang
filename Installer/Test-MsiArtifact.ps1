@@ -70,6 +70,14 @@ try {
     }
     $checks.Add('configuration and license payload')
 
+    # The runtime is part of a self-contained payload; its license files must be there as well.
+    if ($fileNames -contains 'coreclr.dll') {
+        foreach ($licenseName in @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')) {
+            if ($fileNames -cnotcontains $licenseName) { throw "The MSI payload is missing the .NET runtime file $licenseName." }
+        }
+        $checks.Add('.NET runtime license and third-party notices')
+    }
+
     foreach ($directoryId in @('LOGSFOLDER', 'DATAFOLDER')) {
         $directory = $document.SelectSingleNode("//w:Directory[@Id='$directoryId']", $namespace)
         $permission = if ($null -eq $directory) { $null } else { $directory.SelectSingleNode('.//w:PermissionEx[contains(@Sddl,";;;BU")]', $namespace) }

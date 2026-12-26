@@ -31,21 +31,44 @@ Current focus:
 ## Documentation
 
 
-- Aloe language specification (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/en/Aloe-lang-spec.html
-- AloeVM specification (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/en/Aloe-vm-spec.html
-- AloeVM opcode specification (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/en/Aloe-vm-opcode.html
-- Aloe standard filter library (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/en/Aloe-standard-filters.html
-- Aloe standard library specification (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/en/Aloe-stdlib-spec.html
-- Aloe package specification (HTML)
-  https://stk2k.github.io/Aloe-lang/Documents/en/Aloe-package-spec.html
+- [Aloe language specification (HTML)](Documents/en/Aloe-lang-spec.html)
+- [AloeVM specification (HTML)](Documents/en/Aloe-vm-spec.html)
+- [AloeVM opcode specification (HTML)](Documents/en/Aloe-vm-opcode.html)
+- [Aloe standard filter library (HTML)](Documents/en/Aloe-standard-filters.html)
+- [Aloe standard library specification (HTML)](Documents/en/Aloe-stdlib-spec.html)
+- [Aloe package specification (HTML)](Documents/en/Aloe-package-spec.html)
 - Repository document index: [DOCUMENTS.md](DOCUMENTS.md)
 - Direct NuGet package inventory: [PACKAGES.md](PACKAGES.md)
 - Security boundaries, limitations, and vulnerability reporting: [SECURITY.md](SECURITY.md)
+- Changes in each release: [CHANGELOG.md](CHANGELOG.md)
+
+GitHub shows the HTML files as source. Clone or download the repository and open them in a browser to read them.
+
+
+---
+
+
+## Installing on Windows
+
+
+1. Download `Aloe-lang-<version>-x64.msi` from the [Releases](https://github.com/katsushoe/Aloe-lang/releases) page and compare its SHA-256 with the one in the release notes (`Get-FileHash` in PowerShell).
+2. Run the MSI. It needs administrator rights and installs for all users into `C:\Program Files\Aloe`. .NET is included. The MSI is not code-signed, so Windows may show a warning.
+3. Save this as `hello.aloe`:
+
+   ```aloe
+   function main(args: string[]): int {
+       print("Hello, Aloe!");
+       return 0;
+   }
+   ```
+
+4. Run it in PowerShell. The installer does not change `PATH`, so use the full path:
+
+   ```powershell
+   & "C:\Program Files\Aloe\bin\AloeCli\aloec.exe" run hello.aloe
+   ```
+
+The interactive console is `bin\AloeRepl.Native\aloe-repl.exe` and the WebAssembly compiler is `bin\Aloe2WasmHost\aloe2wasm.exe`. Uninstall Aloe-lang from the Windows settings; files in `logs` and `data` stay.
 
 
 ---
