@@ -4,10 +4,10 @@
     "enabled": true,
     "consoleEnabled": true,
     "fileEnabled": true,
-    "directory": "E:\\Aloe\\logs",
+    "directory": "",
     "fileName": "aloe2wasm.log",
     "includeTimestamp": true,
     "minimumLevel": "Debug"
   },
-  "dataDirectory": "E:\\Aloe\\data"
+  "dataDirectory": ""
 }

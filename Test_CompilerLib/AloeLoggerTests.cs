@@ -90,4 +90,42 @@ public sealed class AloeLoggerTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    // The MSI installs these files unchanged, so they must not name a folder of the build machine.
+    [Test]
+    public void ShippedConfigFiles_UseTheInstallRootForLogsAndData()
+    {
+        var source = SourceFolder();
+        var original = Environment.GetEnvironmentVariable(AloePaths.InstallRootEnvironmentVariable);
+        var root = Path.Combine(Path.GetTempPath(), "aloe-shipped-config-" + Guid.NewGuid().ToString("N"));
+        var config = Directory.CreateDirectory(Path.Combine(root, "config")).FullName;
+        try
+        {
+            foreach (var name in new[] { "aloec.json", "aloevm.json", "aloe2wasm.json" })
+                File.Copy(Path.Combine(source, name), Path.Combine(config, name));
+            Environment.SetEnvironmentVariable(AloePaths.InstallRootEnvironmentVariable, root);
+
+            var compiler = AloeCompilerSettings.Load();
+            var vm = AloeVmSettings.Load();
+            var wasm = Aloe2WasmSettings.Load();
+
+            var logs = Path.Combine(root, "logs");
+            var data = Path.Combine(root, "data");
+            Assert.Multiple(() =>
+            {
+                Assert.That(new[] { compiler.ConfigDirectory, vm.ConfigDirectory, wasm.ConfigDirectory }, Is.All.EqualTo(config));
+                Assert.That(new[] { compiler.Logging.Directory, vm.Logging.Directory, wasm.Logging.Directory }, Is.All.EqualTo(logs));
+                Assert.That(new[] { compiler.DataDirectory, vm.DataDirectory, wasm.DataDirectory }, Is.All.EqualTo(data));
+                Assert.That(new[] { compiler.Logging.FileName, vm.Logging.FileName, wasm.Logging.FileName },
+                    Is.EqualTo(new[] { "aloec.log", "aloevm.log", "aloe2wasm.log" }));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AloePaths.InstallRootEnvironmentVariable, original);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string SourceFolder([System.Runtime.CompilerServices.CallerFilePath] string path = "") => new FileInfo(path).Directory!.Parent!.FullName;
 }
