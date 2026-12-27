@@ -174,6 +174,7 @@ namespace Aloe.CompilerLib.Lexer
             "trait",
             "true",
             "try",
+            "using",
             "var",
             "void",
             "while",

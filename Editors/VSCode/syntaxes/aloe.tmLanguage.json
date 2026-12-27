@@ -341,7 +341,7 @@
       "patterns": [
         {
           "name": "keyword.control.aloe",
-          "match": "\\b(?:if|else|elseif|while|for|foreach|do|switch|case|break|continue|return|yield|try|catch|finally|throw|with|in|lock|own|owners)\\b"
+          "match": "\\b(?:if|else|elseif|while|for|foreach|do|switch|case|break|continue|return|yield|try|catch|finally|throw|using|with|in|lock|own|owners)\\b"
         },
         {
           "name": "keyword.operator.word.aloe",

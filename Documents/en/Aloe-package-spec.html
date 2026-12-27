@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe Package Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="9" />
-  <meta name="edit-date" content="2026-11-05T06:58:46+09:00" />
+  <meta name="edit-version" content="10" />
+  <meta name="edit-date" content="2026-12-27T21:39:36+09:00" />
   <style>
     :root {
       color-scheme: light dark;
@@ -559,16 +559,9 @@ package-db.json          // Package database (see chapter 4)
     <hr>
 
     <h3>3.9 <code>exports.annotations</code>: annotations</h3>
-    <pre><code>"annotations": [
-  {
-    "name": "StructLayout",
-    "namespace": "aloe.runtime",
-    "visibility": "public",
-    "targetKinds": [ "struct" ],
-    "description": "Annotation to specify the memory layout of a struct"
-  }
-]
+    <pre><code>"annotations": []
 </code></pre>
+    <p>The language has no annotations at present, so this is always an empty array (decision 0118). The items below are the form for annotations added later.</p>
     <ul>
       <li><code>name</code>, <code>namespace</code>, <code>visibility</code> … Same as above.</li>
       <li><code>targetKinds</code> … The kinds of targets to which this annotation can be applied

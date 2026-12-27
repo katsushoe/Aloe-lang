@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aloe パッケージ仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="9" />
-  <meta name="edit-date" content="2026-11-05T06:58:46+09:00" />
+  <meta name="edit-version" content="10" />
+  <meta name="edit-date" content="2026-12-27T21:39:36+09:00" />
   <style>
     :root {
       color-scheme: light dark;
@@ -551,16 +551,9 @@ package-db.json          // パッケージデータベース（4章参照）
     <hr>
 
     <h3>3.9 <code>exports.annotations</code>：アノテーション</h3>
-    <pre><code>"annotations": [
-  {
-    "name": "StructLayout",
-    "namespace": "aloe.runtime",
-    "visibility": "public",
-    "targetKinds": [ "struct" ],
-    "description": "struct のメモリレイアウトを指定するアノテーション"
-  }
-]
+    <pre><code>"annotations": []
 </code></pre>
+    <p>現在の言語にアノテーションはないので、常に空の配列になる（決定0118）。次の項目は、将来アノテーションを加えるときの形である。</p>
     <ul>
       <li><code>name</code>, <code>namespace</code>, <code>visibility</code> … 他と同様。</li>
       <li><code>targetKinds</code> … このアノテーションを付与できる対象種別（例：<code>"struct"</code>, <code>"class"</code>, <code>"method"</code> など）。</li>

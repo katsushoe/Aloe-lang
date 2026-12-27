@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="241">
-  <meta name="edit-date" content="2026-12-27T19:04:48+09:00">
+  <meta name="edit-version" content="242">
+  <meta name="edit-date" content="2026-12-27T21:39:36+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 241)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 242)</div>
 
 
 
@@ -153,8 +153,8 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 241<br>
-      edit-date: 2026-12-27T19:04:48+09:00</p>
+      edit-version: 242<br>
+      edit-date: 2026-12-27T21:39:36+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
       In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
@@ -268,7 +268,8 @@ public  readonly  return  sealed  static  struct  switch  swap  task
 this  throw  trait  true  try  var  void  while  with
 </code></pre>
     <p>Reserved words without syntax. They cannot be names.</p>
-<pre><code>abstract  async  case  do  for  null  super  throws  yield
+<pre><code>abstract  async  case  do  for  null  super  throws  using
+yield
 </code></pre>
     <p>Words with a meaning only in certain places. They can be names elsewhere. Do not use <code>unbox</code> and <code>invalid</code> as names: such a variable cannot be read.</p>
 <pre><code>default  drop  elseif  error  exception  filter  foreach  get  ifnot
@@ -362,7 +363,7 @@ print(x);
     </p>
     <ul>
       <li><code>bool</code> / <code>boolean</code> - boolean value.</li>
-      <li><code>int</code> / <code>integer</code> - signed integer. The range is int32 (-2147483648 to 2147483647); an integer literal outside it is a compile error.</li>
+      <li><code>int</code> - signed integer. The range is int32 (-2147483648 to 2147483647); an integer literal outside it is a compile error.</li>
       <li><code>float</code> - floating point number.</li>
       <li><code>decimal</code> - high precision decimal number.</li>
       <li><code>string</code> - string (internally Unicode).</li>
@@ -421,7 +422,7 @@ print(x);
 
     <h4>object type</h4>
     <ul>
-      <li><code>object</code> is a special reference type that can hold any value except <code>void</code>.</li>
+      <li><code>object</code> is a special reference type that can hold class, interface, trait, array, collection and function type values, and primitive values in a box object. A struct, an exception value, an enum, a <code>Result&lt;T&gt;</code> and a Task cannot be assigned to it; that is a compile error (decision 0118).</li>
       <li>Any reference-typed value can be implicitly assigned to <code>object</code> (reference copy).</li>
       <li>Assigning a primitive value to <code>object</code> performs boxing into the corresponding box object (see 2.4).</li>
       <li>There is no implicit conversion from <code>object</code> to a concrete type (use <code>as</code> or implicit unbox casts).</li>
@@ -488,7 +489,7 @@ function main(args: string[]): int {
     </p>
     <ul>
       <li><code>bool</code> / <code>boolean</code> - <code>Boolean</code></li>
-      <li><code>int</code> / <code>integer</code> - <code>Integer</code></li>
+      <li><code>int</code> - <code>Integer</code></li>
       <li><code>float</code> - <code>Float</code></li>
       <li><code>decimal</code> - <code>Decimal</code></li>
       <li><code>string</code> - <code>String</code></li>
@@ -622,7 +623,7 @@ print(f(21));                               // 42</code></pre>
       <li><code>main</code> block</li>
       <li>Class definition block</li>
       <li>Method definition block</li>
-      <li>Any <code>{ ... }</code> block</li>
+      <li>Any <code>{ ... }</code> block. <strong>Not implemented yet</strong> (planned for 1.0, decision 0118)</li>
     </ul>
 
 
@@ -696,15 +697,15 @@ print(f(21));                               // 42</code></pre>
     </p>
 <pre><code>with (TypeName) {
     .SomeStaticMethod();
-    .SomeStaticField = 1;
+    .SomeStaticProperty = 1;
 }
 </code></pre>
     <p>Here <code>TypeName</code> must be one of:</p>
     <ul>
       <li>a <code>class</code> type</li>
-      <li>a <code>struct</code> type</li>
       <li>an <code>enum</code> / <code>bitfield enum</code> type</li>
     </ul>
+    <p>A struct has no static members (decision 0118). Reading and writing static properties: <strong>Not implemented yet</strong> (planned for 1.0, decision 0118). Static methods and enumerators can be used.</p>
     <p>In this case, it is interpreted as a “type-context with”:</p>
     <ul>
       <li>The content inside <code>()</code> is not evaluated as a runtime value.
@@ -877,6 +878,7 @@ const AppName: string = "Aloe VM";
     <ul>
       <li><code>const</code> variables are not reassignable.</li>
       <li><code>const</code> requires a type annotation.</li>
+      <li>A top-level <code>const</code>: <strong>Not implemented yet</strong> (planned for 1.0, decision 0118). Its initializer is limited to expressions known at compile time (literals, other top-level <code>const</code> values and operations on them).</li>
     </ul>
 <div class="note" id="local-scalar-const-subset">Local scalar const subset (2026-11-04): <code>const name: T = expression;</code> requires a type annotation and initializer for int, bool/boolean, byte, char, float, decimal or string. The initializer runs once whenever execution reaches the declaration, with ordinary typed-let conversions, range checks and exceptions; compile-time evaluation is not required. Values can be read/copied normally. Direct assignment and either operand of <code>swap</code> are rejected, including <code>swap(name,name)</code>. Nested lexical bindings are distinct; a shadow initializer reads the outer binding. Global, nominal, reference, collection and pipe constants are outside this subset. Direct WASM supports its existing int/bool/byte/char/float kinds; string is supported by decision 0081 and decimal by <a href="#wasm-decimal">decision 0091</a>. No deep immutability, new opcode or syscall is introduced. See <a href="../decisions/0041-local-scalar-const.md">decision0041</a>.</div>
 
@@ -1161,12 +1163,6 @@ function main(args: string[]): int {
 
 
 
-    <h4>Struct layout annotations: @StructLayout / @FieldOffset</h4>
-    <p>(Omitted: conforms to upstream.)</p>
-
-
-
-
     <h3>7.3 Inheritance and sealed</h3>
 <pre><code>class Base {
     method foo(): void { }
@@ -1425,7 +1421,8 @@ if (obj is Trait_A) {
       <li>It can be used with interfaces and traits.</li>
       <li>Reference validity is checked with <code>== invalid</code> / <code>!= invalid</code>, not with <code>is</code> (see 8.1).</li>
       <li><strong>Ambiguous name resolution is always a compile error.</strong></li>
-      <li>The LHS of <code>is</code> must be an expression (a value).</li>
+      <li>The LHS must be an expression of a reference type, such as a class, an interface, a trait, <code>object</code>, an array or a collection. A value type such as <code>int</code> or a struct is a compile error (its type is known at compile time).</li>
+      <li>The RHS must name a reference type. To test for a primitive value inside an <code>object</code>, name the box object (<code>o is Integer</code>). <code>o is int</code> is a compile error (decision 0118).</li>
     </ul>
 
 
@@ -1911,37 +1908,29 @@ catch (e) {
 finally {
 }
 </code></pre>
-
-
-
-
+    <p><code>catch (e)</code> without a type is the same as <code>catch (e: Exception)</code>. <strong>Not implemented yet</strong> (planned for 1.0, decision 0118).</p>
     <h3>16.1 Standard exception overview</h3>
 <pre><code>Exception
 +- SystemException
 |  +- InvalidReferenceException
 |  +- InvalidCastException
-|  +- IndexOutOfBoundsException
+|  +- IndexOutOfRangeException
 |  +- OverflowException
 |  +- ZeroDivisionException
 |  +- InvalidOperationException
-|  +- NotImplementedException
-|  +- TimeoutException
 |  +- ArgumentException
-|  |  +- ArgumentNullException
-|  |  +- ArgumentOutOfRangeException
+|  +- KeyNotFoundException
 |  +- FormatException
-+- IOException
-   +- FileNotFoundException
-   +- EndOfStreamException
-   +- IOException (general)
 </code></pre>
     <ul>
       <li><code>InvalidReferenceException</code> is thrown for invalid reference access (see Chapter 8).</li>
       <li><code>InvalidCastException</code> is thrown for cast failures via <code>as</code> / implicit unbox casts / <code>unbox</code>.</li>
       <li><code>OverflowException</code> is used for both overflow and underflow.</li>
       <li><code>ZeroDivisionException</code> is thrown for division by 0 / 0.0.</li>
-      <li>Parsing/format errors use <code>FormatException</code>.</li>
+      <li><code>IndexOutOfRangeException</code> is thrown for an array or list index out of range, and <code>KeyNotFoundException</code> for a key that a map does not have. <strong>Not implemented yet</strong> (planned for 1.0, decision 0118): both are a <code>VmException</code> now.</li>
+      <li><code>FormatException</code> is thrown when a string cannot be converted to a number by <code>Integer.Parse</code>, <code>Byte.Parse</code>, <code>Float.Parse</code> or <code>Decimal.Parse</code>. <strong>Not implemented yet</strong> (planned for 1.0, decision 0118), together with <code>Parse</code>.</li>
       <li><code>InvalidOperationException</code> is used for invalid operations in a state.</li>
+      <li>Declare exceptions that are not listed here, such as a timeout or an I/O failure, with <code>exception</code> (decisions 0059 and 0118).</li>
     </ul>
 
 
@@ -2104,7 +2093,6 @@ function shown(): int { return secret() + 1; }
       <li><code>output.write(value)</code> writes a <code>T</code> value as <code>Ok(value)</code>, and <code>output.write(Result.Err(error))</code> writes a failure. A <code>Result&lt;T&gt;</code> value is written as is.</li>
       <li>The bound has no implicit behavior. Exceptions propagate by the ordinary rules and are not caught or continued automatically. To turn each element's failure into a value and keep going, write try/catch inside the bound.</li>
       <li>Normal functions/methods have free return types; they may throw exceptions on failure (per their own contract).</li>
-      <li>The standard library may provide exception-free paths such as <code>TryParse</code> (see 2.4.2).</li>
       <li>Existing standard filters and user filters whose output is <code>pipe&lt;T&gt;</code> (not Result) keep working. Standard filters do not accept <code>pipe&lt;Result&lt;T&gt;&gt;</code> (a type mismatch compile error).</li>
       <li>producer / consumer do not exist in the current language yet. If introduced, they follow the filter rules.</li>
     </ul>
@@ -2567,11 +2555,15 @@ class Enemy {
 
     <h3 id="lock-arrays">19.23 Arrays</h3>
     <ul>
+      <li><code>new T[n]</code> fills the elements with default values, as in C#. <code>Array.fill(arr, v)</code> sets every element. <strong>Not implemented yet</strong> (planned for 1.0, decision 0118). The decision that implements it defines the elements of reference types.</li>
+      <li>No working copies are used; elements stay contiguous (VM spec 2.4).</li>
+    </ul>
+    <p>The following are added after 1.0 (adopted by decision 0083, postponed by decision 0118).</p>
+    <ul>
       <li><code>immutable T[]</code> is an array type whose elements cannot be changed. <code>arr.freeze()</code> makes such a copy, which several Tasks can share without a lock. The word differs from <code>readonly field</code> to avoid confusion.</li>
       <li>Rectangular arrays <code>T[,]</code> store their elements contiguously.</li>
       <li><code>T[N]</code> has no size limit; a single value larger than 64 KiB produces a warning.</li>
-      <li><code>new T[n]</code> fills the elements with default values, as in C#. <code>Array.fill(arr, v)</code> sets every element. <code>default</code> means <code>default(T)</code>, as in C#.</li>
-      <li>No working copies are used; elements stay contiguous (VM spec 2.4).</li>
+      <li><code>default</code> means <code>default(T)</code>, as in C#.</li>
     </ul>
 
     <h3 id="lock-diagnostics">19.24 Compiler diagnostics of the lock model</h3>

@@ -4,6 +4,7 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- `using` is a reserved word and cannot be a name any more (decision 0118). It has no syntax yet.
 - Unary `-` and `+` accept every numeric expression: `-x`, `-(a + b)`, `3 * -f(1)`, `ifnot -1` (decision 0117). Only literals such as `-5` had a sign before.
 - Integer literals outside the `int` range (-2147483648 to 2147483647) are compile errors. They were accepted before and failed later or kept a value `int` cannot have.
 - A class constructor must assign every field of a value, pipe or function type that has no initializer (decision 0115). A missing assignment was accepted before and failed when the field was read. Unassigned reference fields stay invalid references.

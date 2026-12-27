@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="241">
-  <meta name="edit-date" content="2026-12-27T19:04:48+09:00">
+  <meta name="edit-version" content="242">
+  <meta name="edit-date" content="2026-12-27T21:39:36+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 241)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 242)</div>
 
 
 
@@ -134,7 +134,6 @@
         <li><a href="#with-blocks">4.2 with ブロック</a></li>
         <li><a href="#with-targets">4.2.1 with 対象と評価</a></li>
         <li><a href="#with-type">4.2.2 型名対象 with 拡張</a></li>
-        <li><a href="#capture-blocks">4.4 using ブロック</a></li>
         <li><a href="#name-resolution">4.3 名前解決の正式ルール</a></li>
         <li><a href="#validity-model">8.1 参照の有効性</a></li>
         <li><a href="#unbox-operator">15.5 unbox 演算子</a></li>
@@ -156,8 +155,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 241<br>
-      edit-date: 2026-12-27T19:04:48+09:00</p>
+      edit-version: 242<br>
+      edit-date: 2026-12-27T21:39:36+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -213,7 +212,7 @@
         <ul>
           <li>プリミティブ値（string を含む）を <code>object</code> に保持する場合、対応する box object に boxing される。</li>
           <li><code>object</code> からプリミティブを取り出す場合、<code>as</code> / 暗黙 unbox キャストを用いる。</li>
-          <li>数値型同士の変換や文字列パースは <code>as</code> / 暗黙 unbox キャストでは行わず、標準ライブラリの Parse / TryParse を用いる。</li>
+          <li>数値型同士の変換や文字列パースは <code>as</code> / 暗黙 unbox キャストでは行わない（2.4.2・15.1参照）。</li>
         </ul>
       </li>
       <li><code>pipe</code> / <code>filter</code> によるデータフロースタイルの設計</li>
@@ -282,7 +281,8 @@ public  readonly  return  sealed  static  struct  switch  swap  task
 this  throw  trait  true  try  var  void  while  with
 </code></pre>
     <p>構文はないが、予約している語。名前に使えない。</p>
-<pre><code>abstract  async  case  do  for  null  super  throws  yield
+<pre><code>abstract  async  case  do  for  null  super  throws  using
+yield
 </code></pre>
     <p>決まった場所だけで意味を持つ語。それ以外の場所では名前に使える。<code>unbox</code> と <code>invalid</code> は、名前にすると値として読めないので、使わないこと。</p>
 <pre><code>default  drop  elseif  error  exception  filter  foreach  get  ifnot
@@ -376,7 +376,7 @@ print(x);
     </p>
     <ul>
       <li><code>bool</code> / <code>boolean</code> - 真偽値。</li>
-      <li><code>int</code> / <code>integer</code> - 符号付き整数。範囲は int32（-2147483648 ～ 2147483647）で、範囲外の整数リテラルはコンパイルエラー。</li>
+      <li><code>int</code> - 符号付き整数。範囲は int32（-2147483648 ～ 2147483647）で、範囲外の整数リテラルはコンパイルエラー。</li>
       <li><code>float</code> - 浮動小数点数。</li>
       <li><code>decimal</code> - 高精度 10 進数。</li>
       <li><code>string</code> - 文字列（値型。2.3.1 参照）。</li>
@@ -444,7 +444,7 @@ print(x);
 
     <h4>object 型（万能参照型）</h4>
     <ul>
-      <li><code>object</code> は、<code>void</code> を除く任意の値を保持できる特別な参照型である。</li>
+      <li><code>object</code> は、クラス・interface・trait・配列・コレクション・関数型の値と、box object に入れたプリミティブ値を保持できる特別な参照型である。struct・例外の値・enum・<code>Result&lt;T&gt;</code>・Task は代入できず、コンパイルエラーになる（決定0118）。</li>
       <li>参照型の値は <code>object</code> へ暗黙に代入できる（参照コピー）。</li>
       <li>プリミティブ値（string を含む）を <code>object</code> に代入する場合、対応する box object に boxing される（2.4参照）。</li>
       <li><code>object</code> から具体型 T への暗黙変換はない。</li>
@@ -511,7 +511,7 @@ function main(args: string[]): int {
     </p>
     <ul>
       <li><code>bool</code> / <code>boolean</code> - <code>Boolean</code></li>
-      <li><code>int</code> / <code>integer</code> - <code>Integer</code></li>
+      <li><code>int</code> - <code>Integer</code></li>
       <li><code>float</code> - <code>Float</code></li>
       <li><code>decimal</code> - <code>Decimal</code></li>
       <li><code>string</code> - <code>String</code></li>
@@ -553,16 +553,17 @@ function main(args: string[]): int {
 
 
 
-    <h4>2.4.2 Parse / TryParse（文字列から数値への導線）</h4>
+    <h4>2.4.2 Parse（文字列から数値への変換）</h4>
     <p>
+      <strong>未実装</strong>（1.0に入れる、決定0118）：<code>Parse</code> と <code>FormatException</code> は、まだコンパイラとVMにありません。<br>
       数値型同士の変換や文字列パースは <code>as</code> では行わない。<br>
-      文字列から数値への変換は、対応する box object が提供する <strong><code>Parse</code></strong> / <strong><code>TryParse</code></strong> を用いる。
+      文字列から数値への変換は、対応する box object が提供する <strong><code>Parse</code></strong> を用いる。
     </p>
     <ul>
-      <li><code>Integer.Parse</code> / <code>Integer.TryParse</code>（int）</li>
-      <li><code>Byte.Parse</code> / <code>Byte.TryParse</code>（byte）</li>
-      <li><code>Float.Parse</code> / <code>Float.TryParse</code>（float）</li>
-      <li><code>Decimal.Parse</code> / <code>Decimal.TryParse</code>（decimal）</li>
+      <li><code>Integer.Parse</code>（int）</li>
+      <li><code>Byte.Parse</code>（byte）</li>
+      <li><code>Float.Parse</code>（float）</li>
+      <li><code>Decimal.Parse</code>（decimal）</li>
     </ul>
 
 
@@ -575,8 +576,8 @@ function main(args: string[]): int {
       <li>文字列内部の空白は許可しない。</li>
       <li>桁区切り（カンマ等）は許可しない。</li>
       <li><strong><code>NaN</code> / <code>Infinity</code> は概念として存在しないため、これらの表記は受け付けない。</strong></li>
-      <li>解析不能な場合は <code>FormatException</code>（Parse）または TryParse の失敗とする。</li>
-      <li>表現可能範囲外の場合は <code>OverflowException</code>（Parse）または TryParse の失敗とする。</li>
+      <li>解析不能な場合は <code>FormatException</code> を投げる。</li>
+      <li>表現可能範囲外の場合は <code>OverflowException</code> を投げる。</li>
     </ul>
 
 
@@ -598,7 +599,7 @@ function main(args: string[]): int {
     <ul>
       <li>十進小数：<code>[+|-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)</code></li>
       <li>指数部（任意）：上記に続けて <code>[e|E][+|-]?[0-9]+</code> を許可する。</li>
-      <li>オーバーフロー/アンダーフローは例外（Parse）または失敗（TryParse）とする（3.5参照）。</li>
+      <li>オーバーフロー/アンダーフローは <code>OverflowException</code> を投げる（3.5参照）。</li>
     </ul>
 
 
@@ -608,17 +609,16 @@ function main(args: string[]): int {
     <ul>
       <li>十進小数：<code>[+|-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)</code></li>
       <li>指数表記は許可しない。</li>
-      <li>精度・丸め・範囲は実装が持つ decimal 仕様に従うが、表現不能なら OverflowException（Parse）または失敗（TryParse）とする。</li>
+      <li>精度・丸め・範囲は実装が持つ decimal 仕様に従うが、表現不能なら <code>OverflowException</code> を投げる。</li>
     </ul>
 
 
 
 
-    <h5>2.4.2.5 Parse と TryParse の戻り</h5>
+    <h5>2.4.2.5 Parse の戻り</h5>
     <ul>
       <li><code>Parse</code> は成功時に値を返し、失敗時に例外を投げる。</li>
-      <li><code>TryParse</code> は成功時に値を返し、失敗時に例外を投げない。</li>
-      <li>TryParse の失敗表現は、標準ライブラリが定義する仕様に従う（Result を用いる場合、ErrorMessage は必須である。18.2.1参照）。</li>
+      <li>例外を投げない <code>TryParse</code> は設けない（決定0118）。失敗を扱う場合は <code>try / catch</code> で受ける。</li>
     </ul>
 
 
@@ -736,8 +736,7 @@ print(f(21));                               // 42</code></pre>
       <li><code>main</code> ブロック</li>
       <li>クラス定義ブロック</li>
       <li>メソッド定義ブロック</li>
-      <li>任意の <code>{ ... }</code> ブロック</li>
-      <li><code>using</code> ブロック（4.4参照。未実装）</li>
+      <li>任意の <code>{ ... }</code> ブロック。<strong>未実装</strong>（1.0に入れる、決定0118）</li>
     </ul>
 
 
@@ -807,16 +806,16 @@ print(f(21));                               // 42</code></pre>
 
 
 
-    <h5>4.2.1.2 target の型制約（プリミティブ禁止、構造体/コンテナ/参照型許可）</h5>
+    <h5>4.2.1.2 target の型制約（プリミティブとコンテナは禁止、構造体と型の決まった参照は許可）</h5>
     <ul>
       <li><strong>プリミティブ型（bool/int/float/decimal/string/byte/char/void）は target にできない。</strong></li>
       <li><strong>struct は target にできる。</strong></li>
-      <li><strong>配列/リスト/セット/マップ等のコンテナは target にできる。</strong></li>
-      <li><strong>class/object 等の参照型は target にできる。</strong></li>
+      <li><strong>配列/リスト/セット/マップは target にできない（決定0118）。</strong></li>
+      <li><strong>class・interface・trait 型の値と、<code>Integer</code> などの box object は target にできる。</strong><code>object</code> 型の値は、メンバーが決まらないので target にできない。</li>
     </ul>
     <p class="note">
       プリミティブはプロパティ・メソッドを持たない前提であるため、<code>with</code> の対象から除外する。
-      struct やコンテナはメンバーを持ち得るため対象とする。
+      struct はメンバーを持つため対象とする。
     </p>
 <div class="note" id="with-properties-and-interfaces">withブロックの中のプロパティとinterface（<a href="../decisions/0108-with-properties-and-interfaces.md">決定0108</a>、2026-12-23）：対象がオブジェクトのとき、<code>.Name = 値;</code> は <code>対象.Name = 値;</code> と同じくプロパティ <code>Name</code> のsetterを呼びます。先に参照が有効かを確かめ、その後で値を1回だけ評価します。getterだけのプロパティへの代入はコンパイルエラーです。同じ名前のフィールドとプロパティがあるときは、そのフィールドを宣言したクラスのコードと、フィールドに代入できる <code>own</code> ブロックの中ではフィールドに代入します。interface型とtrait型の値も対象にできます。ブロックの中ではその型のメソッドとプロパティを使え、実際のオブジェクトのクラスの実装が動きます。無効な参照は、メンバーを使ったときに <code>InvalidReferenceException</code> になります。<code>object</code> 型の値にはこれまでどおりキャストが必要です。配列・List・Set・Mapの対象はまだコンパイルエラーで、オブジェクトの中のstructのフィールドへの代入（<code>.p.x = 値;</code>）もコンパイルエラーのままです。VMと直接WASMの結果は同じです。</div>
 
@@ -845,22 +844,22 @@ print(f(21));                               // 42</code></pre>
 
 
 
-    <h4 id="with-type">4.2.2 Type-based with（class / struct / enum の static / 列挙子ショートカット）</h4>
+    <h4 id="with-type">4.2.2 Type-based with（class の static / enum の列挙子ショートカット）</h4>
     <p>
       通常の <code>with (target)</code> に加えて、<strong>型名</strong> を対象にした
       <code>with</code> を利用できる。
     </p>
 <pre><code>with (TypeName) {
     .SomeStaticMethod();
-    .SomeStaticField = 1;
+    .SomeStaticProperty = 1;
 }
 </code></pre>
     <p>ここで <code>TypeName</code> は次のいずれか：</p>
     <ul>
       <li><code>class</code> 型</li>
-      <li><code>struct</code> 型</li>
       <li><code>enum</code> / <code>bitfield enum</code></li>
     </ul>
+    <p>struct に static メンバーはない（決定0118）。static プロパティの読み書きは<strong>未実装</strong>（1.0に入れる、決定0118）。static メソッドと列挙子は使える。</p>
     <p>この場合、<code>with</code> は「型コンテキスト with」として解釈される：</p>
     <ul>
       <li><code>()</code> 内の式は実行時に値として評価されない。
@@ -910,34 +909,6 @@ print(f(21));                               // 42</code></pre>
     <ul>
       <li><code>.Member</code> は、最内側の <code>with</code> から外側へ、かつ同一 <code>with</code> 内では左から右の順で探索する（4.2参照）。</li>
       <li>複数ターゲットで解決が曖昧になる場合は <strong>コンパイルエラー</strong>。</li>
-    </ul>
-
-
-
-
-    <h3 id="capture-blocks">4.4 using ブロック（Dispose の確定呼び出し）</h3>
-    <p>
-      <strong>未実装</strong>：<code>using</code> と <code>Dispose</code> の検査は、まだコンパイラとVMにありません。残すかどうかは未決です（決定0116）。<br>
-      <code>using</code> は、ブロック終了時に対象オブジェクトの <code>Dispose()</code> を確定的に呼び出す構文である。<br>
-      <code>using</code> は外部資源（ファイル、ソケット等）の解放を目的とし、オブジェクト破棄（メモリ解放）を行うものではない。
-    </p>
-
-
-<pre><code>using (r = OpenReader("file.txt")) {
-    var s = r.ReadLine();
-    print(s);
-}
-// ブロック終了時に r.Dispose() が呼ばれる
-</code></pre>
-
-
-
-
-    <ul>
-      <li><code>using (x = E) { ... }</code> の <code>E</code> は 1 回だけ評価され、結果が <code>x</code> に束縛される。</li>
-      <li><code>using</code> ブロックを抜けるとき（正常終了・例外伝播のいずれでも）、<code>x.Dispose()</code> が 1 回だけ呼ばれる。</li>
-      <li><code>Dispose()</code> の呼び出し順序は、ネストした using については内側から外側（LIFO）とする。</li>
-      <li><code>Dispose()</code> が例外を投げた場合、その例外はブロック終了処理の例外として伝播する（集約の有無は実装依存）。</li>
     </ul>
 
 
@@ -1095,6 +1066,7 @@ const AppName: string = "Aloe VM";
     <ul>
       <li><code>const</code> 変数は再代入不可。</li>
       <li>const には型注釈が必須。</li>
+      <li>トップレベルの <code>const</code> は<strong>未実装</strong>（1.0に入れる、決定0118）。初期値は、コンパイル時に決まる式（リテラル、ほかのトップレベルの <code>const</code>、それらの演算）に限る。</li>
     </ul>
 <div class="note" id="local-scalar-const-subset">ローカルscalar constの実装範囲（2026-11-04）: <code>const name: T = expression;</code> は型注釈と初期化式を必須とし、int・bool/boolean・byte・char・float・decimal・stringに対応する。宣言へ実行が到達するたびに初期化式を1回評価し、通常の型指定letと同じ変換・値域検査・例外規則を使う。コンパイル時評価は要求しない。値の読み取り・コピーは通常どおり行えるが、再代入と<code>swap</code>のどちらかの対象にすることは、<code>swap(name,name)</code>も含めて拒否する。内側の同名宣言は別の束縛で、初期化式では外側の値を参照する。グローバル・名目型・参照型・コレクション・pipeの定数は対象外。直接WASMは既存のint/bool/byte/char/floatのみで、stringは決定0081、decimalは<a href="#wasm-decimal">決定0091</a>で対応した。深い不変性の保証やopcode・syscallの追加は行わない。<a href="../decisions/0041-local-scalar-const.md">決定0041</a>を参照。</div>
 
@@ -1380,69 +1352,6 @@ function main(args: string[]): int {
 
 
 
-    <h4>Struct layout annotations: @StructLayout / @FieldOffset</h4>
-    <p>
-      Aloe は、struct のメモリレイアウトを指定するための注釈（アノテーション）を提供する。<br>
-      これらは主に相互運用（バイナリ形式、外部 API 呼び出し、メモリマップ等）を目的とする。
-    </p>
-    <ul>
-      <li><code>@StructLayout(...)</code> は struct 全体の配置方式を指定する。</li>
-      <li><code>@FieldOffset(n)</code> はフィールドのオフセット（バイト）を指定する。</li>
-      <li>注釈の有無にかかわらず、通常の struct の観測可能な意味（値コピー等）は変わらない。</li>
-    </ul>
-
-
-
-
-    <h5>7.2.1 @StructLayout</h5>
-    <p>
-      <code>@StructLayout</code> は次のいずれかの配置方式を取る。
-    </p>
-    <ul>
-      <li><strong>Sequential</strong>：宣言順に並べる。パディングは実装が挿入してよい。</li>
-      <li><strong>Explicit</strong>：各フィールドに <code>@FieldOffset</code> が必須となる。</li>
-      <li><strong>Auto</strong>：実装が自由に配置する。外部相互運用を目的としてはならない。</li>
-    </ul>
-<pre><code>@StructLayout(Sequential)
-struct Header {
-    field a: int;
-    field b: byte;
-}
-</code></pre>
-
-
-
-
-    <h5>7.2.2 @FieldOffset（Explicit レイアウト）</h5>
-    <p>
-      <code>@StructLayout(Explicit)</code> を指定した struct では、各フィールドに <code>@FieldOffset</code> を付けなければならない。<br>
-      付いていない場合はコンパイルエラーとする。
-    </p>
-<pre><code>@StructLayout(Explicit)
-struct Pixel {
-    @FieldOffset(0) field r: byte;
-    @FieldOffset(1) field g: byte;
-    @FieldOffset(2) field b: byte;
-    @FieldOffset(3) field a: byte;
-}
-</code></pre>
-    <ul>
-      <li>オフセットが重なる場合、ビットレベルの同一領域共有として扱う（用途は相互運用に限定される）。</li>
-      <li>フィールドの型に対して不正なアラインメントや領域外参照となる場合はコンパイルエラーまたは実行時例外とする（検出可能な範囲は実装依存）。</li>
-    </ul>
-
-
-
-
-    <h5>7.2.3 相互運用上の注意</h5>
-    <ul>
-      <li>レイアウト注釈は ABI の一部となり得るため、安定性が要求される場合は explicit を推奨する。</li>
-      <li>実装が異なる環境（WASM 等）ではアラインメント・パディング規則が異なり得るため、相互運用を前提とする場合はフィールドサイズとオフセットを明示する。</li>
-    </ul>
-
-
-
-
     <h3>7.3 Inheritance and sealed</h3>
 <pre><code>class Base {
     method foo(): void { }
@@ -1662,46 +1571,6 @@ obj.Value;        // InvalidReferenceException を投げる
       <li>無効な参照のメンバーを使うと、必ず <code>InvalidReferenceException</code> を投げる。</li>
       <li>無効だと静的に分かる場合も、動作は同じである（最適化は実装が決める）。</li>
     </ul>
-    <h3>8.3 Dispose の基本（未実装）</h3>
-    <p>
-      <strong>未実装</strong>：<code>using</code> と <code>Dispose</code> の検査は、まだコンパイラとVMにありません。残すかどうかは未決です（決定0116）。<br>
-      外部資源（ファイル、ネットワーク、ロック等）は、GC に任せず、<code>Dispose()</code> により明示的に解放する。
-    </p>
-    <ul>
-      <li>資源を保持する型は <code>Dispose()</code> を提供してよい（標準ライブラリまたはユーザー定義）。</li>
-      <li>Dispose が呼ばれた後、そのオブジェクトは「破棄済み（disposed）」状態となる。</li>
-      <li><strong>Dispose 後にメンバーアクセスを行った場合は <code>ObjectDisposedException</code> を投げる。</strong></li>
-    </ul>
-
-
-
-
-<pre><code>var r = OpenReader("file.txt");
-r.Dispose();
-r.ReadLine();     // throws ObjectDisposedException
-</code></pre>
-
-
-
-
-    <h3>8.4 using ブロック（Dispose の確定呼び出し、未実装）</h3>
-    <p>
-      <code>using</code> により、例外の有無にかかわらず Dispose を確実に実行できる。
-      using の詳細は 4.4 を参照。
-    </p>
-
-
-
-
-    <h3>8.5 Dispose の冪等性（未実装）</h3>
-    <ul>
-      <li><code>Dispose()</code> を複数回呼んだ場合の挙動は実装依存とする。</li>
-      <li>ただし一般に、二重解放を避けるため、同一オブジェクトの二重 Dispose は例外を投げない実装が推奨される。</li>
-    </ul>
-
-
-
-
     <hr>
 
 
@@ -1726,7 +1595,8 @@ if (obj is Trait_A) {
       <li>継承関係（Derived は Base としても扱う）を考慮する。</li>
       <li>インタフェースや trait に対しても使用できる。</li>
       <li><strong>曖昧な名前解決は必ずコンパイルエラー。</strong></li>
-      <li><code>is</code> 演算子の左辺は必ず「式（値）」でなければならない。</li>
+      <li>左辺は、クラス・interface・trait・<code>object</code>・配列・コレクションなどの参照型の式でなければならない。<code>int</code> や struct などの値型の式はコンパイルエラー（型がコンパイル時に決まっている）。</li>
+      <li>右辺は参照型の名前でなければならない。<code>object</code> の中のプリミティブ値を調べるときは、box object の名前を書く（<code>o is Integer</code>）。<code>o is int</code> はコンパイルエラー（決定0118）。</li>
     </ul>
 
 
@@ -2112,7 +1982,7 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
         </ul>
       </li>
       <li><code>ifnot</code> を省略した場合は <code>ifnot throw</code> と同義とする。</li>
-      <li><strong>型変換は行わない。</strong> 数値型同士の変換、文字列パース等は行わない（パースは Parse / TryParse を用いる）。数値の変換は決定0080の <code>aloe.system</code> の関数で行う。</li>
+      <li><strong>型変換は行わない。</strong> 数値型同士の変換、文字列パース等は行わない（パースは <code>Parse</code> を用いる。2.4.2参照）。数値の変換は決定0080の <code>aloe.system</code> の関数で行う。</li>
       <li><code>ifnot</code> 節は、キャストが失敗した場合にのみ評価する。</li>
     </ul>
 
@@ -2219,31 +2089,23 @@ finally {
 +- SystemException
 |  +- InvalidReferenceException
 |  +- InvalidCastException
-|  +- IndexOutOfBoundsException
+|  +- IndexOutOfRangeException
 |  +- OverflowException
 |  +- ZeroDivisionException
 |  +- InvalidOperationException
-|  +- NotImplementedException
-|  +- TimeoutException
 |  +- ArgumentException
-|  |  +- ArgumentNullException
-|  |  +- ArgumentOutOfRangeException
+|  +- KeyNotFoundException
 |  +- FormatException
-|  +- ObjectDisposedException
-+- IOException
-   +- FileNotFoundException
-   +- EndOfStreamException
-   +- IOException (general)
 </code></pre>
     <ul>
       <li><code>InvalidReferenceException</code> は無効な参照のメンバーを使った時に投げる（8章参照）。</li>
       <li><code>InvalidCastException</code> は <code>as</code> / 暗黙 unbox キャスト / <code>unbox</code> の「型不一致」による失敗で投げる。</li>
       <li><code>OverflowException</code> はオーバーフロー / アンダーフロー両方に用いる。</li>
       <li><code>ZeroDivisionException</code> は 0 / 0.0 による除算で投げる。</li>
-      <li>パースやフォーマットエラーは <code>FormatException</code>。</li>
+      <li><code>IndexOutOfRangeException</code> は配列とリストの範囲外の添字で、<code>KeyNotFoundException</code> はマップにないキーで投げる。<strong>未実装</strong>（1.0に入れる、決定0118）：今はどちらも <code>VmException</code> になる。</li>
+      <li>文字列を数値に変換できないときは <code>FormatException</code>（2.4.2参照）。<strong>未実装</strong>（1.0に入れる、決定0118）。</li>
       <li><code>InvalidOperationException</code> は不正な状態での操作に用いる（例：Result から不正な取り出し）。</li>
-      <li><code>TimeoutException</code> は期限切れの一般例外として用いる（用途はライブラリ/実装依存）。</li>
-      <li><code>ObjectDisposedException</code> は Dispose 後のメンバーアクセスで投げる（8.3参照。未実装）。</li>
+      <li>期限切れや入出力の失敗など、ここにない例外は <code>exception</code> で宣言する（決定0059・0118）。</li>
     </ul>
 
 
@@ -2253,7 +2115,7 @@ finally {
     <p>
       <code>catch</code> は例外変数に型注釈を付けられる。型は例外型でなければならない。
       例外を絞らない <code>catch { ... }</code> は、最後の <code>catch</code> として1つだけ書ける。<br>
-      <strong>未実装</strong>（残すかどうかは未決、決定0116）：型注釈の無い <code>catch (e)</code> は <code>catch (e: Exception)</code> と同義とする。<code>catch_else (e) { ... }</code> は、他の catch が 1 つもマッチしなかった場合のみ実行される最終ハンドラとする。
+      <strong>未実装</strong>（1.0に入れる、決定0118）：型注釈の無い <code>catch (e)</code> は <code>catch (e: Exception)</code> と同義とする。
     </p>
 <pre><code>try {
 }
@@ -2448,7 +2310,6 @@ function shown(): int { return secret() + 1; }
       <li><code>output.write(値)</code> は <code>T</code> の値を <code>Ok(値)</code> として書き、<code>output.write(Result.Err(error))</code> は失敗値を書く。<code>Result&lt;T&gt;</code> の値はそのまま書かれる。</li>
       <li>bound の中には暗黙の動作を入れない。例外は通常の規則どおり伝わり、自動の捕捉・継続はしない。要素ごとに失敗値にして処理を続ける場合は、bound の中で try/catch を書く。</li>
       <li>通常の関数・メソッドは戻り値自由（Result 強制なし）。失敗時は例外を投げてよい（その関数仕様による）。</li>
-      <li>標準ライブラリは例外を投げない導線として <code>TryParse</code> 等を提供してよい（2.4.2参照）。</li>
       <li>既存の標準フィルターと、<code>pipe&lt;T&gt;</code>（Resultでない）を出力するユーザー定義 filter は引き続き使える。標準フィルターは <code>pipe&lt;Result&lt;T&gt;&gt;</code> を受け取らない（型の不一致としてコンパイルエラー）。</li>
       <li>producer / consumer は現行の言語にまだ存在しない。導入する場合は filter と同じ規則に従う。</li>
     </ul>
@@ -2910,11 +2771,15 @@ class Enemy {
 
     <h3 id="lock-arrays">19.23 配列</h3>
     <ul>
+      <li><code>new T[n]</code> はC#と同じく既定値で埋めます。値の指定は <code>Array.fill(arr, v)</code> で行います。<strong>未実装</strong>（1.0に入れる、決定0118）。参照型の要素の扱いは、実装の決定で定めます。</li>
+      <li>作業用コピーは使わず、要素は連続配置のままです（VM仕様2.4）。</li>
+    </ul>
+    <p>次の項目は1.0の後に加えます（決定0083で採用、決定0118で時期を変更）。</p>
+    <ul>
       <li>要素まで書き換えられない配列型 <code>immutable T[]</code> を設けます。<code>arr.freeze()</code> でそのコピーを作り、lockなしで複数タスクから共有できます。<code>readonly field</code> と混同しないよう別の単語にします。</li>
       <li>矩形配列 <code>T[,]</code> を設け、要素は連続配置です。</li>
       <li><code>T[N]</code> の大きさに上限は設けません。1つの値が64KiBを超えたら警告です。</li>
-      <li><code>new T[n]</code> はC#と同じく既定値で埋めます。値の指定は <code>Array.fill(arr, v)</code> で行い、<code>default</code> はC#と同じく <code>default(T)</code> の意味です。</li>
-      <li>作業用コピーは使わず、要素は連続配置のままです（VM仕様2.4）。</li>
+      <li><code>default</code> はC#と同じく <code>default(T)</code> の意味です。</li>
     </ul>
 
     <h3 id="lock-diagnostics">19.24 lockモデルのコンパイラ検出</h3>
