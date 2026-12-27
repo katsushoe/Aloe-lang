@@ -17,6 +17,8 @@ namespace Aloe.CommonLib.Exceptions
                 ["OverflowException"] = typeof(OverflowException),
                 ["ArgumentException"] = typeof(ArgumentException),
                 ["IndexOutOfRangeException"] = typeof(IndexOutOfRangeException),
+                ["KeyNotFoundException"] = typeof(KeyNotFoundException),
+                ["FormatException"] = typeof(FormatException),
                 ["InvalidOperationException"] = typeof(InvalidOperationException),
                 ["VmException"] = typeof(VmException),
                 ["HostException"] = typeof(HostException),

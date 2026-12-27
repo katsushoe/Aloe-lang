@@ -117,7 +117,7 @@ public sealed partial class AloeVm
         if (id == EnumSyscall.MapContainsKey) { Push(AloeValue.FromBool(index >= 0)); return; }
         if (id == EnumSyscall.MapGet)
         {
-            if (index < 0) throw new VmException("Map key was not found.");
+            if (index < 0) throw new KeyNotFoundException("Map key was not found.");
             Push(fieldsNow[index + 1]);
             return;
         }

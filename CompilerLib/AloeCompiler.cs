@@ -1874,6 +1874,14 @@ namespace Aloe.CompilerLib
                 }
 
 
+                if (IsNamedBoxStaticCall())
+                {
+                    var box = Current;
+                    ParseNamedBoxStaticCall();
+                    throw Error(box, $"Ignoring the result of {box.Lexeme}.Parse is not supported.");
+                }
+
+
                 if (Peek(1).Kind == TokenKind.LParen &&
                     HostIntrinsicCatalog.TryGet(Current.Lexeme, out var hostStatement) &&
                     hostStatement.ReturnType == AloeHostValueType.Void)
@@ -4037,6 +4045,8 @@ namespace Aloe.CompilerLib
                     Peek(2).Kind == TokenKind.Identifier && Peek(3).Kind == TokenKind.LParen &&
                     !TryResolveLocal(Current.Lexeme, out _) && _classes.ContainsKey(Current.Lexeme))
                     return ParseSynchronousStaticMethodValue();
+
+                if (IsNamedBoxStaticCall()) return ParseNamedBoxStaticCall(); // decision 0120: Integer.Parse(s)
 
                 if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Dot)
                     return ParseInstancePropertyRead();

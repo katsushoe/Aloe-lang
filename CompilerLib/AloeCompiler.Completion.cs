@@ -473,7 +473,7 @@ public sealed partial class AloeCompiler
                 var name = Current.Lexeme;
                 var isName = dot == _position + 1;
                 var local = isName && TryResolveLocal(name, out var found) ? found : null;
-                if (isName && local == null && (_classes.ContainsKey(name) || _enumMembers.ContainsKey(name))) Add(name, isStatic: true);
+                if (isName && local == null && (_classes.ContainsKey(name) || _enumMembers.ContainsKey(name) || TryGetNamedBoxType(name, out _))) Add(name, isStatic: true);
                 else
                 {
                     EndAtSemicolon!();
@@ -491,6 +491,8 @@ public sealed partial class AloeCompiler
             AloeCompletion Method(string name, string signature) => BuiltInMember(AloeSymbolKind.Method, name, signature, DisplayName(typeName));
             AloeCompletion Property(string name, string type) => BuiltInMember(AloeSymbolKind.Property, name, $"{name}: {type}", DisplayName(typeName));
 
+            if (isStatic && TryGetNamedBoxType(typeName, out var parsed)) // decision 0120
+                return NumericParse(parsed) == null ? [] : [Method("Parse", $"Parse(value: string): {FormatType(parsed)}")];
             if (isStatic)
                 return _enumMembers.TryGetValue(typeName, out var members)
                     ? members.Select(member => BuiltInMember(AloeSymbolKind.EnumMember, member.Key, $"{member.Key} = {member.Value}", DisplayName(typeName))) : [];

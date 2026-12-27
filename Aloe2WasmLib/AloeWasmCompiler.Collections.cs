@@ -15,8 +15,8 @@ public sealed partial class AloeWasmCompiler
     private const int CollectionKindBase = 1000;
     private const int EqRef = 0x6D;
 
-    private static readonly Failure ListRemoveAtIndex = new("VmException", "List.RemoveAt index must be within 0..Length-1.");
-    private static readonly Failure MapKeyMissing = new("VmException", "Map key was not found.");
+    private static readonly Failure ListRemoveAtIndex = new("IndexOutOfRangeException", "List.RemoveAt index must be within 0..Length-1.");
+    private static readonly Failure MapKeyMissing = new("KeyNotFoundException", "Map key was not found.");
     private static readonly Failure CollectionInvalidReference = new("InvalidReferenceException", "Reference variable is invalid or does not identify a live heap object.");
     private static readonly Failure MapKeyIndex = new("VmException", "Map key index must be an int within 0..Count-1.");
 

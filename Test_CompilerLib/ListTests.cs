@@ -226,7 +226,7 @@ function main(args:string[]):int {
     {
         foreach(var statement in new[]{"var empty=();","let xs:int()=[1,2];","let xs:int[]=(1,2);","var xs=(1,true);","var xs=(1,2);xs.Length=3;","let xs:void()=();"})
             Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args:string[]):int {"+statement+"return 0;}"),statement);
-        Assert.Throws<VmException>(()=>Run("function main(args:string[]):int {var xs=(1,);return xs[1];}"));
+        Assert.Throws<IndexOutOfRangeException>(()=>Run("function main(args:string[]):int {var xs=(1,);return xs[1];}"));
         Assert.Throws<InvalidReferenceException>(()=>Run("function main(args:string[]):int {var xs=(1,);delete xs;return xs[0];}"));
         Assert.DoesNotThrow(()=>new AloeCompiler().CompileForWasm("function main(args:string[]):int {var xs=(42,);return xs[0];}")); // decision 0091 (13c-2)
     }
@@ -252,8 +252,8 @@ function main(args:string[]):int {
     {
         Assert.That(Run("function main(args:string[]):int {let xs:int()=();xs.Add(42);return xs[0];}").ExitCode, Is.EqualTo(42));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args:string[]):int {var xs=(1,);xs.Add(true);return 0;}"));
-        Assert.Throws<VmException>(() => Run("function main(args:string[]):int {var xs=(1,);xs.RemoveAt(1);return 0;}"));
-        Assert.Throws<VmException>(() => Run("function main(args:string[]):int {let xs:int()=();xs.RemoveAt(0);return 0;}"));
+        Assert.Throws<IndexOutOfRangeException>(() => Run("function main(args:string[]):int {var xs=(1,);xs.RemoveAt(1);return 0;}"));
+        Assert.Throws<IndexOutOfRangeException>(() => Run("function main(args:string[]):int {let xs:int()=();xs.RemoveAt(0);return 0;}"));
     }
 
     [Test]
