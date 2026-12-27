@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="244">
-  <meta name="edit-date" content="2026-12-27T23:57:57+09:00">
+  <meta name="edit-version" content="245">
+  <meta name="edit-date" content="2026-12-28T01:16:27+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 244)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 245)</div>
 
 
 
@@ -155,8 +155,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 244<br>
-      edit-date: 2026-12-27T23:57:57+09:00</p>
+      edit-version: 245<br>
+      edit-date: 2026-12-28T01:16:27+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -1069,9 +1069,12 @@ const AppName: string = "Aloe VM";
     <ul>
       <li><code>const</code> 変数は再代入不可。</li>
       <li>const には型注釈が必須。</li>
-      <li>トップレベルの <code>const</code> は<strong>未実装</strong>（1.0に入れる、決定0118）。初期値は、コンパイル時に決まる式（リテラル、ほかのトップレベルの <code>const</code>、それらの演算）に限る。</li>
+      <li>トップレベルの <code>const</code>（決定0121）：型は <code>int</code>・<code>bool</code>・<code>byte</code>・<code>char</code>・<code>float</code>・<code>decimal</code>・<code>string</code>。初期値は、コンパイル時に決まる式（リテラル、ほかのトップレベルの <code>const</code>、コンパイル時に決まる標準の定数、それらの演算）に限る。計算の規則は実行時と同じで、桁あふれや0での除算はコンパイルエラーとする。</li>
+      <li>トップレベルの <code>const</code> どうしは、宣言の順序やファイルに関係なく参照できる。循環はコンパイルエラーとする。</li>
+      <li>トップレベルの <code>const</code> の公開範囲と名前解決は、関数と同じ（<code>import</code>、完全修飾名、<code>internal</code>。17章）。同じ名前空間の関数や型と同じ名前は使えない。ローカル変数と引数は、同じ名前の <code>const</code> を隠す。</li>
+      <li>トップレベルの <code>const</code> は、使う場所に値のリテラルを書いた場合と同じに扱う。<code>int</code> の <code>const</code> は、0～255なら <code>byte</code> の変数に代入できる。パイプラインの条件と <code>map</code> の式でも使える。</li>
     </ul>
-<div class="note" id="local-scalar-const-subset">ローカルscalar constの実装範囲（2026-11-04）: <code>const name: T = expression;</code> は型注釈と初期化式を必須とし、int・bool/boolean・byte・char・float・decimal・stringに対応する。宣言へ実行が到達するたびに初期化式を1回評価し、通常の型指定letと同じ変換・値域検査・例外規則を使う。コンパイル時評価は要求しない。値の読み取り・コピーは通常どおり行えるが、再代入と<code>swap</code>のどちらかの対象にすることは、<code>swap(name,name)</code>も含めて拒否する。内側の同名宣言は別の束縛で、初期化式では外側の値を参照する。グローバル・名目型・参照型・コレクション・pipeの定数は対象外。直接WASMは既存のint/bool/byte/char/floatのみで、stringは決定0081、decimalは<a href="#wasm-decimal">決定0091</a>で対応した。深い不変性の保証やopcode・syscallの追加は行わない。<a href="../decisions/0041-local-scalar-const.md">決定0041</a>を参照。</div>
+<div class="note" id="local-scalar-const-subset">ローカルscalar constの実装範囲（2026-11-04）: <code>const name: T = expression;</code> は型注釈と初期化式を必須とし、int・bool/boolean・byte・char・float・decimal・stringに対応する。宣言へ実行が到達するたびに初期化式を1回評価し、通常の型指定letと同じ変換・値域検査・例外規則を使う。コンパイル時評価は要求しない。値の読み取り・コピーは通常どおり行えるが、再代入と<code>swap</code>のどちらかの対象にすることは、<code>swap(name,name)</code>も含めて拒否する。内側の同名宣言は別の束縛で、初期化式では外側の値を参照する。名目型・参照型・コレクション・pipeの定数は対象外。直接WASMは既存のint/bool/byte/char/floatのみで、stringは決定0081、decimalは<a href="#wasm-decimal">決定0091</a>で対応した。深い不変性の保証やopcode・syscallの追加は行わない。<a href="../decisions/0041-local-scalar-const.md">決定0041</a>を参照。</div>
 
 
 

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="244">
-  <meta name="edit-date" content="2026-12-27T23:57:57+09:00">
+  <meta name="edit-version" content="245">
+  <meta name="edit-date" content="2026-12-28T01:16:27+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 244)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 245)</div>
 
 
 
@@ -153,8 +153,8 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 244<br>
-      edit-date: 2026-12-27T23:57:57+09:00</p>
+      edit-version: 245<br>
+      edit-date: 2026-12-28T01:16:27+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
       In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
@@ -895,9 +895,12 @@ const AppName: string = "Aloe VM";
     <ul>
       <li><code>const</code> variables are not reassignable.</li>
       <li><code>const</code> requires a type annotation.</li>
-      <li>A top-level <code>const</code>: <strong>Not implemented yet</strong> (planned for 1.0, decision 0118). Its initializer is limited to expressions known at compile time (literals, other top-level <code>const</code> values and operations on them).</li>
+      <li>A top-level <code>const</code> (decision 0121) has the type <code>int</code>, <code>bool</code>, <code>byte</code>, <code>char</code>, <code>float</code>, <code>decimal</code> or <code>string</code>. Its initializer is limited to expressions known at compile time: literals, other top-level <code>const</code> values, standard constants known at compile time, and operators on them. The rules of the calculation are those of the run time; overflow and division by zero are compile errors.</li>
+      <li>Top-level <code>const</code> values can refer to each other in any order and across files. A cycle is a compile error.</li>
+      <li>Visibility and name resolution are those of functions (<code>import</code>, qualified names, <code>internal</code>; chapter 17). The name must differ from the functions and types of the namespace. A local variable or parameter hides a <code>const</code> of the same name.</li>
+      <li>A top-level <code>const</code> behaves like the literal of its value at the place of use: an <code>int</code> const from 0 to 255 can be assigned to a <code>byte</code> variable, and conditions and <code>map</code> expressions of pipelines accept it.</li>
     </ul>
-<div class="note" id="local-scalar-const-subset">Local scalar const subset (2026-11-04): <code>const name: T = expression;</code> requires a type annotation and initializer for int, bool/boolean, byte, char, float, decimal or string. The initializer runs once whenever execution reaches the declaration, with ordinary typed-let conversions, range checks and exceptions; compile-time evaluation is not required. Values can be read/copied normally. Direct assignment and either operand of <code>swap</code> are rejected, including <code>swap(name,name)</code>. Nested lexical bindings are distinct; a shadow initializer reads the outer binding. Global, nominal, reference, collection and pipe constants are outside this subset. Direct WASM supports its existing int/bool/byte/char/float kinds; string is supported by decision 0081 and decimal by <a href="#wasm-decimal">decision 0091</a>. No deep immutability, new opcode or syscall is introduced. See <a href="../decisions/0041-local-scalar-const.md">decision0041</a>.</div>
+<div class="note" id="local-scalar-const-subset">Local scalar const subset (2026-11-04): <code>const name: T = expression;</code> requires a type annotation and initializer for int, bool/boolean, byte, char, float, decimal or string. The initializer runs once whenever execution reaches the declaration, with ordinary typed-let conversions, range checks and exceptions; compile-time evaluation is not required. Values can be read/copied normally. Direct assignment and either operand of <code>swap</code> are rejected, including <code>swap(name,name)</code>. Nested lexical bindings are distinct; a shadow initializer reads the outer binding. Nominal, reference, collection and pipe constants are outside this subset. Direct WASM supports its existing int/bool/byte/char/float kinds; string is supported by decision 0081 and decimal by <a href="#wasm-decimal">decision 0091</a>. No deep immutability, new opcode or syscall is introduced. See <a href="../decisions/0041-local-scalar-const.md">decision0041</a>.</div>
 
 
 

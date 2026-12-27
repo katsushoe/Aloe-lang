@@ -53,7 +53,7 @@ internal static partial class AloeModuleResolver
     };
 
     private static readonly HashSet<string> TopLevelDeclarationKeywords = new(StringComparer.Ordinal)
-        { "function", "class", "struct", "enum", "interface", "task", "exception", "trait" };
+        { "function", "class", "struct", "enum", "interface", "task", "exception", "trait", "const" };
 
     // Keywords that may follow `internal` before the declaration keyword.
     private static readonly HashSet<string> DeclarationModifierKeywords = new(StringComparer.Ordinal)
@@ -193,7 +193,7 @@ internal static partial class AloeModuleResolver
                     mainToken = next;
                 }
                 else if (next.Kind == TokenKind.Identifier && !declarations.ContainsKey(next.Lexeme))
-                    declarations.Add(next.Lexeme, new Declaration(next, pendingInternal != null, token.Lexeme is not ("function" or "filter")));
+                    declarations.Add(next.Lexeme, new Declaration(next, pendingInternal != null, token.Lexeme is not ("function" or "filter" or "const")));
                 else if (next.Kind == TokenKind.Identifier && pendingInternal != null)
                     declarations[next.Lexeme] = declarations[next.Lexeme] with { IsInternal = true };
                 pendingInternal = null;
@@ -452,7 +452,7 @@ internal static partial class AloeModuleResolver
             var next = index + 1 < tokens.Count ? tokens[index + 1] : null;
             if (previous is { Kind: TokenKind.Keyword } && DeclarationKeywords.Contains(previous.Lexeme))
             {
-                if (previous.Lexeme is "var" or "let" or "const" || MemberDeclarationKeywords.Contains(previous.Lexeme))
+                if (previous.Lexeme is "var" or "let" || previous.Lexeme == "const" && scopes.Count > 1 || MemberDeclarationKeywords.Contains(previous.Lexeme))
                     scopes[^1].Add(name);
                 if (previous.Lexeme is "function" or "method") parameterListNext = true;
                 output.Add(scopes.Count == 1 && TopLevelDeclarationKeywords.Contains(previous.Lexeme) && current.TryGetValue(name, out var declared)
@@ -466,7 +466,7 @@ internal static partial class AloeModuleResolver
                 output.Add(token);
                 continue;
             }
-            if (previous?.Kind == TokenKind.Dot || next?.Kind == TokenKind.Colon)
+            if (previous?.Kind == TokenKind.Dot || next?.Kind == TokenKind.Colon && !IsMapKey(tokens, index))
             {
                 output.Add(token);
                 continue;
@@ -524,6 +524,19 @@ internal static partial class AloeModuleResolver
         if (scopes.Count > 1 && table.MultiFile)
             throw Error(tokens[^1], "Unexpected end of file: a '{' is not closed.");
         return output;
+    }
+
+    // [key: value]: a name before the colon is a value, unlike { field: value } and (name: Type).
+    private static bool IsMapKey(List<AloeToken> tokens, int index)
+    {
+        var depth = 0;
+        for (var i = index - 1; i >= 0; i--)
+        {
+            var kind = tokens[i].Kind;
+            if (kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace) depth++;
+            else if (kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace && depth-- == 0) return kind == TokenKind.LBracket;
+        }
+        return false;
     }
 
     // Longest known namespace prefix followed by '.' and a symbol identifier.

@@ -262,6 +262,7 @@ namespace Aloe.CompilerLib
                 }
                 CollectFunctionSignatures();
                 CollectTaskFunctions();
+                EvaluateTopLevelConstants();
                 // Decision 0086: a class that only declares extern static methods is a group of host imports.
                 // Decision 0089 (13a): classes and interfaces compile to WasmGC records; structs follow in 13c-1 (decision 0091).
 
@@ -558,9 +559,15 @@ namespace Aloe.CompilerLib
                         continue;
                     }
 
+                    if (topLevelToken is { Kind: TokenKind.Keyword, Lexeme: "const" })
+                    {
+                        CollectTopLevelConstant(ref position);
+                        continue;
+                    }
+
                     var functionToken = topLevelToken;
                     if (!string.Equals(functionToken.Lexeme, "function", StringComparison.Ordinal))
-                        throw Error(functionToken, "Only top-level class, filter, and function declarations are supported by the current compiler subset.");
+                        throw Error(functionToken, "Only top-level class, filter, function, and const declarations are supported by the current compiler subset.");
                     position++;
 
 
@@ -4146,6 +4153,9 @@ namespace Aloe.CompilerLib
                 if (Check(TokenKind.Identifier) && TryParseStandardConstant(out var standardConstantType))
                     return standardConstantType;
 
+                if (TryParseTopLevelConstant(out var constantType))
+                    return constantType;
+
                 if (IsFunctionReference()) return ParseFunctionReference(); // decision 0094, after locals, static fields and constants
 
                 if (Check(TokenKind.Identifier))
@@ -4844,6 +4854,8 @@ namespace Aloe.CompilerLib
                 }
 
 
+                if (_topLevelConstants.ContainsKey(name.Lexeme))
+                    throw Error(name, $"'{name.Lexeme}' is a top-level const; it is a value, not a variable that can be changed.");
                 throw Error(name, $"Unknown local variable '{name.Lexeme}'.");
             }
 

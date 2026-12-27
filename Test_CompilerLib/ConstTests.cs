@@ -72,11 +72,6 @@ function main(args: string[]): int { const value: {{type}} = {{expression}}; ret
     }
 
     [Test]
-    public void GlobalConstantsRemainUnsupported()
-        => Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
-            "const value: int=1; function main(args: string[]): int { return value; }"));
-
-    [Test]
     public void MutableShadowAndLaterSiblingSlotsRemainWritable()
         => AssertResult("""
 function first(): int { const a: int=9; return a; }

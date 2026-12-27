@@ -6,7 +6,7 @@ namespace Aloe.CompilerLib;
 public enum AloeSymbolKind
 {
     Function, Filter, Class, Struct, Enum, Interface, Trait, Task, Exception,
-    Constructor, Method, Property, Field, EnumMember, Variable
+    Constructor, Method, Property, Field, EnumMember, Variable, Constant
 }
 
 /// <summary>One declaration of a source file. Lines and columns are 1-based, in UTF-16 units; the end is exclusive.</summary>
@@ -23,7 +23,8 @@ public static class AloeOutline
     {
         ["function"] = AloeSymbolKind.Function, ["filter"] = AloeSymbolKind.Filter, ["class"] = AloeSymbolKind.Class,
         ["struct"] = AloeSymbolKind.Struct, ["enum"] = AloeSymbolKind.Enum, ["interface"] = AloeSymbolKind.Interface,
-        ["trait"] = AloeSymbolKind.Trait, ["task"] = AloeSymbolKind.Task, ["exception"] = AloeSymbolKind.Exception
+        ["trait"] = AloeSymbolKind.Trait, ["task"] = AloeSymbolKind.Task, ["exception"] = AloeSymbolKind.Exception,
+        ["const"] = AloeSymbolKind.Constant
     };
 
     private static readonly Dictionary<string, AloeSymbolKind> Members = new(StringComparer.Ordinal)

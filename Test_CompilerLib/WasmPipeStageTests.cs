@@ -186,6 +186,7 @@ function main(args: string[]): int {
         yield return new TestCaseData(StagePipeline("string", "string", "|: (. != \"\") => toupper", "\"a\"", "\"\"", "\"b\"")).SetName("WasmStage_ConditionalAction");
         yield return new TestCaseData(StagePipeline("string", "string", "|: (. == \"a\") => toupper elseif (. < \"m\") => drop else => trim", "\"a\"", "\"b\"", "\"z  \"")).SetName("WasmStage_ConditionalElseif");
         yield return new TestCaseData(StagePipeline("string", "string", "|: (. == \"b\" or . == \"c\") => drop", "\"a\"", "\"b\"", "\"c\"", "\"d\"")).SetName("WasmStage_ConditionalOr");
+        yield return new TestCaseData("const Limit: int = 1 + 1; const Step: int = 10;\n" + StagePipeline("int", "int", "|: (. > Limit) |: map (. * Step)", "1", "2", "3", "4")).SetName("WasmStage_TopLevelConst");
         yield return new TestCaseData(StagePipeline("int", "int", "|: (not (. > 2))", "1", "2", "3", "4")).SetName("WasmStage_FilterNot");
         yield return new TestCaseData(StagePipeline("string", "string", "|: switch (.) : \"a\" => toupper, \"b\" => drop, default => trim", "\"a\"", "\"b\"", "\" c \"")).SetName("WasmStage_Switch");
         yield return new TestCaseData(StagePipeline("int", "int", "|: switch (.) : 2 => drop, -1 => drop", "1", "2", "-1", "3")).SetName("WasmStage_SwitchInt");
