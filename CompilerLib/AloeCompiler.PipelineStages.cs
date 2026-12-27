@@ -98,16 +98,18 @@ public sealed partial class AloeCompiler
         private JsonNode ParseStageUnary(ExprType elementType, string elementName, out ExprType type, out string? className)
         {
             // A minus before a numeric literal stays part of the literal (handled by ParseConditionPrimary).
-            if (Check(TokenKind.Minus) && Peek(1).Kind is not (TokenKind.IntegerLiteral or TokenKind.FloatLiteral or TokenKind.DecimalLiteral))
+            if (Check(TokenKind.Plus) || Check(TokenKind.Minus) && Peek(1).Kind is not (TokenKind.IntegerLiteral or TokenKind.FloatLiteral or TokenKind.DecimalLiteral))
             {
                 var op = Advance();
                 var operand = ParseStageUnary(elementType, elementName, out type, out _);
                 className = null;
                 if (type is not (ExprType.Int or ExprType.Byte or ExprType.Float or ExprType.Decimal))
-                    throw Error(op, $"Unary '-' requires a numeric operand, found {FormatType(type)}.");
+                    throw Error(op, $"Unary '{op.Lexeme}' requires a numeric operand, found {FormatType(type)}.");
                 if (type == ExprType.Byte)
                     type = ExprType.Int;
-                return new JsonObject { ["op"] = "neg", ["e"] = operand };
+                return op.Kind == TokenKind.Minus
+                    ? new JsonObject { ["op"] = "neg", ["e"] = operand }
+                    : new JsonObject { ["op"] = "add", ["l"] = Literal("int", "0"), ["r"] = operand };
             }
             return ParseConditionPrimary(elementType, elementName, out type, out className);
         }

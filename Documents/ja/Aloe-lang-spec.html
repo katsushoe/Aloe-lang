@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="240">
-  <meta name="edit-date" content="2026-12-27T17:14:01+09:00">
+  <meta name="edit-version" content="241">
+  <meta name="edit-date" content="2026-12-27T19:04:48+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 240)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 241)</div>
 
 
 
@@ -156,8 +156,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 240<br>
-      edit-date: 2026-12-27T17:14:01+09:00</p>
+      edit-version: 241<br>
+      edit-date: 2026-12-27T19:04:48+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -2125,7 +2125,7 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
     </p>
     <ul>
       <li>算術：<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>。<code>%</code> は <code>int</code>、<code>float</code>、<code>decimal</code> に対応する。<code>int</code>/<code>float</code> 混在は <code>float</code> に、<code>decimal</code>/<code>int</code> 混在は <code>decimal</code> に昇格する。</li>
-      <li>単項：<code>-x</code>, <code>+x</code>, <code>~x</code>（int）, <code>not x</code>。<strong>未実装</strong>：変数や式の前の <code>-</code> と、<code>+</code>（<code>-5</code> のようなリテラルは書ける。それ以外は <code>0 - x</code> と書く）</li>
+      <li>単項：<code>-x</code>, <code>+x</code>, <code>~x</code>（int）, <code>not x</code>。<code>-x</code> は <code>0 - x</code>、<code>+x</code> は <code>0 + x</code> と同じで、<code>byte</code> の結果は <code>int</code> になる。<code>-2147483648</code> の符号を変えると <code>OverflowException</code>（決定0117）。</li>
       <li>比較：<code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></li>
       <li>論理：<code>and</code>, <code>or</code>（短絡評価）</li>
       <li>ビット（int / bitfield enum）：<code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code></li>

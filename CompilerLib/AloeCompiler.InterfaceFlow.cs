@@ -287,7 +287,36 @@ public sealed partial class AloeCompiler
                     to--;
                 }
 
-                if (to - from >= 2 && TokenAt(from).Kind is TokenKind.Plus or TokenKind.Minus)
+                var operation = FindRightmostOperator(from, to, additive: true);
+                if (operation < 0)
+                    operation = FindRightmostOperator(from, to, additive: false);
+                if (operation >= 0 && TryReadInt32Arithmetic(from, operation, out var left) &&
+                    TryReadInt32Arithmetic(operation + 1, to, out var right))
+                {
+                    try
+                    {
+                        value = TokenAt(operation).Kind switch
+                        {
+                            TokenKind.Plus => checked((int)left + (int)right),
+                            TokenKind.Minus => checked((int)left - (int)right),
+                            TokenKind.Star => checked((int)left * (int)right),
+                            TokenKind.Slash when right != 0 => checked((int)left / (int)right),
+                            TokenKind.Percent when right != 0 => left == int.MinValue && right == -1
+                                ? 0
+                                : (int)left % (int)right,
+                            _ => throw new InvalidOperationException()
+                        };
+                        return true;
+                    }
+                    catch (Exception exception) when (exception is OverflowException or InvalidOperationException)
+                    {
+                        value = 0;
+                        return false;
+                    }
+                }
+
+                // A sign binds tighter than the binary operators, so it is read only when none is left.
+                if (operation < 0 && to - from >= 2 && TokenAt(from).Kind is TokenKind.Plus or TokenKind.Minus)
                 {
                     var sign = TokenAt(from).Kind == TokenKind.Minus ? -1 : 1;
                     var operandStart = from + 1;
@@ -325,34 +354,6 @@ public sealed partial class AloeCompiler
                     }
                     value = 0;
                     return false;
-                }
-
-                var operation = FindRightmostOperator(from, to, additive: true);
-                if (operation < 0)
-                    operation = FindRightmostOperator(from, to, additive: false);
-                if (operation >= 0 && TryReadInt32Arithmetic(from, operation, out var left) &&
-                    TryReadInt32Arithmetic(operation + 1, to, out var right))
-                {
-                    try
-                    {
-                        value = TokenAt(operation).Kind switch
-                        {
-                            TokenKind.Plus => checked((int)left + (int)right),
-                            TokenKind.Minus => checked((int)left - (int)right),
-                            TokenKind.Star => checked((int)left * (int)right),
-                            TokenKind.Slash when right != 0 => checked((int)left / (int)right),
-                            TokenKind.Percent when right != 0 => left == int.MinValue && right == -1
-                                ? 0
-                                : (int)left % (int)right,
-                            _ => throw new InvalidOperationException()
-                        };
-                        return true;
-                    }
-                    catch (Exception exception) when (exception is OverflowException or InvalidOperationException)
-                    {
-                        value = 0;
-                        return false;
-                    }
                 }
 
                 if (to - from == 1 && TokenAt(from).Kind == TokenKind.IntegerLiteral)
