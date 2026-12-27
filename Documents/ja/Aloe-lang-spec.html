@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="239">
-  <meta name="edit-date" content="2026-11-22T17:51:19+09:00">
+  <meta name="edit-version" content="240">
+  <meta name="edit-date" content="2026-12-27T17:14:01+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 237)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 240)</div>
 
 
 
@@ -110,7 +110,7 @@
         <li><a href="#ch5"><span class="chapter-index">5.</span>変数と定数 (Variables &amp; Constants)</a></li>
         <li><a href="#ch6"><span class="chapter-index">6.</span>フィールド (Fields)</a></li>
         <li><a href="#ch7"><span class="chapter-index">7.</span>Class / Struct / Interface / Trait</a></li>
-        <li><a href="#ch8"><span class="chapter-index">8.</span>using &amp; Dispose</a></li>
+        <li><a href="#ch8"><span class="chapter-index">8.</span>delete &amp; invalid</a></li>
         <li><a href="#ch9"><span class="chapter-index">9.</span>is 演算子 (is Operator)</a></li>
         <li><a href="#ch10"><span class="chapter-index">10.</span>コレクション (Collections)</a></li>
         <li><a href="#ch11"><span class="chapter-index">11.</span>enum / bitfield enum</a></li>
@@ -136,6 +136,8 @@
         <li><a href="#with-type">4.2.2 型名対象 with 拡張</a></li>
         <li><a href="#capture-blocks">4.4 using ブロック</a></li>
         <li><a href="#name-resolution">4.3 名前解決の正式ルール</a></li>
+        <li><a href="#validity-model">8.1 参照の有効性</a></li>
+        <li><a href="#unbox-operator">15.5 unbox 演算子</a></li>
         <li><a href="#boxing-unboxing">2.4 boxing / unboxing</a></li>
         <li><a href="#function-types">2.5 関数型とラムダ</a></li>
         <li><a href="#string-value-semantics">2.3.1 string 値型の観測可能な意味</a></li>
@@ -154,12 +156,12 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 237<br>
-      edit-date: 2026-11-22T17:51:19+09:00</p>
+      edit-version: 240<br>
+      edit-date: 2026-12-27T17:14:01+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
-      本版では「欠如」を言語として認めない方針とし、<strong>null / valid / invalid / delete / capture</strong> を仕様から排除します。<br>
-      オブジェクト破棄は GC に任せ、外部資源（ファイル等）は <strong>using / Dispose パターン</strong>で管理します（8章）。<br>
+      <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
+      オブジェクトのメモリの解放は GC に任せます。<br>
       <strong>with ブロックは target を 1 回だけ評価して保持し、<code>.Member</code> を <code>target.Member</code> に展開する省略記法</strong>として定義します（ロック/timeout/特別な例外扱いはありません）。<br>
       さらに、任意値の受け皿として <strong><code>object</code></strong> を導入し、
       プリミティブ値は <strong>box object</strong> に boxing して保持し、unboxing は <strong><code>as</code> / 暗黙 unbox キャスト</strong> により行います。<br>
@@ -201,10 +203,10 @@
         </ul>
       </li>
       <li>GC ベースのメモリ管理（具体的なアルゴリズムは VM 実装依存）</li>
-      <li>外部資源は using / Dispose パターンで管理する
+      <li>参照の無効状態（<code>invalid</code>）を言語のモデルとして持つ
         <ul>
-          <li>using ブロック終了時に Dispose を確定的に呼ぶ（8章参照）。</li>
-          <li>Dispose 後のメンバーアクセスは <code>ObjectDisposedException</code> とする（8章参照）。</li>
+          <li><code>delete</code> は参照変数を無効にする。その後のメンバーアクセスは例外になる（8章参照）。</li>
+          <li><code>invalid</code> は代入できない（有効性の検査専用）。</li>
         </ul>
       </li>
       <li><code>object</code> と box object による boxing / unboxing
@@ -262,7 +264,7 @@ function measure(point: Point): int { return point.sum(1); }</code></pre>
       <li>使用可能文字：英字 (A-Z, a-z)、数字 (0-9)、アンダースコア <code>_</code></li>
       <li>先頭文字は英字または <code>_</code> でなければならない。</li>
       <li>大文字小文字は区別される。</li>
-      <li>キーワードと同じ綴りは使用できない。</li>
+      <li>予約語（1.3）と同じ綴りは使用できない。</li>
       <li><code>_</code> 単独は識別子として使用できない。<code>_name</code> や <code>foo_bar</code> のように他の文字と組み合わせた識別子内のアンダースコアは使用できる。</li>
       <li>ASCII 以外の文字（日本語、アクセント付きの英字、全角の英数字、絵文字など）は識別子に使用できない。ASCII 以外の文字を書けるのは、コメント、文字列リテラル、文字リテラルの中だけで、それ以外の場所はコンパイルエラーである（決定0098）。</li>
     </ul>
@@ -271,81 +273,21 @@ function measure(point: Point): int { return point.sum(1); }</code></pre>
 
 
     <h3>1.3 Keywords（キーワード）</h3>
-<pre><code>abstract
-and
-as
-async
-bitfield
-break
-case
-catch
-class
-const
-construct
-constructor
-continue
-default
-do
-else
-enum
-extends
-false
-field
-filter
-finally
-for
-function
-guarded
-if
-ifnot
-import
-implements
-in
-interface
-is
-let
-lock
-main
-map
-match
-method
-namespace
-new
-not
-object
-options
-or
-override
-own
-owners
-pipe
-property
-private
-protected
-public
-readonly
-return
-Result
-sealed
-static
-struct
-super
-switch
-swap
-this
-throw
-throws
-trait
-true
-try
-using
-var
-virtual
-void
-while
-with
-yield
-catch_else
+    <p>予約語。名前に使えない。</p>
+<pre><code>and  as  bitfield  break  catch  class  const  construct  continue
+delete  else  enum  extends  extern  false  field  finally  function
+guarded  if  implements  import  in  interface  is  let  lock  main
+method  namespace  new  not  or  own  owners  private  protected
+public  readonly  return  sealed  static  struct  switch  swap  task
+this  throw  trait  true  try  var  void  while  with
+</code></pre>
+    <p>構文はないが、予約している語。名前に使えない。</p>
+<pre><code>abstract  async  case  do  for  null  super  throws  yield
+</code></pre>
+    <p>決まった場所だけで意味を持つ語。それ以外の場所では名前に使える。<code>unbox</code> と <code>invalid</code> は、名前にすると値として読めないので、使わないこと。</p>
+<pre><code>default  drop  elseif  error  exception  filter  foreach  get  ifnot
+internal  invalid  map  object  on  override  pipe  property  require
+Result  set  unbox  virtual
 </code></pre>
     <ul>
       <li><code>package</code> は使わず、<code>namespace</code> を使用する。</li>
@@ -795,7 +737,7 @@ print(f(21));                               // 42</code></pre>
       <li>クラス定義ブロック</li>
       <li>メソッド定義ブロック</li>
       <li>任意の <code>{ ... }</code> ブロック</li>
-      <li><code>using</code> ブロック（4.4参照）</li>
+      <li><code>using</code> ブロック（4.4参照。未実装）</li>
     </ul>
 
 
@@ -948,12 +890,13 @@ print(f(21));                               // 42</code></pre>
     <h4>4.3.1 非修飾識別子（x）の探索順</h4>
     <ol>
       <li>現在のブロックのローカル変数 / 引数（最内側スコープから外側へ）</li>
-      <li>（メソッド内の場合）同名のフィールド（暗黙 this スコープ）</li>
-      <li>同一 namespace 内のトップレベル宣言（関数 / 型 / 定数など）</li>
-      <li><code>import</code> により導入された名前（明示 import されたもの）</li>
-      <li>外側 namespace（親 namespace へ遡る）</li>
+      <li>（class / struct の中の場合）同じ型の static フィールドとメソッド</li>
+      <li>同一 namespace 内のトップレベル宣言（関数 / 型など）</li>
+      <li><code>import</code> により導入された名前（順序は17.2参照）</li>
     </ol>
     <ul>
+      <li>インスタンスフィールドは探索しない。<code>this.名前</code> と書く。</li>
+      <li>親の namespace は探索しない。</li>
       <li>同一段階で複数候補が存在する場合は <strong>コンパイルエラー</strong>。</li>
       <li>型名と値名（変数名など）が同名で衝突し、構文から区別できない場合は <strong>コンパイルエラー</strong>。</li>
     </ul>
@@ -961,7 +904,7 @@ print(f(21));                               // 42</code></pre>
     <ul>
       <li><code>obj.Member</code> は、<code>obj</code> の静的型に基づき、該当するメンバーを解決する。</li>
       <li>継承がある場合、派生型から基底型方向へ探索する。</li>
-      <li>同名候補が複数（オーバーロード等）で、引数型から一意に確定できない場合は <strong>コンパイルエラー</strong>。</li>
+      <li>同じ型の中で、同じ名前のメソッドを2つ以上宣言すると <strong>コンパイルエラー</strong>（多重定義はない）。</li>
     </ul>
     <h4>4.3.3 with ブロック内の .Member</h4>
     <ul>
@@ -974,6 +917,7 @@ print(f(21));                               // 42</code></pre>
 
     <h3 id="capture-blocks">4.4 using ブロック（Dispose の確定呼び出し）</h3>
     <p>
+      <strong>未実装</strong>：<code>using</code> と <code>Dispose</code> の検査は、まだコンパイラとVMにありません。残すかどうかは未決です（決定0116）。<br>
       <code>using</code> は、ブロック終了時に対象オブジェクトの <code>Dispose()</code> を確定的に呼び出す構文である。<br>
       <code>using</code> は外部資源（ファイル、ソケット等）の解放を目的とし、オブジェクト破棄（メモリ解放）を行うものではない。
     </p>
@@ -1021,7 +965,7 @@ var mp  = ["key": 10];
 var fb  = new FizzBuzz();
 </code></pre>
     <ul>
-      <li><strong><code>var</code> は型推論専用であり、初期化が必須</strong>である。</li>
+      <li><strong><code>var</code> は型推論に使い、初期化が必須</strong>である。例外は、参照型の <code>var x: T;</code> だけである（5.2.1）。</li>
       <li><code>var x;</code> はコンパイルエラー。</li>
       <li><code>var x: T = ...;</code> のような型注釈付き var 宣言は行わない（明示型は let を用いる）。</li>
       <li><code>object</code> 型の式を右辺に置いた場合、推論結果の型も <code>object</code> になる。</li>
@@ -1073,6 +1017,18 @@ let mp : map&lt;string/int&gt; = ["key": 10];
 
 
 
+    <h3>5.2.1 初期化しない参照</h3>
+    <p>
+      参照型の変数は、<code>var x: T;</code> の形で初期化を省略できる。
+      その参照は <strong>invalid</strong> になる（初期化していない参照と <code>invalid</code> は区別しない）。
+    </p>
+<pre><code>var obj: Foo;        // OK（初期化していない参照）
+obj.Value;           // 実行時の例外（InvalidReferenceException）
+</code></pre>
+    <ul>
+      <li>値型の変数の初期化は省略できない（<code>var x: int;</code> はコンパイルエラー）。</li>
+      <li>無効な参照のメンバーを使うと <strong>InvalidReferenceException</strong> を投げる。</li>
+    </ul>
     <h3 id="implicit-unbox-cast">5.2.2 暗黙 unbox キャスト（非消費）</h3>
 <div class="note" id="operator-unboxing-subset">演算・条件式の暗黙unboxingプロトタイプ（2026-10-14）：算術、大小比較、primitive／参照の比較は型が一致するboxを非消費で取り出し、別名を変更しません。名前付きboxは自身のprimitive種別を使用し、型を限定しない参照は相手のprimitive／名前付きbox型、または固定された数値の期待結果型を使用します。型文脈のないopaque参照同士の数値演算は拒否します。明示asで型を指定してください。int専用のbit演算・shift・補数はopaque参照へint文脈を与えますが、名前付きByte等の非intは拒否します。取り出した後のbyte／int／float／decimal演算は既存の昇格規則を使います。取り出し自体は変換や文字列解析をせず、decimal／float混在も拒否します。if／while、not、and／orはbool文脈です。式を左から右へ一度ずつ評価し、左の取り出し失敗時は右の副作用を実行しません。短絡評価では選ばれない右式とcastを実行しません。名前付きboxを含む参照同士の==／!=はObjectId同一性比較を維持し、primitiveと参照の組み合わせでは値を取り出して比較します。invalidとの比較は有効性検査を維持します。無効・不一致boxは既存の暗黙asと同じInvalidCastExceptionで、元参照を保持します。配列／class／関数／GC root、Tick／getterの読み取り規則を維持します。String／Char／Booleanは対応済みのprimitive比較・論理演算だけに対応し、文字列連結や数値解析は追加しません。syscall／opcode／codec形式は変更せず、実行時種別からの動的推論は未対応です。直接WASMのboxは<a href="#wasm-values">決定0091</a>で対応しました。<a href="../decisions/0010-operator-condition-unboxing.md">演算unboxingの設計判断（英語）</a>を参照してください。以下の例はAloeBC往復後に42を返します。</div>
 <pre><code>function main(args: string[]): int {
@@ -1100,7 +1056,7 @@ let mp : map&lt;string/int&gt; = ["key": 10];
       <li><code>f(E)</code>（引数型が <code>P</code>）</li>
     </ul>
     <ul>
-      <li><strong>暗黙 unbox キャストは、演算子型付け（例：<code>E + 1</code> のため）には適用しない。</strong> 必要な場合は <code>E as P</code> を明示するか、一旦 <code>let t:P = E;</code> のように受ける。</li>
+      <li>算術・比較・条件式でも、型が一致する box を取り出す（例：<code>E + 1</code>、<code>if (E)</code>）。型が一致しなければ <code>InvalidCastException</code> を投げる。</li>
     </ul>
     <p>
       暗黙 unbox キャストは意味的には <code>E as P</code> と等価であり、失敗時は <code>InvalidCastException</code> を投げる。
@@ -1205,7 +1161,7 @@ var p = Point { y: 2 };   // xは初期化子の値
 
     <h3>7.1 class</h3>
 <pre><code>class Player {
-    private hp: int;
+    private field hp: int;
 
 
 
@@ -1219,15 +1175,11 @@ var p = Point { y: 2 };   // xは初期化子の値
 
     public property HP: int {
         get {
-            return hp;
+            return this.hp;
         }
     }
-
-
-
-
     public method damage(amount: int): void {
-        hp -= amount;
+        this.hp = this.hp - amount;
     }
 
 
@@ -1254,8 +1206,7 @@ var p = Point { y: 2 };   // xは初期化子の値
     <ul>
       <li><code>public property</code> は Object instance の状態を外部 Object から同期的に取得するための Query とする。</li>
       <li>classのinstance public propertyは、getterの後に決定0047の同期scalar setterを宣言できる。<code>player.HP = 100;</code> のような外部代入にはsetterが必要で、getterのみのpropertyへの代入はコンパイルエラーとする。</li>
-      <li>外部 Object から getter を実行した場合、対象 Object の <strong>Committed State</strong> を参照する。</li>
-      <li>対象 Object 自身が member variable を読む場合は、現在 Tick の最新 <strong>Volatile State</strong> を参照し、Volatile 値が無ければ Committed 値を参照する。</li>
+      <li>getter は今の状態を読む。書き込みはすぐに見える（決定0088）。</li>
       <li>public property getter の副作用をどこまで許可するかは未決事項であり、Read-only Query に制限する案を検討する。</li>
     </ul>
 
@@ -1651,7 +1602,7 @@ function main(args: string[]): int {
 <div class="note" id="flow-precision-boundary">フロー解析の完了範囲（決定0079）：一般的な制御フローグラフ・データフロー解析・交差型は追加せず、上記の有限の解析を確定規則とします。try本文が次の分類だけからなる場合に限り、catch節を到達不能としてinterfaceの絞り込みを保ちます：scalarのリテラル、失敗しないint・float・decimalの定数演算（<code>+ - * /</code> と括弧）、ローカル変数・引数の直接の読み取り、既存のstruct値・参照のコピー、参照の等価比較と有効性の検査（前述の各注記）、型が確定したstructのフィールドの読み取り（入れ子の連鎖を含む）、証明済みの値の比較と論理条件、証明済みの文字列どうしの連結（決定0077）、全フィールドを証明済みの値で指定したstructリテラル（例外・Error・Resultのリテラルを除く）、同名のローカル変数で隠されていないenumの要素、証明済みの値の代入。関数・メソッドの呼び出し、<code>new</code>、propertyのgetter、添字の読み取り・書き込み、メンバーへの書き込み、変数を含む算術、失敗する定数演算、キャスト、パイプの操作、呼び出しを含む文字列連結、フィールドを省略したstructリテラル（初期化処理が実行されるため）は保守的に扱い、catch節を到達可能とみなして絞り込みを外します。これは安全側の扱いで、<code>is</code> 検査やキャストで絞り込みを取り直せます。証明の範囲を広げる場合は新しい決定が必要です。</div>
     <ul>
       <li>class は <code>with</code> によって 0 個以上の trait を適用できる。</li>
-      <li>trait はメソッド宣言（抽象）とメソッド実装（本体付き）の両方を持てる。</li>
+      <li>trait は、本体付きのメソッドと、<code>require method</code> の取り決めの両方を持てる。</li>
       <li>trait 自身は状態（フィールド）を持たない（フィールド宣言は許可しない）。</li>
       <li>同名メソッドが複数の trait から導入され、解決が曖昧になる場合はコンパイルエラーとする。</li>
     </ul>
@@ -1664,12 +1615,8 @@ function main(args: string[]): int {
 
 
 
-    <h2 id="ch8">8. using &amp; Dispose</h2>
-
-
-
-
-    <h3 id="validity-model">参照の有効性（ローカルプロトタイプ）</h3>
+    <h2 id="ch8">8. delete &amp; invalid</h2>
+    <h3 id="validity-model">8.1 参照の有効性（valid / invalid）</h3>
 <div class="note" id="local-reference-validity">ローカル参照の有効性／消費unboxプロトタイプ（2026-10-13）：delete x;とunbox xは、ヒープ参照の単純なローカル／引数（object、名前付きbox、class、配列）に対応します。deleteはその変数だけを無効化し、繰り返しても例外を出さず、ヒープobjectの解放や別名・呼び出し元の引数コピー・保持済み対象の変更は行いません。var x:参照型;は無効状態で開始します。未初期化primitive／pipe宣言、型付きvarの初期値付き構文は未対応です。再代入で有効な参照へ戻せます。ref == invalid、ref != invalidと逆順の等価比較に対応し、invalidの代入や通常値としての使用は拒否します。unboxは型付き宣言・代入・return、関数／constructor／method／host引数、型付き配列要素／書き込み／添字、primitive castの代替式、明示的Bool条件で期待primitive型が決まる必要があります。推論var n = unbox xは拒否します。型付き引数／返却値の期待配列型もリテラルへ伝わり、その文脈で空[]を使用できます。xを一度評価し、値種別・int32／有限float範囲を保って成功時だけxを無効化します。無効なxはInvalidReferenceException、型不一致／不正boxはInvalidCastExceptionで、失敗時はxを保持します。参照できる参照型field／要素の消費は以下に記載します。this／一時参照／pipeは消費対象にできません。無効なローカルをclass／box getter、async receiver、配列読み書き／Length／foreach、withメンバー経由で参照するとInvalidReferenceExceptionです。getter内のローカル消費はローカルslotだけを変更し、Queryのヒープ書き込み制限は維持します。明示asは既存の失敗契約に従います。GCはすべてのroot／強参照がなくなった場合だけ回収します。演算・条件式のunboxingは5.2.2に記載します。直接WASMは<a href="#wasm-values">決定0091</a>で対応しました。<a href="../decisions/0007-local-reference-validity.md">ローカル参照有効性の設計判断（英語）</a>を参照してください。以下の例はAloeBC往復後に実行します。</div>
 <div class="note" id="reference-slot-subset">参照slot消費プロトタイプ（2026-10-13）：deleteと期待型付きunboxは、参照できる参照型field（宣言class内のthis／private with field）と参照配列の添字要素にも対応します。入れ子配列参照、配列を返す関数／property／リテラルの対象も使用できます。対象と添字は一度だけ評価し、rootを持つ一時ローカルに保持します。unboxは保持したslotから型・範囲が正しいboxを取り出し、成功時だけ同じslotを無効化します。失敗時は保持します。deleteは格納要素自体を参照せず、有効なowner／添字に対する無効slotの繰り返し削除は例外を出しません。無効ownerや範囲外添字は失敗します。元のobjectへの独立した別名は有効なままです。参照配列の読み取りは消費済みslotのinvalidを返し、==／!= invalidで検査できます。その参照先の操作や消費取り出しはInvalidReferenceExceptionです。通常の配列生成／代入は有効で型一致するハンドルを要求し、生のNull／scalarは拒否します。private参照fieldは無効マーカーを読める経路を使用し、primitive／pipe fieldは既存読み取りを維持します。TickではVolatileを無効化し、古いCommitted辺はcommitまで保持してproperty Queryが古い参照を読みます。getter内の直接消費は拒否し、Queryから関数経由の変更も書き込み前に失敗します。他の書き込みと並行したslot読み取り／取り出し／無効化の原子性は保証しません。括弧付きローカル／要素もlvalueとして扱い、property値、primitive／struct slot、this／pipe、一時参照結果は消費対象にできません。演算・条件式のunboxingは5.2.2に記載します。直接WASMは<a href="#wasm-values">決定0091</a>で対応しました。<a href="../decisions/0008-reference-slot-consumption.md">参照slot消費の設計判断（英語）</a>を参照してください。以下の例はAloeBC往復後に実行します。</div>
 <pre><code>function main(args: string[]): int {
@@ -1688,10 +1635,37 @@ function main(args: string[]): int {
     if (source == invalid and invalid != alias and value == 42 and (alias as int) == 42) { return 42; }
     return 0;
 }</code></pre>
-    <h3>8.1 Dispose の基本</h3>
     <p>
-      外部資源（ファイル、ネットワーク、ロック等）は、GC に任せず、<code>Dispose()</code> により明示的に解放する。<br>
-      破棄（メモリ解放）は GC の責務であり、言語仕様としてオブジェクト破棄命令は持たない。
+      Aloe は、参照が「有効」か「無効」かを状態として持つ。<br>
+      <code>invalid</code> は<strong>代入できず</strong>、有効性の検査に使う。
+    </p>
+<pre><code>var obj = new FizzBuzz();
+delete obj;           // obj は無効になる
+if (obj == invalid) {
+    print("invalid");
+}
+</code></pre>
+    <ul>
+      <li><code>delete x;</code> は、参照変数 <code>x</code> を無効にする。</li>
+      <li><strong><code>delete</code> は例外を投げない。</strong> すでに無効な変数には何もしない。</li>
+      <li>無効にした後に <code>x</code> のメンバーを使うと、<strong>InvalidReferenceException</strong> を投げる。</li>
+      <li>同じオブジェクトを参照するほかの変数には影響しない（無効化は変数ごと）。</li>
+      <li>メモリをいつ解放するかは、ランタイム（GC）が決める。</li>
+      <li><strong>初期化していない参照と <code>invalid</code> は区別しない。</strong></li>
+      <li><code>invalid</code> は <code>==</code> と <code>!=</code> の検査だけに使う。<code>x = invalid</code> と <code>let x: Foo = invalid</code> はコンパイルエラー。</li>
+    </ul>
+    <h3>8.2 無効な参照へのアクセス</h3>
+<pre><code>var obj: Foo;     // 無効
+obj.Value;        // InvalidReferenceException を投げる
+</code></pre>
+    <ul>
+      <li>無効な参照のメンバーを使うと、必ず <code>InvalidReferenceException</code> を投げる。</li>
+      <li>無効だと静的に分かる場合も、動作は同じである（最適化は実装が決める）。</li>
+    </ul>
+    <h3>8.3 Dispose の基本（未実装）</h3>
+    <p>
+      <strong>未実装</strong>：<code>using</code> と <code>Dispose</code> の検査は、まだコンパイラとVMにありません。残すかどうかは未決です（決定0116）。<br>
+      外部資源（ファイル、ネットワーク、ロック等）は、GC に任せず、<code>Dispose()</code> により明示的に解放する。
     </p>
     <ul>
       <li>資源を保持する型は <code>Dispose()</code> を提供してよい（標準ライブラリまたはユーザー定義）。</li>
@@ -1710,7 +1684,7 @@ r.ReadLine();     // throws ObjectDisposedException
 
 
 
-    <h3>8.2 using ブロック（Dispose の確定呼び出し）</h3>
+    <h3>8.4 using ブロック（Dispose の確定呼び出し、未実装）</h3>
     <p>
       <code>using</code> により、例外の有無にかかわらず Dispose を確実に実行できる。
       using の詳細は 4.4 を参照。
@@ -1719,7 +1693,7 @@ r.ReadLine();     // throws ObjectDisposedException
 
 
 
-    <h3>8.3 Dispose の冪等性</h3>
+    <h3>8.5 Dispose の冪等性（未実装）</h3>
     <ul>
       <li><code>Dispose()</code> を複数回呼んだ場合の挙動は実装依存とする。</li>
       <li>ただし一般に、二重解放を避けるため、同一オブジェクトの二重 Dispose は例外を投げない実装が推奨される。</li>
@@ -1903,8 +1877,8 @@ function main(args: string[]): int {
     if (values.Length == 3 and values[1] == 2) { return total; }
     return 0;
 }</code></pre>
-<pre><code>var arr: int[] = [1, 2, 3];
-var matrix: float[][] = [[1.0, 2.0], [3.0, 4.0]];
+<pre><code>let arr: int[] = [1, 2, 3];
+let matrix: float[][] = [[1.0, 2.0], [3.0, 4.0]];
 </code></pre>
 
 
@@ -1922,8 +1896,8 @@ var matrix: float[][] = [[1.0, 2.0], [3.0, 4.0]];
     return 0;
 }</code></pre>
 
-<pre><code>var lst: int() = (1, 2, 3);
-var objLst: FizzBuzz() = (new FizzBuzz(), new FizzBuzz());
+<pre><code>let lst: int() = (1, 2, 3);
+let objLst: FizzBuzz() = (new FizzBuzz(), new FizzBuzz());
 </code></pre>
 
 
@@ -1931,8 +1905,8 @@ var objLst: FizzBuzz() = (new FizzBuzz(), new FizzBuzz());
 
     <h3>10.3 Sets (T{})</h3>
 <div class="note" id="set-subset">基本Setサブセット（2026-10-14）：T{}でSet型を宣言し、{value, ...}で生成します。空リテラルには期待Set型が必要です。primitive scalar・string・通常／bitfield enum・静的に名前を指定したclass／interface referenceに対応します。class／interface referenceはObjectId identityで比較し、struct・generic object reference・その他の参照は拒否します。重複値は最初の挿入位置を保って除去し、foreachは挿入順で反復します。Countは読み取り専用です。Add(value)、Remove(value)、Contains(value)は要素型の完全一致を要求し、存在しない値のRemoveは何もしません。Clear()は全要素を削除し、共有Set handleと別名を維持します。UnionWith(other)、IntersectWith(other)、ExceptWith(other)は要素型が完全一致するSetを受け取り、receiverを変更します。和集合は相手側の新規要素を相手側の順で追加し、積集合・差集合はreceiverの挿入順を維持します。添字アクセス、Length変更、直接WASMには対応しません。共有heap handleが別名とclass／interface参照辺を保ち、既存Tick／Committed Query規則に従います。Committed property query中の変更は禁止です。Syscall38～40と48～51はopcode／AloeBC形式を変更せず、旧runtimeはSet操作を含むmoduleを実行できません。<a href="../decisions/0015-basic-set-subset.md">基本Setの設計判断（英語）</a>を参照してください。</div>
-<pre><code>var st: int{} = {1, 2, 3};
-var words: string{} = {"Aloe", "VM"};
+<pre><code>let st: int{} = {1, 2, 3};
+let words: string{} = {"Aloe", "VM"};
 </code></pre>
 
 
@@ -2044,7 +2018,7 @@ enum Code {
       <li>main の生存中に main scope から直接または間接的に参照可能な Object Reference 集合を、言語意味論上の Root とする。</li>
       <li>main 自身は Tick 処理の対象外であり、Tick を駆動する。</li>
       <li><code>tick()</code> は main からのみ呼び出せる Runtime intrinsic または専用 statement とし、同期 Barrier として動作する。</li>
-      <li><code>tick()</code> が return した時点で、現在 Tick で動いている Task の run()、Volatile Commit、Reference Graph / Reference Group / Reference Count 更新、Destruction Candidate 判定は完了している。物理 GC 処理は <code>tick()</code> の責務に含めない。</li>
+      <li><code>tick()</code> が return した時点で、現在 Tick で動いている Task の run()、Reference Graph / Reference Group / Reference Count 更新、Destruction Candidate 判定は完了している。物理 GC 処理は <code>tick()</code> の責務に含めない。</li>
       <li><code>GC.debug</code> は main から読み書きできる Runtime 組み込みの <code>public static property&lt;bool&gt;</code> とし、GC の Reference Graph / Plan / Sweep / Move / FreeBlock ログを有効または無効にする。VM 命令トレースの有効状態や GC の生存判定には影響しない。</li>
       <li><code>GC.debug = true</code> の診断中は、各 GC work の実行時間と Aloe Heap 使用量をログへ出力してよい。少なくとも GC 終了ログには <code>elapsedMs</code>、live Object slot の <code>heapUsedBytes</code>、確保済み Bank 全体の <code>heapReservedBytes</code> を含める。診断時は <code>ReferenceGraph</code> / <code>Plan</code> / <code>Sweep</code> / <code>Move</code> / <code>FreeBlock</code> の各 phase 時間と total を個別に出力してよい。Host managed memory を取得可能な実装では参考値 <code>managedBytes</code> を併記してよい。</li>
       <li>1 回の program 実行中に GC debug が一度でも有効化された場合、program 終了時に <code>[PERF]</code> summary を出力してよい。summary は program 実行時間 <code>elapsedMs</code>、その実行中の累積 GC 時間 <code>gcElapsedMs</code>、終了時の memory metrics を含む。compile 時間は program 実行時間に含めない。</li>
@@ -2151,7 +2125,7 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
     </p>
     <ul>
       <li>算術：<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>。<code>%</code> は <code>int</code>、<code>float</code>、<code>decimal</code> に対応する。<code>int</code>/<code>float</code> 混在は <code>float</code> に、<code>decimal</code>/<code>int</code> 混在は <code>decimal</code> に昇格する。</li>
-      <li>単項：<code>+x</code>, <code>-x</code>, <code>not x</code></li>
+      <li>単項：<code>-x</code>, <code>+x</code>, <code>~x</code>（int）, <code>not x</code>。<strong>未実装</strong>：変数や式の前の <code>-</code> と、<code>+</code>（<code>-5</code> のようなリテラルは書ける。それ以外は <code>0 - x</code> と書く）</li>
       <li>比較：<code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></li>
       <li>論理：<code>and</code>, <code>or</code>（短絡評価）</li>
       <li>ビット（int / bitfield enum）：<code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code></li>
@@ -2163,7 +2137,7 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
 
     <h3>15.3 演算子優先順位（概要）</h3>
     <p>
-      優先順位は一般的な言語と同様に「単項 &gt; 乗除 &gt; 加減 &gt; シフト &gt; 比較 &gt; 等価 &gt; ビット &gt; 論理 &gt; 代入」の順とする。<br>
+      優先順位は一般的な言語と同様に「単項 &gt; 乗除 &gt; 加減 &gt; シフト &gt; 比較・等価・<code>is</code> &gt; <code>&amp;</code> &gt; <code>^</code> &gt; <code>|</code> &gt; <code>and</code> &gt; <code>or</code> &gt; <code>|&gt;</code> &gt; 代入」の順とする。比較・等価・<code>is</code> は同じ段で、続けて書けない（<code>a &lt; b == c</code> は <code>(a &lt; b) == c</code> と書く）。<br>
       厳密な規則は実装が定義してよいが、曖昧さが生じる場合は括弧により明示すること。
     </p>
 
@@ -2187,6 +2161,25 @@ print(10 |&gt; sub(3));               // sub(10, 3) = 7
 print(3 |&gt; twice |&gt; sub(1));      // sub(twice(3), 1) = 5
 </code></pre>
 
+    <h3 id="unbox-operator">15.5 unbox 演算子（消費する取り出し）</h3>
+    <p>
+      <code>unbox</code> は、参照変数からプリミティブ値を取り出し、成功すると変数を無効にする。
+    </p>
+<pre><code>let o: object = 123;         // boxing: Integer
+let i: int = unbox o;        // i = 123、o は無効になる
+</code></pre>
+    <ul>
+      <li>対象は、代入できる参照（変数、フィールド、配列の要素）でなければならない。</li>
+      <li>期待する型がプリミティブ <code>P</code> に決まる所（型付きの代入、引数、return）だけで使える。</li>
+      <li>評価の規則（<code>x</code> は1回だけ評価する）：
+        <ul>
+          <li><code>x</code> が無効なら <code>InvalidReferenceException</code> を投げる（<code>x</code> は変わらない）。</li>
+          <li>型が一致しなければ <code>InvalidCastException</code> を投げる（<code>x</code> は変わらない）。</li>
+          <li>成功すれば値を返し、<code>delete x;</code> と同じように <code>x</code> を無効にする。</li>
+        </ul>
+      </li>
+      <li>暗黙 unbox キャスト（5.2.2）は参照を消費しない。</li>
+    </ul>
 <hr>
 
 
@@ -2224,6 +2217,7 @@ finally {
     <h3>16.1 標準例外の概要</h3>
 <pre><code>Exception
 +- SystemException
+|  +- InvalidReferenceException
 |  +- InvalidCastException
 |  +- IndexOutOfBoundsException
 |  +- OverflowException
@@ -2242,13 +2236,14 @@ finally {
    +- IOException (general)
 </code></pre>
     <ul>
-      <li><code>InvalidCastException</code> は <code>as</code> / 暗黙 unbox キャストの「型不一致」による失敗で投げる。</li>
+      <li><code>InvalidReferenceException</code> は無効な参照のメンバーを使った時に投げる（8章参照）。</li>
+      <li><code>InvalidCastException</code> は <code>as</code> / 暗黙 unbox キャスト / <code>unbox</code> の「型不一致」による失敗で投げる。</li>
       <li><code>OverflowException</code> はオーバーフロー / アンダーフロー両方に用いる。</li>
       <li><code>ZeroDivisionException</code> は 0 / 0.0 による除算で投げる。</li>
       <li>パースやフォーマットエラーは <code>FormatException</code>。</li>
       <li><code>InvalidOperationException</code> は不正な状態での操作に用いる（例：Result から不正な取り出し）。</li>
       <li><code>TimeoutException</code> は期限切れの一般例外として用いる（用途はライブラリ/実装依存）。</li>
-      <li><code>ObjectDisposedException</code> は Dispose 後のメンバーアクセスで投げる（8章参照）。</li>
+      <li><code>ObjectDisposedException</code> は Dispose 後のメンバーアクセスで投げる（8.3参照。未実装）。</li>
     </ul>
 
 
@@ -2257,20 +2252,15 @@ finally {
     <h3>16.2 catch の型注釈（一般機構）</h3>
     <p>
       <code>catch</code> は例外変数に型注釈を付けられる。型は例外型でなければならない。
-      型注釈の無い <code>catch (e)</code> は <code>catch (e: Exception)</code> と同義とする。<br>
-      <code>catch_else (e) { ... }</code> は任意の最終ハンドラであり、他の catch が 1 つもマッチしなかった場合のみ実行される。
+      例外を絞らない <code>catch { ... }</code> は、最後の <code>catch</code> として1つだけ書ける。<br>
+      <strong>未実装</strong>（残すかどうかは未決、決定0116）：型注釈の無い <code>catch (e)</code> は <code>catch (e: Exception)</code> と同義とする。<code>catch_else (e) { ... }</code> は、他の catch が 1 つもマッチしなかった場合のみ実行される最終ハンドラとする。
     </p>
 <pre><code>try {
 }
+catch (e: InvalidReferenceException) {
+}
 catch {
-    // 全例外を捕捉（例外変数を束縛しない）
-}
-catch (e) {
-    // e: Exception
-}
-catch (e: ObjectDisposedException) {
-}
-catch_else (e) {
+    // 残りの全例外を捕捉（例外変数を束縛しない）
 }
 finally {
 }
@@ -2604,8 +2594,7 @@ foreach (r in results) {
       <li>Object 自身だけが自身の member variable を変更できる。</li>
       <li>外部 Object は public property で状態を取得し、public method で変更を要求する。</li>
       <li>外部 Object から class member variable を直接 Read / Write できない。</li>
-      <li>外部から public property を参照した場合は Committed State が見える。</li>
-      <li>Object 自身が member variable を参照した場合は現在 Tick の最新 Volatile State が見え、未作成なら Committed State を読む。</li>
+      <li>どこから読んでも今の状態が見える。書き込みはすぐに見える（決定0088）。</li>
     </ul>
 
 
@@ -2714,9 +2703,7 @@ tick() return
     <h3>19.8 Object Reference member</h3>
     <ul>
       <li>class member に Object Reference を保持できる。</li>
-      <li>Reference member も Committed / Volatile 規則に従う。</li>
-      <li>Committed Reference と Volatile Reference が異なる場合、Tick 終了までは両方の参照対象を生存させる。</li>
-      <li>Commit 後に Volatile Reference を新しい Committed Reference とし、旧 Committed Reference を release する。</li>
+      <li>参照の書き換えもすぐに見える（決定0088）。前の参照先の寿命は 19.9 と 19.10 の規則で決まる。</li>
     </ul>
 
 
@@ -2738,7 +2725,7 @@ tick() return
     <h3>19.10 Destruction Candidate と Runtime Temporary Reference</h3>
     <ul>
       <li>Reference Count 0 の Object / Reference Group は即 free せず Destruction Candidate として mark し、Tick 終了処理で安全確認後に destroy する。</li>
-      <li>VM Stack 上の Object Reference、実行中 method argument、Volatile Reference は Runtime Temporary Reference として寿命計算に含める。</li>
+      <li>VM Stack 上の Object Reference、実行中 method argument は Runtime Temporary Reference として寿命計算に含める。</li>
       <li>Weak Reference は初期仕様では導入しない。</li>
     </ul>
 
@@ -2759,7 +2746,7 @@ tick() return
     <ol>
       <li>public property getter の副作用を禁止し Read-only Query に限定するか。</li>
       <li>Host synchronous Query の Thread Safety 要件。</li>
-      <li>constructor の正式な実行方式と、constructor 完了前の <code>this</code> の外部 async call への流出禁止。</li>
+      <li>constructor の正式な実行方式と、constructor 完了前の <code>this</code> をほかの Object へ渡すことを禁止するか。</li>
       <li>決定0088で解決：例外は呼び出し元へ伝わり、Task の run() から出た例外は <code>tick()</code> の失敗になる。</li>
       <li>決定0088で解決：CallBuffer はない。失敗した Tick の Host 側の副作用は元に戻さない。</li>
       <li>決定0088で解決：Static CallBuffer はない。</li>
@@ -2768,7 +2755,7 @@ tick() return
       <li>Object Reference property、Collection / Array / Map / struct 経由の Object Reference を Reference Graph edge として扱う詳細。</li>
       <li>Reference Group merge / split / Dirty 局所 SCC 解析アルゴリズム。</li>
       <li>Tick 中に生成・破棄される Object の可視性・寿命。</li>
-      <li>Audio / Network / File / Renderer 等の Host 副作用を Tick Commit 後まで遅延するか。</li>
+      <li>Audio / Network / File / Renderer 等の Host 副作用を Tick の終了まで遅延するか。</li>
     </ol>
 
 
@@ -2950,7 +2937,7 @@ class Enemy {
 
     <h3 id="lock-open-issues">19.25 lockモデルの未決事項</h3>
     <ol>
-      <li><code>|&gt;</code> 演算子：pipe の接続構文を先に決め、それに合わせます。</li>
+      <li><code>|&gt;</code> 演算子：決定0095で決めました（15.4）。</li>
       <li>CallBuffer をなくした後の Task の通知と <code>on error</code> の扱い：決定0088で決めました（通知は呼んだ場所ですぐ実行し、filter 以外の <code>on error</code> はすべて削除）。</li>
       <li><code>GC.require()</code> / <code>GC.finish()</code> と安全点の関係：移行の段階4で決めます。</li>
     </ol>

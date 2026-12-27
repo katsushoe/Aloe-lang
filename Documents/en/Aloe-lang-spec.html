@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="239">
-  <meta name="edit-date" content="2026-11-22T17:51:19+09:00">
+  <meta name="edit-version" content="240">
+  <meta name="edit-date" content="2026-12-27T17:14:01+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 237)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 240)</div>
 
 
 
@@ -140,8 +140,8 @@
         <li><a href="#result-error-model">18.2.1 Result&lt;T&gt; and Error</a></li>
         <li><a href="#filter-on-error">18.2.2 Filter on error</a></li>
         <li><a href="#result-pass-through">18.2.3 Failure pass-through</a></li>
-        <li><a href="#unbox-operator">15.3 unbox operator</a></li>
         <li><a href="#pipe-forward-operator">15.4 |&gt; operator</a></li>
+        <li><a href="#unbox-operator">15.5 unbox operator</a></li>
       </ul>
     </nav>
   </aside>
@@ -153,11 +153,11 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 237<br>
-      edit-date: 2026-11-22T17:51:19+09:00</p>
+      edit-version: 240<br>
+      edit-date: 2026-12-27T17:14:01+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
-      In addition, it introduces a reference validity model using <strong>valid / invalid</strong> and
+      In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
       <strong>removes null from the specification</strong>.<br>
       It also includes an extension to <strong>4.2 with-blocks</strong>:
       <strong>type-based with (for class/struct/enum) as a shorthand for static members / enumerators</strong>.<br>
@@ -250,7 +250,7 @@ function measure(point: Point): int { return point.sum(1); }</code></pre>
       <li>Allowed characters: ASCII letters (A-Z, a-z), digits (0-9), underscore <code>_</code></li>
       <li>The first character must be a letter or <code>_</code>.</li>
       <li>Identifiers are case-sensitive.</li>
-      <li>Keywords cannot be used as identifiers.</li>
+      <li>Reserved words (1.3) cannot be used as identifiers.</li>
       <li>A standalone <code>_</code> is not a valid identifier. Underscores remain allowed inside identifiers such as <code>_name</code> and <code>foo_bar</code>.</li>
       <li>Characters outside ASCII (Japanese, accented letters, full-width letters and digits, emoji and so on) cannot be used in identifiers. They may appear only in comments, string literals and char literals; anywhere else they are a compile error (decision 0098).</li>
     </ul>
@@ -259,83 +259,21 @@ function measure(point: Point): int { return point.sum(1); }</code></pre>
 
 
     <h3>1.3 Keywords</h3>
-<pre><code>abstract
-and
-as
-async
-bitfield
-break
-case
-catch
-class
-const
-construct
-constructor
-continue
-default
-delete
-do
-else
-enum
-extends
-false
-field
-filter
-finally
-for
-function
-guarded
-if
-ifnot
-import
-implements
-in
-interface
-is
-let
-lock
-main
-map
-match
-method
-namespace
-new
-not
-object
-options
-or
-override
-own
-owners
-pipe
-property
-private
-protected
-public
-readonly
-return
-Result
-sealed
-static
-struct
-super
-switch
-swap
-this
-throw
-throws
-trait
-true
-try
-unbox
-valid
-invalid
-var
-virtual
-void
-while
-with
-yield
+    <p>Reserved words. They cannot be names.</p>
+<pre><code>and  as  bitfield  break  catch  class  const  construct  continue
+delete  else  enum  extends  extern  false  field  finally  function
+guarded  if  implements  import  in  interface  is  let  lock  main
+method  namespace  new  not  or  own  owners  private  protected
+public  readonly  return  sealed  static  struct  switch  swap  task
+this  throw  trait  true  try  var  void  while  with
+</code></pre>
+    <p>Reserved words without syntax. They cannot be names.</p>
+<pre><code>abstract  async  case  do  for  null  super  throws  yield
+</code></pre>
+    <p>Words with a meaning only in certain places. They can be names elsewhere. Do not use <code>unbox</code> and <code>invalid</code> as names: such a variable cannot be read.</p>
+<pre><code>default  drop  elseif  error  exception  filter  foreach  get  ifnot
+internal  invalid  map  object  on  override  pipe  property  require
+Result  set  unbox  virtual
 </code></pre>
     <ul>
       <li>Use <code>namespace</code> (not <code>package</code>).</li>
@@ -865,6 +803,7 @@ let mp : map&lt;string/int&gt; = ["key": 10];
     <h3>5.2.1 Uninitialized references</h3>
     <p>
       Declarations of reference-typed variables may omit initialization.
+      The form is <code>var x: T;</code>; <code>let</code> and value types always need an initializer.
       In that case, the reference is treated as <strong>invalid</strong> (uninitialized and invalid are not distinguished).
     </p>
 <pre><code>var obj: Foo;        // OK (uninitialized reference)
@@ -1003,7 +942,7 @@ var p = Point { y: 2 };   // x comes from its initializer
 
     <h3>7.1 class</h3>
 <pre><code>class Player {
-    private hp: int;
+    private field hp: int;
 
 
 
@@ -1017,14 +956,11 @@ var p = Point { y: 2 };   // x comes from its initializer
 
     public property HP: int {
         get {
-            return hp;
-        }    }
-
-
-
-
+            return this.hp;
+        }
+    }
     public method damage(amount: int): void {
-        hp -= amount;
+        this.hp = this.hp - amount;
     }
 
 
@@ -1051,8 +987,7 @@ var p = Point { y: 2 };   // x comes from its initializer
     <ul>
       <li>A <code>public property</code> is a synchronous Query for reading the state of an Object instance from another Object.</li>
       <li>A class instance public property may define a synchronous scalar setter after its getter (decision0047). External assignment such as <code>player.HP = 100;</code> requires that setter; getter-only properties remain read-only.</li>
-      <li>When invoked from another Object, the getter observes the target Object's <strong>Committed State</strong>.</li>
-      <li>When the Object itself reads a member variable, it observes the latest <strong>Volatile State</strong> for the current Tick, falling back to Committed State if no Volatile value exists.</li>
+      <li>A getter reads the current state; a write is visible at once (decision 0088).</li>
       <li>Whether public property getters must be side-effect-free remains an open issue; restricting them to read-only Queries is the current candidate.</li>
     </ul>
 
@@ -1430,7 +1365,7 @@ function main(args: string[]): int {
 
 <pre><code>var obj = new FizzBuzz();
 delete obj;           // obj becomes invalid
-if (obj is invalid) {
+if (obj == invalid) {
     print("invalid");
 }
 </code></pre>
@@ -1445,12 +1380,8 @@ if (obj is invalid) {
       <li>Other variables referencing the same object are not affected (invalidation is per-variable).</li>
       <li>Actual memory reclamation is decided by the runtime (GC).</li>
       <li><strong>Uninitialized references and invalid are not distinguished.</strong> Uninitialized reference variables are treated as invalid.</li>
-      <li><code>invalid</code> is for checks only; <code>x = invalid</code> and <code>let x: Foo = invalid</code> are compile errors.</li>
+      <li><code>invalid</code> is for checks only; <code>x = invalid</code> and <code>let x: Foo = invalid</code> are compile errors. The checks are <code>== invalid</code> and <code>!= invalid</code>.</li>
     </ul>
-
-
-
-
     <h3>8.2 Accessing invalid references</h3>
 <pre><code>var obj: Foo;     // invalid
 obj.Value;        // throws InvalidReferenceException
@@ -1487,21 +1418,12 @@ if (obj is Trait_A) {
 
 
 
-if (obj is valid) {
-}
-
-
-
-
-if (obj is invalid) {
-}
 </code></pre>
     <ul>
       <li><code>is</code> performs runtime type checks when the RHS is a type name.</li>
       <li>Inheritance relationships are considered (Derived is also Base).</li>
       <li>It can be used with interfaces and traits.</li>
-      <li><code>is valid</code> / <code>is invalid</code> checks reference validity.</li>
-      <li><strong><code>invalid is T</code> is always <code>false</code>.</strong> It must not throw.</li>
+      <li>Reference validity is checked with <code>== invalid</code> / <code>!= invalid</code>, not with <code>is</code> (see 8.1).</li>
       <li><strong>Ambiguous name resolution is always a compile error.</strong></li>
       <li>The LHS of <code>is</code> must be an expression (a value).</li>
     </ul>
@@ -1654,8 +1576,8 @@ function main(args: string[]): int {
     if (values.Length == 3 and values[1] == 2) { return total; }
     return 0;
 }</code></pre>
-<pre><code>var arr: int[] = [1, 2, 3];
-var matrix: float[][] = [[1.0, 2.0], [3.0, 4.0]];
+<pre><code>let arr: int[] = [1, 2, 3];
+let matrix: float[][] = [[1.0, 2.0], [3.0, 4.0]];
 </code></pre>
 
 
@@ -1673,8 +1595,8 @@ var matrix: float[][] = [[1.0, 2.0], [3.0, 4.0]];
     return 0;
 }</code></pre>
 
-<pre><code>var lst: int() = (1, 2, 3);
-var objLst: FizzBuzz() = (new FizzBuzz(), new FizzBuzz());
+<pre><code>let lst: int() = (1, 2, 3);
+let objLst: FizzBuzz() = (new FizzBuzz(), new FizzBuzz());
 </code></pre>
 
 
@@ -1682,8 +1604,8 @@ var objLst: FizzBuzz() = (new FizzBuzz(), new FizzBuzz());
 
     <h3>10.3 Sets (T{})</h3>
 <div class="note" id="set-subset">Basic Set subset (2026-10-14): T{} declares a Set and {value, ...} creates one; an empty literal requires an expected Set type. Primitive scalar, string, normal/bitfield enum and statically named class or interface references are supported. Class/interface references compare by ObjectId identity; structs, generic object references and other references are rejected. Duplicate values collapse while retaining the first insertion position, and foreach follows insertion order. Count is read-only. Add(value), Remove(value), and Contains(value) require the exact element type; removing a missing value is a no-op. Clear() removes all values while preserving the shared Set handle and aliases. UnionWith(other), IntersectWith(other), and ExceptWith(other) require an exactly matching Set type and mutate the receiver. Union appends new values in source order; intersection and difference retain receiver order. Sets are not indexable, resizable by length, or supported by direct WASM. The shared heap handle preserves aliases, class reference edges and existing Tick/Committed-query rules; mutation is forbidden during committed property queries. Syscalls38-40 and 48-51 do not change opcode/AloeBC encoding; older runtimes cannot execute modules that use these Set operations. See <a href="../decisions/0015-basic-set-subset.md">the basic Set decision</a>.</div>
-<pre><code>var st: int{} = {1, 2, 3};
-var words: string{} = {"Aloe", "VM"};
+<pre><code>let st: int{} = {1, 2, 3};
+let words: string{} = {"Aloe", "VM"};
 </code></pre>
 
 
@@ -1785,7 +1707,7 @@ var words: string{} = {"Aloe", "VM"};
       <li>While main is alive, the set of Object References reachable directly or indirectly from main scope is the semantic Root of the program.</li>
       <li>main itself is outside Tick processing; it drives Ticks.</li>
       <li><code>tick()</code> is callable only from main, may be implemented as a Runtime intrinsic or dedicated statement, and acts as a synchronous Barrier.</li>
-      <li>When <code>tick()</code> returns, the run() of every running Task for the current Tick, Volatile Commit, Reference Graph / Reference Group / Reference Count updates, and Destruction Candidate evaluation have completed. Physical GC work is not part of <code>tick()</code>.</li>
+      <li>When <code>tick()</code> returns, the run() of every running Task for the current Tick, Reference Graph / Reference Group / Reference Count updates, and Destruction Candidate evaluation have completed. Physical GC work is not part of <code>tick()</code>.</li>
       <li><code>GC.debug</code> is a runtime-provided <code>public static property&lt;bool&gt;</code> readable and writable from main. It enables or disables GC Reference Graph / Plan / Sweep / Move / FreeBlock logging. It does not change VM instruction tracing or GC liveness decisions.</li>
       <li>While <code>GC.debug = true</code>, diagnostic output may include execution time and Aloe Heap usage for each GC work unit. A GC completion log should include at least <code>elapsedMs</code>, <code>heapUsedBytes</code> for live Object slots, and <code>heapReservedBytes</code> for all allocated Banks. Implementations that can inspect host managed memory may also report <code>managedBytes</code> as a reference value. Diagnostic implementations may additionally report separate <code>ReferenceGraph</code>, <code>Plan</code>, <code>Sweep</code>, <code>Move</code>, and <code>FreeBlock</code> phase timings plus a total.</li>
       <li>If GC debug was enabled at least once during a program run, the Runtime may emit a <code>[PERF]</code> summary when the program ends. The summary includes program execution <code>elapsedMs</code>, cumulative GC time <code>gcElapsedMs</code> for that run, and end-of-run memory metrics. Compilation time is not included in program execution time.</li>
@@ -1895,7 +1817,43 @@ let i3: int = o as int ifnot throw;  // on failure throw InvalidCastException (s
 
 
 
-    <h3 id="unbox-operator">15.3 unbox operator (consuming unboxing)</h3>
+    <h3>15.2 Operators (arithmetic / comparison / logical / bitwise)</h3>
+    <p>Combinations that the types do not allow are compile errors.</p>
+    <ul>
+      <li>Arithmetic: <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>. A mix of <code>int</code> and <code>float</code> becomes <code>float</code>; a mix of <code>decimal</code> and <code>int</code> becomes <code>decimal</code>.</li>
+      <li>Unary: <code>-x</code>, <code>+x</code>, <code>~x</code> (int), <code>not x</code>. <strong>Not implemented</strong>: <code>-</code> before a variable or an expression, and <code>+</code> (a literal such as <code>-5</code> works; write <code>0 - x</code> otherwise).</li>
+      <li>Comparison: <code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></li>
+      <li>Logical: <code>and</code>, <code>or</code> (short-circuit)</li>
+      <li>Bitwise (int / bitfield enum): <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code></li>
+      <li>Assignment: <code>=</code></li>
+    </ul>
+    <h3>15.3 Operator precedence</h3>
+    <p>
+      From high to low: unary, multiplicative, additive, shift, comparison / equality / <code>is</code>, <code>&amp;</code>, <code>^</code>, <code>|</code>, <code>and</code>, <code>or</code>, <code>|&gt;</code>, assignment.
+      Comparison, equality and <code>is</code> are one level and do not chain: write <code>(a &lt; b) == c</code>, not <code>a &lt; b == c</code>.
+    </p>
+
+
+
+
+        <h3 id="pipe-forward-operator">15.4 |&gt; operator (pass a value as the first argument)</h3>
+    <p>
+      <code>x |&gt; f(a, b)</code> means <code>f(x, a, b)</code>, and <code>x |&gt; f</code> means <code>f(x)</code> (decision 0095).
+    </p>
+    <ul>
+      <li>It has the lowest precedence of the binary operators and is left associative: <code>a + b |&gt; f</code> is <code>f(a + b)</code>, and <code>x |&gt; f |&gt; g(1)</code> is <code>g(f(x), 1)</code>.</li>
+      <li>The left expression is evaluated first, once; the arguments on the right follow from left to right (the same order as <code>f(x, a)</code>).</li>
+      <li>The right side is a function name (a top-level function, or the short form of a method of the same class or struct) or a local of a function type. Without parentheses only the left value is passed. <code>obj.m</code>, <code>Class.m</code>, lambdas and built-ins such as <code>print</code> are compile errors.</li>
+      <li>The left value must be assignable to the first parameter. A function without parameters, a void left side, and a void function used as a value are compile errors.</li>
+      <li><code>|&gt;</code> does not connect pipes (pipes use <code>|</code> and <code>|:</code>, chapter 18). Direct WASM gives the same results.</li>
+    </ul>
+<pre><code>function twice(x: int): int { return x * 2; }
+function sub(a: int, b: int): int { return a - b; }
+print(10 |&gt; sub(3));               // sub(10, 3) = 7
+print(3 |&gt; twice |&gt; sub(1));      // sub(twice(3), 1) = 5
+</code></pre>
+
+    <h3 id="unbox-operator">15.5 unbox operator (consuming unboxing)</h3>
     <p>
       <code>unbox</code> extracts a primitive value from a reference variable and invalidates the variable on success.
       This is a “consuming unboxing” (move-like unboxing).
@@ -1923,27 +1881,6 @@ let i: int = unbox o;        // i = 123, o becomes invalid
       </li>
       <li>Unlike implicit unbox casts, <code>unbox</code> consumes the reference variable on success.</li>
     </ul>
-
-
-
-
-        <h3 id="pipe-forward-operator">15.4 |&gt; operator (pass a value as the first argument)</h3>
-    <p>
-      <code>x |&gt; f(a, b)</code> means <code>f(x, a, b)</code>, and <code>x |&gt; f</code> means <code>f(x)</code> (decision 0095).
-    </p>
-    <ul>
-      <li>It has the lowest precedence of the binary operators and is left associative: <code>a + b |&gt; f</code> is <code>f(a + b)</code>, and <code>x |&gt; f |&gt; g(1)</code> is <code>g(f(x), 1)</code>.</li>
-      <li>The left expression is evaluated first, once; the arguments on the right follow from left to right (the same order as <code>f(x, a)</code>).</li>
-      <li>The right side is a function name (a top-level function, or the short form of a method of the same class or struct) or a local of a function type. Without parentheses only the left value is passed. <code>obj.m</code>, <code>Class.m</code>, lambdas and built-ins such as <code>print</code> are compile errors.</li>
-      <li>The left value must be assignable to the first parameter. A function without parameters, a void left side, and a void function used as a value are compile errors.</li>
-      <li><code>|&gt;</code> does not connect pipes (pipes use <code>|</code> and <code>|:</code>, chapter 18). Direct WASM gives the same results.</li>
-    </ul>
-<pre><code>function twice(x: int): int { return x * 2; }
-function sub(a: int, b: int): int { return a - b; }
-print(10 |&gt; sub(3));               // sub(10, 3) = 7
-print(3 |&gt; twice |&gt; sub(1));      // sub(twice(3), 1) = 5
-</code></pre>
-
 <hr>
 
 
@@ -1986,7 +1923,8 @@ finally {
 |  +- IndexOutOfBoundsException
 |  +- OverflowException
 |  +- ZeroDivisionException
-|  +- InvalidOperationException|  +- NotImplementedException
+|  +- InvalidOperationException
+|  +- NotImplementedException
 |  +- TimeoutException
 |  +- ArgumentException
 |  |  +- ArgumentNullException
@@ -2313,8 +2251,7 @@ foreach (r in results) {
       <li>Only an Object itself may modify its member variables.</li>
       <li>Another Object reads state through public properties and requests changes through public methods.</li>
       <li>Another Object cannot directly read or write a class member variable.</li>
-      <li>A public property read from another Object observes Committed State.</li>
-      <li>An Object reading its own member variable observes the latest Volatile State for the current Tick, or Committed State if no Volatile value exists.</li>
+      <li>Every reader observes the current state; a write is visible at once (decision 0088).</li>
     </ul>
 
 
@@ -2423,9 +2360,7 @@ tick() return
     <h3>19.8 Object Reference members</h3>
     <ul>
       <li>A class member may hold an Object Reference.</li>
-      <li>Reference members follow the same Committed / Volatile rules.</li>
-      <li>If Committed Reference and Volatile Reference differ, both referenced Objects remain alive until Tick end.</li>
-      <li>After Commit, the Volatile Reference becomes the new Committed Reference and the old Committed Reference is released.</li>
+      <li>A replaced reference is visible at once too (decision 0088). 19.9 and 19.10 decide the lifetime of the Object it referred to before.</li>
     </ul>
 
 
@@ -2447,7 +2382,7 @@ tick() return
     <h3>19.10 Destruction Candidates and Runtime Temporary References</h3>
     <ul>
       <li>An Object / Reference Group whose Reference Count reaches 0 is not freed immediately; it is marked as a Destruction Candidate and destroyed after safety checks during Tick-end processing.</li>
-      <li>Object References on the VM stack, running method arguments and Volatile References are Runtime Temporary References considered by lifetime calculation.</li>
+      <li>Object References on the VM stack and running method arguments are Runtime Temporary References considered by lifetime calculation.</li>
       <li>Weak References are not part of the initial specification.</li>
     </ul>
 
@@ -2468,7 +2403,7 @@ tick() return
     <ol>
       <li>Whether public property getters are restricted to side-effect-free read-only Queries.</li>
       <li>Thread Safety requirements for Host synchronous Queries.</li>
-      <li>Final constructor execution rules and whether <code>this</code> may escape through an external async call before construction completes.</li>
+      <li>Final constructor execution rules and whether <code>this</code> may be passed to another Object before construction completes.</li>
       <li>Resolved by decision 0088: an exception propagates to the caller; one escaping a Task's run() fails the <code>tick()</code>.</li>
       <li>Resolved by decision 0088: there is no CallBuffer. Host side effects of a failed Tick are not rolled back.</li>
       <li>Resolved by decision 0088: there is no Static CallBuffer.</li>
@@ -2477,7 +2412,7 @@ tick() return
       <li>Object Reference properties and Object References stored indirectly through Collection / Array / Map / struct as Reference Graph edges.</li>
       <li>Reference Group merge / split / Dirty local SCC algorithms.</li>
       <li>Visibility and lifetime of Objects created or destroyed during a Tick.</li>
-      <li>Whether Host side effects such as Audio / Network / File / Renderer commands are delayed until after Tick Commit.</li>
+      <li>Whether Host side effects such as Audio / Network / File / Renderer commands are delayed until the end of the Tick.</li>
     </ol>
 
 
@@ -2659,7 +2594,7 @@ class Enemy {
 
     <h3 id="lock-open-issues">19.25 Open issues of the lock model</h3>
     <ol>
-      <li>The <code>|&gt;</code> operator: decided after the pipe connection syntax.</li>
+      <li>The <code>|&gt;</code> operator: decided by decision 0095 (15.4).</li>
       <li>Task notifications and the handling of <code>on error</code> after the CallBuffer is removed: decided by decision 0088 (notifications run at the call site; every <code>on error</code> form except the filter's is removed).</li>
       <li>How <code>GC.require()</code> / <code>GC.finish()</code> relate to safepoints: decided in migration step 4.</li>
     </ol>
