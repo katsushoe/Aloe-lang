@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 
 namespace Aloe.CommonLib
 {
@@ -28,7 +29,11 @@ namespace Aloe.CommonLib
 
     public sealed class AloeLogger
     {
+        private const int FileAttempts = 50;
+        private static readonly TimeSpan FileRetryDelay = TimeSpan.FromMilliseconds(20);
+
         private readonly object _sync = new();
+        private bool _fileFailed;
         private readonly string _baseDirectory;
 
         public AloeLogger(AloeLoggingSettings settings, string? baseDirectory = null)
@@ -68,10 +73,32 @@ namespace Aloe.CommonLib
                 if (Settings.ConsoleEnabled)
                     Console.WriteLine(line);
 
-                if (Settings.FileEnabled)
+                if (Settings.FileEnabled && !_fileFailed)
+                    AppendToFile(line);
+            }
+        }
+
+        // Another process may hold the log file for a moment. A log that stays unwritable must not
+        // stop the compiler or the VM: it is reported once and the file is left out from then on.
+        private void AppendToFile(string line)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
                 {
                     Directory.CreateDirectory(LogDirectoryPath);
                     File.AppendAllText(LogFilePath, line + Environment.NewLine);
+                    return;
+                }
+                catch (IOException) when (attempt < FileAttempts)
+                {
+                    Thread.Sleep(FileRetryDelay);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    _fileFailed = true;
+                    Console.Error.WriteLine($"Cannot write the log file '{Settings.FileName}': {exception.GetType().Name}. File logging is off for this run.");
+                    return;
                 }
             }
         }

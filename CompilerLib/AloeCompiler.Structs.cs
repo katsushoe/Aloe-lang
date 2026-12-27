@@ -410,7 +410,7 @@ public sealed partial class AloeCompiler
 
         private void MergeConstructorBranch(HashSet<string> before, HashSet<string> thenState, bool thenFallsThrough, bool hasElse)
         {
-            if (_constructingStruct == null) return;
+            if (!TracksConstructorFields) return;
             if (!hasElse)
             {
                 MergeConstructorInitialization(thenState, before, thenFallsThrough, secondFallsThrough: true);
@@ -423,13 +423,13 @@ public sealed partial class AloeCompiler
         private void MergeConstructorBranch(HashSet<string> thenState, bool thenFallsThrough,
             HashSet<string> elseState, bool elseFallsThrough)
         {
-            if (_constructingStruct != null)
+            if (TracksConstructorFields)
                 MergeConstructorInitialization(thenState, elseState, thenFallsThrough, elseFallsThrough);
         }
 
         private void RestoreConstructorLoopEntry(HashSet<string>? entry)
         {
-            if (_constructingStruct != null && entry != null) RestoreConstructorInitialization(entry);
+            if (TracksConstructorFields && entry != null) RestoreConstructorInitialization(entry);
         }
 
         private ExprType ParseStructConstructorFieldRead()

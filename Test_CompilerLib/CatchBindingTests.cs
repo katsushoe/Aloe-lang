@@ -68,7 +68,7 @@ function main(args: string[]): int { var n=0; while(n < 3) { n=n+1;
 
     [Test]
     public void ConstructorMethodGetterSetterAndStaticMethodSupportBindings() => Safe("""
-class Box { field n: int;
+class Box { field n: int = 0;
  construct() { try { var bad=1/0; } catch(e: Exception) { this.n=40; } }
  private method read(): int { try { var bad=1/0; } catch(e: Exception) { return this.n; } return 0; }
  public property Value: int { get { try { var bad=1/0; } catch(e: Exception) { return read(); } return 0; }

@@ -61,6 +61,53 @@ public sealed class AloeLoggerTests
     }
 
     [Test]
+    public void Logger_WaitsForAFileHeldByAnotherWriter()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "aloe-log-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "shared.log");
+            var logger = new AloeLogger(new AloeLoggingSettings { ConsoleEnabled = false, Directory = root, FileName = "shared.log" });
+            var held = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+            var release = Task.Run(async () => { await Task.Delay(100); held.Dispose(); });
+
+            Assert.DoesNotThrow(() => logger.Info("after the wait"));
+            Assert.DoesNotThrowAsync(() => release);
+            Assert.That(File.ReadAllText(path), Does.Contain("after the wait"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void Logger_ContinuesWithoutTheFileWhenItStaysUnwritable()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "aloe-log-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var lines = new List<string>();
+            var logger = new AloeLogger(new AloeLoggingSettings { ConsoleEnabled = false, Directory = root, FileName = "held.log" })
+            {
+                LineWriter = lines.Add
+            };
+            using (new FileStream(Path.Combine(root, "held.log"), FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                Assert.DoesNotThrow(() => logger.Info("first"));
+                Assert.DoesNotThrow(() => logger.Info("second"));
+            }
+            Assert.That(lines, Has.Count.EqualTo(2));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
     public void VmSettings_LoadsLoggingDirectoryFromAloeVmJson()
     {
         var root = Path.Combine(Path.GetTempPath(), "aloe-config-test-" + Guid.NewGuid().ToString("N"));

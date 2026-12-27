@@ -83,11 +83,11 @@ function main(args: string[]): int {
             "var result = values().Length();", "var result = values()[0][0];",
             "var result = [1].missing;", "var result = [1, true][0];",
             "var result = [][0];", "values()[0] = true;", "([1])[0] = false;",
-            "var result = values().Length[0];", "let result: bool[] = values();"
+            "var result = [1][2147483648];", "var result = values().Length[0];", "let result: bool[] = values();"
         ];
         foreach (var statement in statements)
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + "function main(args: string[]): int { " + statement + " return 0; }"), statement);
-        foreach (var expression in new[] { "values()[-1]", "values()[1]", "[1][2147483648]" })
+        foreach (var expression in new[] { "values()[-1]", "values()[1]" })
             Assert.Throws<VmException>(() => Run(declarations + "function main(args: string[]): int { return " + expression + "; }"), expression);
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(declarations + "function main(args: string[]): int { return values()[0]; }"));
     }

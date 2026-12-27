@@ -2,6 +2,13 @@
 
 Changes that users of Aloe see in each release. Design decisions are recorded in `Documents/decisions/`.
 
+## Unreleased
+
+- Integer literals outside the `int` range (-2147483648 to 2147483647) are compile errors. They were accepted before and failed later or kept a value `int` cannot have.
+- A class constructor must assign every field of a value, pipe or function type that has no initializer (decision 0115). A missing assignment was accepted before and failed when the field was read. Unassigned reference fields stay invalid references.
+- `aloec`, `aloevm` and `aloe2wasm` no longer stop when another process is using the log file. They wait up to about one second, then go on without the log file and say so.
+- Operators with a non-numeric operand report the operand types instead of an unrelated decimal/float message.
+
 ## 0.1.0
 
 First public release. Aloe is experimental: syntax, bytecode and tools may change without compatibility before 1.0.

@@ -785,7 +785,7 @@ function main(args: string[]): int {
         [Test]
         public void BitfieldShifts_RejectInvalidCountsAtRuntime()
         {
-            string[] counts = ["-1", "32", "2147483648", "-2147483649"];
+            string[] counts = ["-1", "32"];
             foreach (var count in counts)
             {
                 foreach (var op in new[] { "<<", ">>" })

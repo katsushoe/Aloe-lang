@@ -122,8 +122,8 @@ function main(args: string[]): int { var box=new Box(); return box.Value-one()-1
         => Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args: string[]): int { "+body+" }"));
 
     [Test]
-    public void WideIntegerLiteralRetainsRuntimeOperandRangeCheck()
-        => Assert.Throws<OverflowException>(()=>Run("function main(args: string[]): int { return 0-2147483648; }"));
+    public void WideIntegerLiteralIsRejectedAtCompileTime()
+        => Assert.Throws<AloeCompileException>(()=>Run("function main(args: string[]): int { return 0-2147483648; }"));
 
     private static long Run(string source)
     {
