@@ -66,19 +66,11 @@ public sealed partial class AloeCompiler
                     EmitIntConstant(0);
                     break;
                 case ExprType.Struct when _structs.TryGetValue(name!, out var signature) && !IsExceptionType(name!):
-                    // Direct WASM reads the fields of StructCreate from locals, as in a struct literal.
-                    var slots = new List<int>();
-                    foreach (var field in signature.Fields)
+                    EmitStructCreate(signature, field =>
                     {
                         if (field.Initializer != null) Emit(EnumOpcode.Call, field.Initializer.Index);
                         else EmitFirstValue(token, field.Type, field.ClassName, isElement: false);
-                        var temp = DeclareImplicitLocal($"$struct${_nextLocalSlot}", field.Type, field.ClassName);
-                        Emit(EnumOpcode.StoreLocal, temp.Slot);
-                        slots.Add(temp.Slot);
-                    }
-                    EmitValue(AloeValue.FromString(name!));
-                    foreach (var slot in slots) Emit(EnumOpcode.LoadLocal, slot);
-                    Emit(EnumOpcode.StructCreate, signature.Fields.Count);
+                    });
                     break;
                 case ExprType.Object when isElement: Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceInvalid); break;
                 default: throw Error(token, $"new T[n] has no first value for '{name}'; use an array literal.");

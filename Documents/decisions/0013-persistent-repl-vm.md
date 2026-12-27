@@ -27,3 +27,10 @@ No opcode, AloeBC encoding or heap representation changes. Reset discards the se
 ## Function values (2026-12-26)
 
 Lambdas (decision 0094) and struct comparison functions are compiled after `main`, so the body of synthesized `main` ends where the next function starts, not at the end of the code. A function value on the heap holds a function index, and recompiling with another declaration can move the functions. The REPL therefore names every function (a lambda by its position inside its own submission) and `AloeVm.ReplaceModule` moves the function values to the new indexes. A lambda written in a submitted expression, which is not kept in the program, cannot be called by a later submission. Tests: `Test_CompilerLib/AloeReplSessionTests.cs`.
+
+## Static state (2026-12-28)
+
+A program initializes the static state of its classes (decision 0069) at the start of `main`. In the REPL this broke the rule that `main` only grows at its end: a class with a static field, declared after another input, moved the instructions that had already run. The session then failed with "Stack empty." or silently ran earlier statements again. The REPL now tells the compiler (`AloeCompiler.StaticInitializationPlaces`, internal) to initialize the classes of each declaration before the statements submitted after it. The initializers run once, when the declaration is submitted, and cannot read the locals of the session. Programs compiled in any other way are unchanged.
+
+- Reject such a class and ask for `:reset`: rejected because the feature would stay missing.
+- Run the whole history again: rejected for the same reason as in Alternatives above.

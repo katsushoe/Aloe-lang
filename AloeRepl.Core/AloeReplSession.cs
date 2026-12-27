@@ -149,7 +149,7 @@ public sealed class AloeReplSession
             var managedStartBytes = System.GC.GetTotalMemory(false);
             var allocationStart = System.GC.GetTotalAllocatedBytes(false);
             var compileStarted = Stopwatch.GetTimestamp();
-            var module = new AloeCompiler().Compile(BuildProgram(candidateHistory, null, out var snippetLines));
+            var module = Compile(BuildProgram(candidateHistory, null, out var snippetLines, out var staticPlaces), staticPlaces);
             var compileMs = Stopwatch.GetElapsedTime(compileStarted).TotalMilliseconds;
             var allocationAfterCompile = System.GC.GetTotalAllocatedBytes(false);
             var bodyInstructionCount = GetMainBodyInstructionCount(module);
@@ -181,7 +181,7 @@ public sealed class AloeReplSession
             var managedStartBytes = System.GC.GetTotalMemory(false);
             var allocationStart = System.GC.GetTotalAllocatedBytes(false);
             var compileStarted = Stopwatch.GetTimestamp();
-            var module = new AloeCompiler().Compile(BuildProgram(_history, statement, out var snippetLines));
+            var module = Compile(BuildProgram(_history, statement, out var snippetLines, out var staticPlaces), staticPlaces);
             var compileMs = Stopwatch.GetElapsedTime(compileStarted).TotalMilliseconds;
             var allocationAfterCompile = System.GC.GetTotalAllocatedBytes(false);
             var fullOutput = RunIncremental(module, FunctionKeys(module, snippetLines), _executedInstructionCount, saveLocals: false,
@@ -460,35 +460,47 @@ public sealed class AloeReplSession
     }
 
 
+    private static Module Compile(string program, IReadOnlyList<(int DeclarationLine, int MainLine)> staticPlaces)
+        => new AloeCompiler { StaticInitializationPlaces = staticPlaces }.Compile(program);
+
+
     private string BuildProgram(IEnumerable<string> history, string? transientStatement)
-        => BuildProgram(history, transientStatement, out _);
+        => BuildProgram(history, transientStatement, out _, out _);
 
 
     /// <param name="snippetLines">The first line of each snippet in the program, in program order. A snippet of the
     /// history is identified by its number, a transient statement by a name that is never used again.</param>
+    /// <param name="staticPlaces">Where main initializes the static state of the classes of each declaration: before the
+    /// statements submitted after it, so that main only grows at its end.</param>
     private string BuildProgram(
         IEnumerable<string> history,
         string? transientStatement,
-        out List<(int Line, string Snippet)> snippetLines)
+        out List<(int Line, string Snippet)> snippetLines,
+        out List<(int DeclarationLine, int MainLine)> staticPlaces)
     {
         var snippets = history.Select((Text, Index) => (Text, Index)).ToArray();
         var sb = new StringBuilder();
         var lines = snippetLines = new List<(int Line, string Snippet)>();
 
-        void StartSnippet(string name)
+        int NextLine()
         {
             var line = 1;
             for (var i = 0; i < sb.Length; i++)
                 if (sb[i] == '\n') line++;
-            lines.Add((line, name));
+            return line;
         }
+
+
+        void StartSnippet(string name) => lines.Add((NextLine(), name));
 
 
         // Module declarations live at module scope even when they were entered
         // after ordinary REPL statements. Statements remain inside synthesized main.
         // Imports must precede every other declaration (decision 0058).
+        var declarations = new List<(int Line, int Index)>();
         foreach (var declaration in snippets.Where(s => IsModuleDeclaration(s.Text)).OrderBy(s => IsImport(s.Text) ? 0 : 1))
         {
+            declarations.Add((NextLine(), declaration.Index));
             StartSnippet($"{declaration.Index}");
             sb.AppendLine(declaration.Text);
             sb.AppendLine();
@@ -498,11 +510,21 @@ public sealed class AloeReplSession
         sb.AppendLine("function main(args: string[]): int {");
 
 
+        var statements = new List<(int Line, int Index)>();
         foreach (var statement in snippets.Where(s => !IsModuleDeclaration(s.Text)))
         {
+            statements.Add((NextLine(), statement.Index));
             StartSnippet($"{statement.Index}");
             AppendIndented(sb, statement.Text);
         }
+
+
+        var end = NextLine();
+        staticPlaces = declarations.Select(declaration => (declaration.Line, statements
+            .Where(statement => statement.Index > declaration.Index)
+            .Select(statement => statement.Line)
+            .DefaultIfEmpty(end)
+            .First())).ToList();
 
 
         if (!string.IsNullOrWhiteSpace(transientStatement))
