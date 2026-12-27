@@ -31,7 +31,7 @@ public sealed partial class AloeCompiler
 
     private static readonly string[] CodeKeywords =
         ["and", "as", "break", "catch", "const", "continue", "delete", "else", "false", "finally", "foreach", "guarded", "if", "ifnot", "in", "invalid", "is", "let", "lock",
-         "new", "not", "or", "own", "return", "swap", "this", "throw", "true", "try", "unbox", "var", "while", "with"];
+         "new", "not", "or", "own", "return", "super", "swap", "this", "throw", "true", "try", "unbox", "var", "while", "with"];
 
     private static readonly string[] ScalarTypes = ["bool", "boolean", "byte", "char", "decimal", "float", "int", "string"];
     private static readonly string[] OtherTypes = ["map", "object", "pipe", "Result", "Error", "ExceptionInfo"];

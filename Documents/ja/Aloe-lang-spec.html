@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="245">
-  <meta name="edit-date" content="2026-12-28T01:16:27+09:00">
+  <meta name="edit-version" content="246">
+  <meta name="edit-date" content="2026-12-28T02:04:04+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 245)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 246)</div>
 
 
 
@@ -155,8 +155,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 245<br>
-      edit-date: 2026-12-28T01:16:27+09:00</p>
+      edit-version: 246<br>
+      edit-date: 2026-12-28T02:04:04+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -277,11 +277,11 @@ function measure(point: Point): int { return point.sum(1); }</code></pre>
 delete  else  enum  extends  extern  false  field  finally  function
 guarded  if  implements  import  in  interface  is  let  lock  main
 method  namespace  new  not  or  own  owners  private  protected
-public  readonly  return  sealed  static  struct  switch  swap  task
+public  readonly  return  sealed  static  struct  super  switch  swap  task
 this  throw  trait  true  try  var  void  while  with
 </code></pre>
     <p>構文はないが、予約している語。名前に使えない。</p>
-<pre><code>abstract  async  case  do  for  null  super  throws  using
+<pre><code>abstract  async  case  do  for  null  throws  using
 yield
 </code></pre>
     <p>決まった場所だけで意味を持つ語。それ以外の場所では名前に使える。<code>unbox</code> と <code>invalid</code> は、名前にすると値として読めないので、使わないこと。</p>
@@ -1124,7 +1124,7 @@ var p = Point { y: 2 };   // xは初期化子の値
 </code></pre>
     <ul>
       <li>classとstructのインスタンスフィールド（readonlyのフィールドを含む）に <code>field 名前: 型 = 式;</code> を書ける。</li>
-      <li>class: 初期化子は各コンストラクタの本体より前に宣言順に評価する。継承では、基底の型から順に、その型の初期化子とコンストラクタを実行する。コンストラクタのないclassは <code>new</code> のときに評価する。この場合の <code>new C()</code> は、そのclassと、コンストラクタのない基底のclassのフィールドがすべて初期化子を持つ必要がある。</li>
+      <li>class: 初期化子は各コンストラクタの本体より前に宣言順に評価する。継承では、基底の型から順に、その型の初期化子とコンストラクタを実行する（<code>super</code> は7.3）。コンストラクタのないclassは <code>new</code> のときに評価する。この場合の <code>new C()</code> は、そのclassと、コンストラクタのない基底のclassのフィールドがすべて初期化子を持つ必要がある。</li>
       <li>struct: 初期化子はコンストラクタの本体より前に宣言順に評価し、そのフィールドは初期化済みとして扱う。struct literalでは初期化子を持つフィールドを省略できる。省略したフィールドの初期化子はliteralに書いた値のあとに宣言順に評価し、書いたフィールドの初期化子は評価しない。コンストラクタのないstructの <code>new S()</code> は、すべてのフィールドが初期化子を持つ必要がある。</li>
       <li>初期化子からは <code>this</code>、インスタンスのメンバー、コンストラクタの引数を参照できない。classの初期化子はその型のstaticのコードとして扱い、その型のstaticフィールドを直接参照できる。</li>
       <li>初期化子を持つreadonlyのフィールドにも、そのコンストラクタで <code>this.x</code> により代入し直せる。</li>
@@ -1376,6 +1376,26 @@ class Derived extends Base {
 sealed class FinalDerived extends Base {
 }
 </code></pre>
+    <p>基底クラスのコンストラクタは <code>super(引数);</code> で呼び出す（決定0122）。</p>
+<pre><code>class Shape {
+    field name: string;
+    construct(name: string) { this.name = name; }
+}
+class Circle extends Shape {
+    field radius: int;
+    construct(radius: int) {
+        super("circle");
+        this.radius = radius;
+    }
+}
+</code></pre>
+    <ul>
+      <li><code>super(引数);</code> は、派生クラスのコンストラクタの最初の文にだけ書ける。基底のコンストラクタに引数がある場合は必須で、ない場合は省略できる。省略すると、引数なしで呼び出す。</li>
+      <li>基底のコンストラクタに引数があるのに、派生クラスにコンストラクタがない場合や <code>super(引数);</code> がない場合は、コンパイルエラーとする。</li>
+      <li>引数では <code>this</code> とインスタンスのメンバーを使えない。コンストラクタの引数、関数、staticのメンバーは使える。</li>
+      <li>実行の順序: <code>super</code> の引数、基底の初期化子とコンストラクタ、このクラスのフィールドの初期化子、コンストラクタの残りの文。</li>
+      <li><code>super</code> で基底のメソッドやプロパティを呼び出すことはできない。</li>
+    </ul>
 
 
 

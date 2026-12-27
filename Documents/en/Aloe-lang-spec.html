@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="245">
-  <meta name="edit-date" content="2026-12-28T01:16:27+09:00">
+  <meta name="edit-version" content="246">
+  <meta name="edit-date" content="2026-12-28T02:04:04+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 245)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 246)</div>
 
 
 
@@ -153,8 +153,8 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 245<br>
-      edit-date: 2026-12-28T01:16:27+09:00</p>
+      edit-version: 246<br>
+      edit-date: 2026-12-28T02:04:04+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
       In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
@@ -264,11 +264,11 @@ function measure(point: Point): int { return point.sum(1); }</code></pre>
 delete  else  enum  extends  extern  false  field  finally  function
 guarded  if  implements  import  in  interface  is  let  lock  main
 method  namespace  new  not  or  own  owners  private  protected
-public  readonly  return  sealed  static  struct  switch  swap  task
+public  readonly  return  sealed  static  struct  super  switch  swap  task
 this  throw  trait  true  try  var  void  while  with
 </code></pre>
     <p>Reserved words without syntax. They cannot be names.</p>
-<pre><code>abstract  async  case  do  for  null  super  throws  using
+<pre><code>abstract  async  case  do  for  null  throws  using
 yield
 </code></pre>
     <p>Words with a meaning only in certain places. They can be names elsewhere. Do not use <code>unbox</code> and <code>invalid</code> as names: such a variable cannot be read.</p>
@@ -949,7 +949,7 @@ var p = Point { y: 2 };   // x comes from its initializer
 </code></pre>
     <ul>
       <li><code>field name: Type = expression;</code> is allowed on class and struct instance fields, readonly fields included.</li>
-      <li>Class: the initializers run in declaration order before each constructor body. With inheritance, each type from the root runs its initializers and then its constructor. A class without a constructor runs them at <code>new</code>; <code>new C()</code> then needs every field of the class, and of each base class without a constructor, to have an initializer.</li>
+      <li>Class: the initializers run in declaration order before each constructor body. With inheritance, each type from the root runs its initializers and then its constructor (<code>super</code>: 7.3). A class without a constructor runs them at <code>new</code>; <code>new C()</code> then needs every field of the class, and of each base class without a constructor, to have an initializer.</li>
       <li>Struct: the initializers run in declaration order before the constructor body, and those fields count as initialized. A struct literal may omit fields that have initializers; the omitted fields' initializers run after the literal's written values, in declaration order, and the initializers of written fields do not run. <code>new S()</code> on a struct without a constructor needs an initializer on every field.</li>
       <li>An initializer cannot use <code>this</code>, instance members or constructor parameters. A class initializer is static code of its class and may use that class's static fields directly.</li>
       <li>A readonly field with an initializer may be assigned again through <code>this.x</code> in its constructor.</li>
@@ -1201,6 +1201,26 @@ class Derived extends Base {
 sealed class FinalDerived extends Base {
 }
 </code></pre>
+    <p><code>super(arguments);</code> calls the constructor of the base class (decision 0122).</p>
+<pre><code>class Shape {
+    field name: string;
+    construct(name: string) { this.name = name; }
+}
+class Circle extends Shape {
+    field radius: int;
+    construct(radius: int) {
+        super("circle");
+        this.radius = radius;
+    }
+}
+</code></pre>
+    <ul>
+      <li><code>super(arguments);</code> can be written only as the first statement of the constructor of a derived class. It is required when the base constructor has parameters. Otherwise it may be left out, and the base constructor is called without arguments.</li>
+      <li>A derived class without a constructor, or without <code>super(arguments);</code>, is a compile error when the base constructor has parameters.</li>
+      <li>The arguments cannot use <code>this</code> or instance members. They can use the constructor parameters, functions and static members.</li>
+      <li>Order: the arguments of <code>super</code>, the initializers and the constructor of the base class, the field initializers of this class, the remaining statements of the constructor.</li>
+      <li><code>super</code> cannot call methods or properties of the base class.</li>
+    </ul>
 
 
 
