@@ -409,7 +409,7 @@ function main(args: string[]): int {
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(types + " function main(args: string[]): int { var value = " + expression + "; return 0; }"), expression);
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("struct S { field x: int; } function main(args: string[]): int { var s = new S(); return 0; }"));
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("struct S { construct() { } } function main(args: string[]): int { var s = new S(); return 0; }")); // decision 0091 (13c-1)
-        Assert.Throws<VmException>(() => Run("struct S { field x: int; construct(x: int) { this.x = x; } } function main(args: string[]): int { var s = new S(2147483648); return 0; }"));
+        Assert.Throws<AloeCompileException>(() => Run("struct S { field x: int; construct(x: int) { this.x = x; } } function main(args: string[]): int { var s = new S(2147483648); return 0; }"));
     }
 
     [TestCase("if (true) { this.x = 1; } else { }", 1)]

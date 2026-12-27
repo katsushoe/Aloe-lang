@@ -424,7 +424,7 @@ print(x);
     </p>
     <ul>
       <li><code>bool</code> / <code>boolean</code> - boolean value.</li>
-      <li><code>int</code> / <code>integer</code> - signed integer.</li>
+      <li><code>int</code> / <code>integer</code> - signed integer. The range is int32 (-2147483648 to 2147483647); an integer literal outside it is a compile error.</li>
       <li><code>float</code> - floating point number.</li>
       <li><code>decimal</code> - high precision decimal number.</li>
       <li><code>string</code> - string (internally Unicode).</li>
@@ -966,6 +966,7 @@ const AppName: string = "Aloe VM";
     <ul>
       <li><code>field</code> ... normal field.</li>
       <li><code>readonly field</code> ... assignable only inside the constructor; read-only afterward.</li>
+      <li>A field without an initializer must be initialized by the constructor. In a class, every path on which the constructor returns normally must have assigned each field of a value, pipe or function type; otherwise it is a compile error (decision 0115). Assignments only inside a loop body do not count. When the constructor uses a method or setter of the same class, the fields these assign count as assigned. An unassigned reference field is an invalid reference.</li>
       <li><strong>A class variable member cannot be public.</strong> A <code>public field</code> is a compile error.</li>
       <li>A class member variable is private state owned by the Object itself and cannot be read or written directly by another Object.</li>
       <li>State exposed outside the class is provided through a <code>public property</code>.</li>

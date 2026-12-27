@@ -26,12 +26,11 @@ public sealed partial class Aloe2WasmTests
     }
 
     [Test]
-    public void SubtractionWideLiteralRetainsVmAndWasmRangeFailure()
+    public void SubtractionWideLiteralIsRejectedAtCompileTime()
     {
-        var module=AloeBcCodec.Read(AloeBcCodec.Write(new AloeCompiler().CompileForWasm(
-            "function main(args: string[]): int { return 0-2147483648; }")));
-        Assert.Throws<OverflowException>(()=>RunVm(module));
-        Assert.That(RunWasm(new[]{module}),Is.EqualTo(new[]{"trap"}));
+        var error=Assert.Throws<AloeCompileException>(()=>new AloeCompiler().CompileForWasm(
+            "function main(args: string[]): int { return 0-2147483648; }"));
+        Assert.That(error!.Message,Does.Contain("outside the int range"));
     }
 
     [TestCase("int", "41")]
@@ -509,13 +508,17 @@ function main(args: string[]): int {
     [Test]
     public void IntegerBitwise_SourceInvalidOperandsAndCountsFailInVmAndWasm()
     {
-        var expressions = new List<string> { "~2147483648", "~-2147483649" };
+        var expressions = new List<string>();
+        var wideLiterals = new List<string> { "~2147483648", "~-2147483649" };
         foreach (var value in new[] { "2147483648", "-2147483649" })
         foreach (var op in new[] { "&", "|", "^", "<<", ">>" })
         {
-            expressions.Add(value + " " + op + " 1");
-            expressions.Add("1 " + op + " " + value);
+            wideLiterals.Add(value + " " + op + " 1");
+            wideLiterals.Add("1 " + op + " " + value);
         }
+        foreach (var expr in wideLiterals)
+            Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileForWasm(
+                "function main(args: string[]): int { return " + expr + "; }"), expr);
         foreach (var count in new[] { "-1", "32" })
         foreach (var op in new[] { "<<", ">>" }) expressions.Add("1 " + op + " " + count);
         var modules = expressions.Select(expr => AloeBcCodec.Read(AloeBcCodec.Write(new AloeCompiler().CompileForWasm(

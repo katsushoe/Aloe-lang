@@ -434,7 +434,7 @@ print(x);
     </p>
     <ul>
       <li><code>bool</code> / <code>boolean</code> - 真偽値。</li>
-      <li><code>int</code> / <code>integer</code> - 符号付き整数。</li>
+      <li><code>int</code> / <code>integer</code> - 符号付き整数。範囲は int32（-2147483648 ～ 2147483647）で、範囲外の整数リテラルはコンパイルエラー。</li>
       <li><code>float</code> - 浮動小数点数。</li>
       <li><code>decimal</code> - 高精度 10 進数。</li>
       <li><code>string</code> - 文字列（値型。2.3.1 参照）。</li>
@@ -1172,6 +1172,7 @@ const AppName: string = "Aloe VM";
       <li>class の状態を外部へ公開する場合は <code>public property</code> を使用する。</li>
       <li>struct は値型であり、本章の Object ownership / CallBuffer 規則は class instance に適用する。</li>
       <li>フィールド初期化を省略した場合は、コンストラクタで必ず初期化されなければならない（未初期化は許可しない）。</li>
+      <li>class では、値型・pipe・関数型のフィールドが、コンストラクタが正常に終わるすべての経路で代入されていなければコンパイルエラーとする（決定0115）。ループの本体の中だけの代入は数えない。コンストラクタが同じ class のメソッドか setter を使う場合は、それらが代入するフィールドを代入済みとみなす。代入していない参照のフィールドは無効な参照になる。</li>
     </ul>
 <div class="note" id="readonly-scalar-class-field-subset">classのscalar readonly field（2026-11-04）: <code>readonly field name: T;</code> はint・bool/boolean・byte・char・float・decimal・stringのインスタンスfieldに対応する。宣言元classのconstructor内の<code>this.name = expression;</code>だけ代入でき、constructor内の複数回代入は許可する。method・constructorの補助method・getter・継承元fieldに対する派生constructor・<code>with</code>経由の書き込みは拒否する。読み取りには既存の可視性・getter規則を適用する。参照型・コレクション・pipe・enum・struct・staticのreadonly fieldと、method・property・constructorへのreadonly指定は未対応。field初期化式はこの時点では未対応で（決定0075で追加。下記参照）、classの確実な初期化の検査・深い不変性・runtimeによる書き込み禁止は追加しない。従来はreadonlyを受け付けても保持していなかったが、今回から代入を検査する。<a href="../decisions/0042-readonly-scalar-class-fields.md">決定0042</a>を参照。</div>
 <div class="note" id="readonly-class-field-types">採用0048のclass readonly field（2026-11-10）：既存のenum・struct・pipe以外のheap参照型を、先行する7種類のscalar型へ追加します。readonlyのfield自体の代入・delete・消費unboxは、宣言元constructorのthis.fieldだけに許可し、constructor内の複数回代入を維持します。method・getter・setter・派生constructor・withからの置換や無効化は拒否します。コピーした参照は通常の別名で、そのローカル変数のdelete/unboxはfieldを消しません。参照先のobjectやcollectionの内容は変更でき、structのコピーの変更は保存値へ反映しません。class内structの入れ子代入構文・field初期値・初期化や非nullの保証・structのreadonly field・static状態・pipe・直接WASMは追加しません。既存runtime・GC・opcodeの動作は維持します。決定0048を参照してください。</div>

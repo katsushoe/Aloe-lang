@@ -294,6 +294,7 @@ namespace Aloe.CompilerLib
                     _finallyBodies.Clear();
                     _controlDepth = 0;
                     _currentFunction = function;
+                    BeginClassConstructor(function);
                     _catchDepth = function.IsErrorHandler ? 1 : 0;
                     _scopes.Clear();
                     _symbolScopes.Clear();
@@ -362,7 +363,10 @@ namespace Aloe.CompilerLib
                     if (function.ReturnType == ExprType.Void)
                     {
                         if (bodyCanFallThrough)
+                        {
+                            RequireClassFieldsInitialized(_tokens[function.BodyEnd]);
                             Emit(EnumOpcode.Return);
+                        }
                     }
                     else if (function.IsStructSetter)
                     {
@@ -1749,6 +1753,7 @@ namespace Aloe.CompilerLib
                         ParseStructSetterReturn();
                         return false;
                     }
+                    if (_interfaceFlowReachable) RequireClassFieldsInitialized(Current);
                     ParseReturn();
                     return false;
                 }
@@ -1786,6 +1791,7 @@ namespace Aloe.CompilerLib
                     RequireAssignable(member, field.Type, actualType, field.ClassName, _lastExpressionClassName);
                     Expect(TokenKind.Semicolon);
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectFieldSet);
+                    if (_thisWithSlots.Contains(context.InstanceSlot.Value)) MarkClassFieldInitialized(field.Name);
                     return true;
                 }
 
@@ -1995,7 +2001,10 @@ namespace Aloe.CompilerLib
                 var contexts = new List<WithContext>();
                 while (true)
                 {
+                    var targetsThis = Current.Lexeme == "this" && IsWithTargetDelimiter(1);
                     contexts.Add(ParseWithTarget());
+                    if (targetsThis && contexts[^1].InstanceSlot is int thisSlot)
+                        _thisWithSlots.Add(thisSlot);
                     if (!Check(TokenKind.Comma))
                         break;
                     Advance();
@@ -2173,6 +2182,7 @@ namespace Aloe.CompilerLib
                 RequireAssignable(fieldToken, field.Type, actualType, field.ClassName, actualClassName);
                 Expect(TokenKind.Semicolon);
                 Emit(EnumOpcode.Syscall, (int)(_classes[function.DeclaringClass].IsTask ? EnumSyscall.TaskFieldSet : EnumSyscall.ObjectFieldSet));
+                MarkClassFieldInitialized(field.Name);
             }
 
 
@@ -2280,7 +2290,7 @@ namespace Aloe.CompilerLib
                 var conditionCanBeTrue = (conditionOutcomes & ConditionEvaluation.True) != 0;
                 var conditionCanBeFalse = (conditionOutcomes & ConditionEvaluation.False) != 0;
                 Expect(TokenKind.RParen);
-                var constructorEntry = _constructingStruct == null ? null : CaptureConstructorInitialization();
+                var constructorEntry = !TracksConstructorFields ? null : CaptureConstructorInitialization();
 
                 var interfaceEntry = CaptureInterfaceFlowState();
                 var interfaceNarrowings = GetConditionInterfaceNarrowings(conditionStart, conditionEnd, conditionWrites);
@@ -2362,7 +2372,7 @@ namespace Aloe.CompilerLib
                 _controlDepth++;
                 var tryInstruction = EmitPlaceholder(EnumOpcode.TryBegin);
                 var interfaceEntry = CaptureInterfaceFlowState();
-                var constructorEntry = _constructingStruct == null ? null : CaptureConstructorInitialization();
+                var constructorEntry = !TracksConstructorFields ? null : CaptureConstructorInitialization();
                 var tryBodyOpen = _position;
                 var tryBodyClose = FindInterfaceFlowGroupEnd(tryBodyOpen, TokenKind.LBrace, TokenKind.RBrace);
                 var tryMayThrow = !CanProveTryRangeHasNoExceptionalEdges(tryBodyOpen + 1, tryBodyClose - 1);
@@ -2565,7 +2575,7 @@ namespace Aloe.CompilerLib
 
             private Dictionary<int, LocalInfo> ParseForeachCore()
             {
-                var constructorEntry = _constructingStruct == null ? null : CaptureConstructorInitialization();
+                var constructorEntry = !TracksConstructorFields ? null : CaptureConstructorInitialization();
                 Advance(); // foreach
                 Expect(TokenKind.LParen);
                 var itemName = Expect(TokenKind.Identifier);
@@ -2986,7 +2996,7 @@ namespace Aloe.CompilerLib
                 var interfaceEntry = CaptureLoopInterfaceFlowState();
                 if (preserveFirstIterationFacts)
                     RestoreInterfaceFlowState(preLoopInterfaceState);
-                var constructorEntry = _constructingStruct == null ? null : CaptureConstructorInitialization();
+                var constructorEntry = !TracksConstructorFields ? null : CaptureConstructorInitialization();
                 Advance(); // while
                 Expect(TokenKind.LParen);
                 var conditionStart = _position;
@@ -4015,7 +4025,7 @@ namespace Aloe.CompilerLib
                     var token = Advance();
                     Emit(
                         EnumOpcode.PushConst,
-                        AddConstant(AloeValue.FromInt(ParseInteger(token))));
+                        AddConstant(AloeValue.FromInt(ParseInt32Literal(token))));
                     _lastExpressionClassName = null;
                     return ExprType.Int;
                 }
@@ -4968,7 +4978,9 @@ namespace Aloe.CompilerLib
                 if (!IsNumericType(left, right))
                     throw Error(
                         op,
-                        $"Operator '{op.Lexeme}' requires compatible numeric operands; decimal and float cannot be mixed.");
+                        IsNumericType(left) && IsNumericType(right)
+                            ? $"Operator '{op.Lexeme}' requires compatible numeric operands; decimal and float cannot be mixed."
+                            : $"Operator '{op.Lexeme}' requires numeric operands, found {FormatType(left)} and {FormatType(right)}.");
             }
 
 
@@ -5024,22 +5036,45 @@ namespace Aloe.CompilerLib
                 var text = token.Lexeme;
                 var negative = text.StartsWith("-", StringComparison.Ordinal);
                 var unsigned = negative ? text[1..] : text;
-                long value;
+                ulong magnitude;
 
 
-                if (unsigned.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                    value = Convert.ToInt64(unsigned[2..], 16);
-                else if (unsigned.StartsWith("0b", StringComparison.OrdinalIgnoreCase))
-                    value = Convert.ToInt64(unsigned[2..], 2);
-                else
-                    value = long.Parse(
-                        unsigned,
-                        NumberStyles.None,
-                        CultureInfo.InvariantCulture);
+                try
+                {
+                    // Unsigned parsing keeps 0xFFFFFFFFFFFFFFFF from wrapping to -1.
+                    if (unsigned.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                        magnitude = Convert.ToUInt64(unsigned[2..], 16);
+                    else if (unsigned.StartsWith("0b", StringComparison.OrdinalIgnoreCase))
+                        magnitude = Convert.ToUInt64(unsigned[2..], 2);
+                    else
+                        magnitude = ulong.Parse(
+                            unsigned,
+                            NumberStyles.None,
+                            CultureInfo.InvariantCulture);
+                }
+                catch (OverflowException)
+                {
+                    throw IntegerLiteralOutOfRange(token);
+                }
 
 
-                return negative ? -value : value;
+                if (magnitude > long.MaxValue)
+                    throw IntegerLiteralOutOfRange(token);
+                return negative ? -(long)magnitude : (long)magnitude;
             }
+
+
+            private static long ParseInt32Literal(AloeToken token)
+            {
+                var value = ParseInteger(token);
+                if (value is < int.MinValue or > int.MaxValue)
+                    throw IntegerLiteralOutOfRange(token);
+                return value;
+            }
+
+
+            private static AloeCompileException IntegerLiteralOutOfRange(AloeToken token)
+                => Error(token, $"Integer literal '{token.Lexeme}' is outside the int range (-2147483648 to 2147483647).");
 
 
             private static string ParseString(AloeToken token)

@@ -176,7 +176,7 @@ function main(args: string[]): int {
     private const string Account = """
 class Account {
     guarded field balance: int;
-    field note: int;
+    field note: int = 0;
     construct() { this.balance = 100; }
     guarded method take(amount: int): void { this.balance = this.balance - amount; }
     private method safeTake(amount: int): void { lock (this) { this.take(amount); } }

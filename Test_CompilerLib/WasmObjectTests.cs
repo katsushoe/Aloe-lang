@@ -97,7 +97,7 @@ trait Greeter with Named { public method greet(): void { print(this.label()); } 
 class Player with Greeter { private method name(): string { return "player"; } }
 class Other with Greeter { private method name(): string { return "other"; } }
 function hello(value: Greeter): void { value.greet(); }
-class Empty { field s: string; construct() { } public property S: string { get { return this.s; } } }
+class Empty { field s: string; construct() { this.init(false); } private method init(set: bool): void { if (set) { this.s = ""; } } public property S: string { get { return this.s; } } }
 function areaOf(s: Shape): int { return s.area(); }
 function lockedValue(n: Node): int { lock (n) { return n.V + 1; } }
 function main(args: string[]): int { {{body}} return 42; }

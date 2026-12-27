@@ -85,7 +85,9 @@ public sealed partial class AloeCompiler
             // The exceptional path retains the generated catch context until rethrow.
             // It has its own lexical finally copy, never the normal-transfer dispatcher.
             var faultTarget = _code.Count;
+            var constructorState = !TracksConstructorFields ? null : CaptureConstructorInitialization();
             EmitFinallyBody(clause.Value.Open);
+            if (constructorState != null) RestoreConstructorInitialization(constructorState);
             Emit(EnumOpcode.Rethrow);
             Emit(EnumOpcode.CatchEnd);
             var table = _code.Count;

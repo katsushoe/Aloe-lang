@@ -65,10 +65,7 @@ result = { output, value, exports: Object.keys(instance.exports) };
 
     [TestCase("var v=[1]; print(v[1]);")]
     [TestCase("var v=[1]; print(v[-1]);")]
-    [TestCase("var v=[1]; print(v[4294967296]);")]
     [TestCase("var v=[\"a\"]; v[1]=\"b\";")]
-    [TestCase("var v=[1]; v[0]=2147483648;")]
-    [TestCase("var v=[1,2147483648];")]
     [TestCase("let v: float[]=[]; print(v[0]);")]
     public void InvalidArrayAccessFailsInVmAndTrapsInDirectWasm(string body)
     {
