@@ -35,13 +35,13 @@ Acceptance requires ICE validation and isolated Windows Installer tests for firs
 
 As of 2026-10-21, ICE/static validation and the designated disposable VM's GUI install, missing-file repair, major upgrade, downgrade rejection, uninstall and sentinel-presence checks have passed. These observations do not establish content hashes, installer exit codes/logs, registry cleanup, effective standard-user ACLs or override precedence. `Installer/Test-MsiLifecycle.ps1` collects payload hashes, targeted registration cleanup and optional pre-existing machine-value preservation. `Installer/Test-MsiUserAccess.ps1` separately checks true standard-user access and optional Windows user environment composition; it does not create accounts or change ACLs. Both default to a plan.
 
-On 2026-12-27 the `0.1.0` MSI built from commit `68cf7f7` (SHA-256 `da0e61e3b23b08efa3e819f136988d19d2f8c80b24ffc823adbeb4c8fa78458b`) passed the remaining items in three clean Windows Sandbox runs without .NET and without drive E:
+On 2026-12-27 the `0.1.0` MSI built from commit `829f11a` (SHA-256 `94ab73905675e667c9150b8de7b5e766874d9d47afbdd83fc2838c7fc02371fc`) passed the remaining items in three clean Windows Sandbox runs without .NET and without drive E:
 
-- Lifecycle: install, repair, upgrade to a `0.1.1` test build, downgrade rejection (exit code 1603) and uninstall, with payload hashes, registration cleanup and preserved `logs`/`data` files.
+- Lifecycle: install, repair, upgrade to a `0.1.1` test build with `0.1.1.0` file versions, downgrade rejection (exit code 1603) and uninstall, with payload hashes, registration cleanup and preserved `logs`/`data` files.
 - Existing machine `ALOE_INSTALL_ROOT`: the same lifecycle left the value unchanged.
 - Standard user: creating, changing and deleting files works in `logs` and `data`, creating files in `bin` and `config` is denied, and a per-user `ALOE_INSTALL_ROOT` takes precedence.
 
-In each run the installed `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` were executed successfully. `AloeSample.exe` was only checked for presence. The acceptance holds for this MSI; a rebuilt release candidate needs its own run.
+In each run the installed `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` were executed successfully. `AloeSample.exe` was only checked for presence. The acceptance holds for this MSI; a rebuilt release candidate needs its own run. It was published the same day, not code-signed, as [release `v0.1.0`](https://github.com/katsushoe/Aloe-lang/releases/tag/v0.1.0); the downloaded file has the same SHA-256. Earlier builds of `0.1.0` (`68cf7f7`, `123bde9`) passed the same runs but were not published.
 
 ## Installed configuration (2026-12-27)
 
@@ -49,4 +49,4 @@ The MSI installs `aloec.json`, `aloevm.json` and `aloe2wasm.json` from the repos
 
 ## File versions (2026-12-27)
 
-The executables and DLLs of Aloe carry the product version (`0.1.0.0` for `0.1.0`), and `ALOE_VERSION` returns the same version. The builds before this change, including the MSI of `68cf7f7` above, had the SDK default `1.0.0`. Windows Installer compares file versions in an upgrade, so publishing `1.0.0.0` and correcting it later would lower the file versions between releases. `AloeVersion` in `Directory.Build.props` holds the version; `BuildMsi.ps1` passes the MSI version to it, `Test-MsiArtifact.ps1` checks the files in the MSI, and a unit test compares `AloeVersion` with the default version of the installer project. The `Version` property stays unset because the lock files record it for project references.
+The executables and DLLs of Aloe carry the product version (`0.1.0.0` for `0.1.0`), and `ALOE_VERSION` returns the same version. The builds before this change had the SDK default `1.0.0`. Windows Installer compares file versions in an upgrade, so publishing `1.0.0.0` and correcting it later would lower the file versions between releases. `AloeVersion` in `Directory.Build.props` holds the version; `BuildMsi.ps1` passes the MSI version to it, `Test-MsiArtifact.ps1` checks the files in the MSI, and a unit test compares `AloeVersion` with the default version of the installer project. The `Version` property stays unset because the lock files record it for project references.
