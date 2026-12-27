@@ -34,6 +34,7 @@ public sealed class AloeFormatterTests
     [TestCase("print(3|>twice|>sub( 1 ));", "print(3 |> twice |> sub(1));")]
     [TestCase("import a.b . *;", "import a.b.*;")]
     [TestCase("var x=value as C ifnot throw;", "var x = value as C ifnot throw;")]
+    [TestCase("{let x:int=1;{print(x);}} {}try{}catch(e){}", "{ let x: int = 1; { print(x); } } {} try {} catch (e) {}")]
     [TestCase("f(/* one */1,2/* two */);", "f(/* one */1, 2/* two */);")]
     public void SpacesInALine(string source, string expected) => Assert.That(Format(source), Is.EqualTo(expected + "\n"));
 

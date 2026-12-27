@@ -98,6 +98,9 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     [TestCase("input = 2147483647 + 1;")]
     [TestCase("input = input + 1;")]
     [TestCase("input = boxed;")]
+    [TestCase("{ input = boxed; }")]
+    [TestCase("{ value = new Plain(); }")]
+    [TestCase("try { input = 1 / 0; } catch (e) { value = new Plain(); }")]
     public void ThrowingOrUnknownIntAssignment_KeepsCatchEdge(string body)
     {
         var source = Program("int", "1", body, "value = new Plain();", "value.emit();");
@@ -106,6 +109,8 @@ public sealed class InterfacePrimitiveAssignmentFlowTests
     }
 
     [TestCase("try { } catch { value = new Plain(); }")]
+    [TestCase("{ input = 1 + 2; }")]
+    [TestCase("{ { let value: int = 1; } }")]
     [TestCase("try { input = 1 + 2; } catch { value = new Plain(); }")]
     [TestCase("try { if(flag) { input = 2; } } catch { value = new Plain(); }")]
     [TestCase("try { try { input = 3; } catch { value = new Plain(); } } catch { value = new Plain(); }")]

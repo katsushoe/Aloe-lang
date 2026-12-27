@@ -4,6 +4,9 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- `catch (e)` catches every exception and names it, like `catch (e: Exception)`. A name that starts with an uppercase letter or names a type is still a type (decision 0119).
+- `{ ... }` can stand alone as a statement and has its own scope (decision 0119).
+- `with (ClassName)` reads and writes static properties: `.Count = .Count + 1;` (decision 0119).
 - `using` is a reserved word and cannot be a name any more (decision 0118). It has no syntax yet.
 - Unary `-` and `+` accept every numeric expression: `-x`, `-(a + b)`, `3 * -f(1)`, `ifnot -1` (decision 0117). Only literals such as `-5` had a sign before.
 - Integer literals outside the `int` range (-2147483648 to 2147483647) are compile errors. They were accepted before and failed later or kept a value `int` cannot have.

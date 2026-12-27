@@ -1614,6 +1614,8 @@ namespace Aloe.CompilerLib
                 }
                 if (Current.Lexeme == "with")
                     return ParseTypeWith();
+                if (Check(TokenKind.LBrace))
+                    return ParseBlock(); // decision 0119
 
                 if (Current.Lexeme == "this" && Peek(1).Kind == TokenKind.Dot &&
                     Peek(2).Kind == TokenKind.Identifier && Peek(3).Kind == TokenKind.LParen &&
@@ -1763,8 +1765,15 @@ namespace Aloe.CompilerLib
                 {
                     Advance();
                     var member = Expect(TokenKind.Identifier);
-                    if (!TryResolveTypeWithMember(member.Lexeme, out var context) || context.InstanceSlot == null)
+                    if (!TryResolveTypeWithMember(member.Lexeme, out var context))
                         throw Error(member, "Field assignment requires an instance with context.");
+                    if (context.InstanceSlot == null)
+                    {
+                        if (FindWithStaticProperty(context, member) is not { } staticProperty)
+                            throw Error(member, "Field assignment requires an instance with context.");
+                        ParseStaticPropertyAssignment(_classes[context.TypeName], staticProperty);
+                        return true;
+                    }
                     if (_structs.ContainsKey(context.TypeName))
                     {
                         ParseStructFieldAssignment(new LocalInfo(context.InstanceSlot.Value, ExprType.Struct, context.TypeName), member);
@@ -2414,24 +2423,33 @@ namespace Aloe.CompilerLib
                     {
                         Advance();
                         var typeToken = Expect(TokenKind.Identifier);
-                        if (Check(TokenKind.Colon))
+                        var typeName = typeToken.Lexeme;
+                        if (Check(TokenKind.RParen) && IsCatchBindingName(typeName))
+                        {
+                            // catch (e) is catch (e: Exception) (decision 0119)
+                            catchBinding = typeToken;
+                            typeName = "Exception";
+                        }
+                        else if (Check(TokenKind.Colon))
                         {
                             catchBinding = typeToken;
-                            if (typeToken.Lexeme == "this") throw Error(typeToken, "Catch binding cannot be named this.");
                             Advance();
                             typeToken = Expect(TokenKind.Identifier);
+                            typeName = typeToken.Lexeme;
                         }
-                        if (TryGetDeclaredExceptionCatch(typeToken.Lexeme, out var declared))
+                        if (catchBinding?.Lexeme == "this") throw Error(catchBinding, "Catch binding cannot be named this.");
+                        if (TryGetDeclaredExceptionCatch(typeName, out var declared))
                         {
                             declaredCatch = declared;
                             AloeExceptionTypes.TryResolve(declared.BuiltinRoot, out exceptionType);
                         }
-                        else if (!AloeExceptionTypes.TryResolve(typeToken.Lexeme, out exceptionType))
-                            throw Error(typeToken, $"Unknown or unsupported exception type '{typeToken.Lexeme}'.");
+                        else if (!AloeExceptionTypes.TryResolve(typeName, out exceptionType))
+                            throw Error(typeToken, $"Unknown or unsupported exception type '{typeName}'." + (catchBinding != null ? "" :
+                                " A name that starts with an uppercase letter or names a type is read as a type; to name the caught exception, write catch (e) or catch (e: Exception)."));
                         if (Check(TokenKind.RParen)) Advance();
                         else throw Error(Current, "Expected ')' after exception type.");
                         exceptionTypeOperand = AddConstant(AloeValue.FromString(
-                            declaredCatch == null ? typeToken.Lexeme : "exception:" + typeToken.Lexeme)) + 1;
+                            declaredCatch == null ? typeName : "exception:" + typeName)) + 1;
                     }
                     else
                     {
@@ -3950,8 +3968,10 @@ namespace Aloe.CompilerLib
                     RecordMember(dotEnumName.TypeName, memberToken);
                     if (dotEnumName.InstanceSlot is int instanceSlot)
                         return ParseWithInstanceRead(dotEnumName.TypeName, instanceSlot, memberToken);
+                    if (FindWithStaticProperty(dotEnumName, memberToken) is { } staticProperty)
+                        return EmitStaticPropertyRead(_classes[dotEnumName.TypeName], staticProperty);
                     if (!_enumMembers.TryGetValue(dotEnumName.TypeName, out var members))
-                        throw Error(memberToken, $"Class member '{dotEnumName.TypeName}.{memberToken.Lexeme}' cannot be used as a value in type-based with; only public static method statements are supported.");
+                        throw Error(memberToken, $"Class member '{dotEnumName.TypeName}.{memberToken.Lexeme}' cannot be used as a value in type-based with; only public static properties and static method statements are supported.");
                     var dotEnumValue = members[memberToken.Lexeme];
                     Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromInt(dotEnumValue)));
                     _lastExpressionClassName = dotEnumName.TypeName;
@@ -4506,7 +4526,8 @@ namespace Aloe.CompilerLib
                         var hasMember = candidate.InstanceSlot == null &&
                             _enumMembers.TryGetValue(candidate.TypeName, out var members) && members.ContainsKey(memberName);
                         if (!enumOnly && _classes.TryGetValue(candidate.TypeName, out var classInfo))
-                            hasMember = (candidate.InstanceSlot == null && classInfo.SynchronousStaticMethods.Any(method => method.Name == memberName)) ||
+                            hasMember = (candidate.InstanceSlot == null && (classInfo.SynchronousStaticMethods.Any(method => method.Name == memberName) ||
+                                    classInfo.StaticProperties.Any(property => property.Name == memberName))) ||
                                 FindMethod(candidate.TypeName, memberName) != null ||
                                 FindField(candidate.TypeName, memberName) != null ||
                                 FindProperty(candidate.TypeName, memberName) != null;
