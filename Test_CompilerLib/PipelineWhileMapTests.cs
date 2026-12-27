@@ -157,6 +157,10 @@ function main(args: string[]): int {
             Is.EqualTo("4\n4\n4\n"));
 
     [Test]
+    public void Map_UnaryPlusKeepsTheValue()
+        => Assert.That(Run(Pipeline("byte", "int", "|: map (+. - -.)", "to_byte(200)", "to_byte(1)")), Is.EqualTo("400\n2\n"));
+
+    [Test]
     public void Map_IntegerOverflowAndZeroDivision_AreRuntimeErrors()
     {
         Assert.Throws<OverflowException>(() => Run(Pipeline("int", "int", "|: map (. * 2)", "2147483647")));

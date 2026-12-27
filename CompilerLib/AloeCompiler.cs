@@ -3622,6 +3622,7 @@ namespace Aloe.CompilerLib
             private ExprType ParseUnary()
             {
                 if (Current.Lexeme == "unbox") return ParseConsumingUnbox();
+                if (Check(TokenKind.Minus) || Check(TokenKind.Plus)) return ParseSign();
                 if (Check(TokenKind.Tilde))
                 {
                     var op = Advance();

@@ -194,6 +194,7 @@ function main(args: string[]): int {
         yield return new TestCaseData(StagePipeline("string", "string", "|: map (\"LINE: \" + .)", "\"a\"", "\"b\"")).SetName("WasmStage_MapString");
         yield return new TestCaseData(StagePipeline("int", "bool", "|: map (. % 2 == 0)", "1", "2", "3")).SetName("WasmStage_MapBool");
         yield return new TestCaseData(StagePipeline("int", "int", "|: map (-(. - 10) / 3 + . % 4)", "1", "7", "-5")).SetName("WasmStage_MapArithmetic");
+        yield return new TestCaseData(StagePipeline("byte", "int", "|: map (+. - -.)", "to_byte(200)", "to_byte(1)")).SetName("WasmStage_MapUnarySigns");
         yield return new TestCaseData(StagePipeline("float", "float", "|: (. > 1.5) |: map (. * 2.0)", "1.0", "2.5", "4.0")).SetName("WasmStage_FloatStages");
         yield return new TestCaseData(StagePipeline("int", "decimal", "|: map (. * 1.5:d)", "2", "3")).SetName("WasmStage_MapDecimal");
         yield return new TestCaseData(StageStructs).SetName("WasmStage_StructFieldsAcrossStages");

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="240">
-  <meta name="edit-date" content="2026-12-27T17:14:01+09:00">
+  <meta name="edit-version" content="241">
+  <meta name="edit-date" content="2026-12-27T19:04:48+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 240)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 241)</div>
 
 
 
@@ -153,8 +153,8 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 240<br>
-      edit-date: 2026-12-27T17:14:01+09:00</p>
+      edit-version: 241<br>
+      edit-date: 2026-12-27T19:04:48+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
       In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
@@ -1821,7 +1821,7 @@ let i3: int = o as int ifnot throw;  // on failure throw InvalidCastException (s
     <p>Combinations that the types do not allow are compile errors.</p>
     <ul>
       <li>Arithmetic: <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>. A mix of <code>int</code> and <code>float</code> becomes <code>float</code>; a mix of <code>decimal</code> and <code>int</code> becomes <code>decimal</code>.</li>
-      <li>Unary: <code>-x</code>, <code>+x</code>, <code>~x</code> (int), <code>not x</code>. <strong>Not implemented</strong>: <code>-</code> before a variable or an expression, and <code>+</code> (a literal such as <code>-5</code> works; write <code>0 - x</code> otherwise).</li>
+      <li>Unary: <code>-x</code>, <code>+x</code>, <code>~x</code> (int), <code>not x</code>. <code>-x</code> is <code>0 - x</code> and <code>+x</code> is <code>0 + x</code>, so a <code>byte</code> operand gives an <code>int</code>. Negating <code>-2147483648</code> throws <code>OverflowException</code> (decision 0117).</li>
       <li>Comparison: <code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></li>
       <li>Logical: <code>and</code>, <code>or</code> (short-circuit)</li>
       <li>Bitwise (int / bitfield enum): <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code></li>
