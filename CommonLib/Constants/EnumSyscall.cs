@@ -247,6 +247,16 @@ namespace Aloe.CommonLib.Constants
         /// becomes an object. Only code compiled for direct WASM uses it; there the array is wrapped in a record whose
         /// element 0 is that name, so print and the casts see the array's type. The VM keeps the reference unchanged.</summary>
         ArrayToObject = 91,
+        /// <summary>Decision 0120: pop a string and push Integer.Parse(s), an int. A string that is not a number raises
+        /// FormatException, a number outside int32 raises OverflowException.</summary>
+        IntegerParse = 92,
+        /// <summary>Decision 0120: pop a string and push Byte.Parse(s), a byte; a sign is not accepted.</summary>
+        ByteParse = 93,
+        /// <summary>Decision 0120: pop a string and push Float.Parse(s), the nearest binary32 (ties to even). A result that
+        /// is not finite, or a nonzero number that would become zero, raises OverflowException.</summary>
+        FloatParse = 94,
+        /// <summary>Decision 0120: pop a string and push Decimal.Parse(s), rounded half to even to the decimal's digits.</summary>
+        DecimalParse = 95,
 
         // 将来拡張:
         // WriteStderr = 2,

@@ -27,6 +27,7 @@ public sealed class AloeFormatterTests
     [TestCase("let p=Point{y:2,x:1};", "let p = Point { y: 2, x: 1 };")]
     [TestCase("class C{}class D extends C{}", "class C {} class D extends C {}")]
     [TestCase("function f(a:C{}):C{}{}", "function f(a: C{}): C{}{}")] // "C{}" is a set type: the spaces before "{}" stay as written
+    [TestCase("internal const A:int=1;const B:int = -A+2 ;", "internal const A: int = 1; const B: int = -A + 2;")]
     [TestCase("class C {field n:int=1;construct( n:int ){this . n=n;}}", "class C { field n: int = 1; construct(n: int) { this.n = n; } }")]
     [TestCase("with(c){.x=.x+1;delete .y;let v:int=unbox .z;}", "with (c) { .x = .x + 1; delete .y; let v: int = unbox .z; }")]
     [TestCase("source|:(.>2)|:while(.<3)|:map(.)|filter( F )|out;", "source |: (. > 2) |: while (. < 3) |: map(.) | filter(F) | out;")]

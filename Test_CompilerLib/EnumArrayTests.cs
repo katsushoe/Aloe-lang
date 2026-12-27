@@ -153,7 +153,7 @@ function main(args: string[]): int {
         valid.Push(array); valid.InvokeSyscall(EnumSyscall.ArrayLength);
         Assert.That(valid.Pop().AsInt, Is.EqualTo(1));
         valid.Push(array); valid.Push(AloeValue.FromInt(1));
-        Assert.Throws<VmException>(() => valid.InvokeSyscall(EnumSyscall.ArrayGet));
+        Assert.Throws<IndexOutOfRangeException>(() => valid.InvokeSyscall(EnumSyscall.ArrayGet));
     }
 
     private static AloeVm CreateVm(Module? module = null)

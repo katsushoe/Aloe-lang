@@ -216,6 +216,11 @@ public sealed partial class AloeCompiler
                 return Literal("int", value.ToString(CultureInfo.InvariantCulture));
             }
 
+            className = null;
+            type = ExprType.Void;
+            if (TryParseStageConstant(ref type) is { } constant)
+                return constant;
+
             var negative = false;
             if (Check(TokenKind.Minus) && Peek(1).Kind is TokenKind.IntegerLiteral or TokenKind.FloatLiteral or TokenKind.DecimalLiteral)
             {

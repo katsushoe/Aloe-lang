@@ -52,6 +52,17 @@ public sealed class AloeCompletionTests
 
     private string InMain(string code) => Names(Types.Replace("§1", "") + "\nfunction main(args: string[]): int {\n" + code + "\n    return 0;\n}\n");
 
+    [Test]
+    public void TopLevelConstants_AreOfferedAlsoInAnotherInitializer()
+    {
+        var item = Complete("const Limit: int = 3;\nconst Broken: int = Limit +;\nfunction main(args: string[]): int { let near: int = 1; print(§); return 0; }")
+            .ToLookup(item => item.Name);
+        Assert.That(item["Limit"].Single(), Is.EqualTo(new AloeCompletion(AloeCompletionGroup.Declaration, AloeSymbolKind.Constant, "Limit", "const Limit: int")));
+        Assert.That(item["near"].Count(), Is.EqualTo(1));
+        Assert.That(Names("const Limit: int = 3;\nconst Next: int = §;\n").Split(' '), Does.Contain("Limit"));
+        Assert.That(Names("§").Split(' '), Does.Contain("const"));
+    }
+
     [TestCase("let d: Dog = new Dog(); d.§", "Name run speak")]
     [TestCase("let d: Dog = new Dog(); d.§\n    let next: int = 1;", "Name run speak")]
     [TestCase("let d: Dog = new Dog(); d.sp§eak();", "Name run speak")]
@@ -78,6 +89,9 @@ public sealed class AloeCompletionTests
     [TestCase("let p = pipe<int>.§", "create")]
     [TestCase("let p: pipe<int> = pipe<int>.create(); p.§", "close write")]
     [TestCase("let b: Integer = new Integer(1); print(b.§);", "ToInt")]
+    [TestCase("print(Integer.§);", "Parse")]
+    [TestCase("print(Decimal.§(\"1\"));", "Parse")]
+    [TestCase("print(String.§);", "")]
     [TestCase("try { print(1); } catch (e: Exception) { print(e.§); }", "Message TypeName")]
     [TestCase("GC.§", "debug finish require")]
     [TestCase("let s: string = \"a\"; print(s.§);", "")]

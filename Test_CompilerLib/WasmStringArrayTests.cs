@@ -70,7 +70,7 @@ result = { output, value, exports: Object.keys(instance.exports) };
     public void InvalidArrayAccessFailsInVmAndTrapsInDirectWasm(string body)
     {
         var source = Program(body);
-        Assert.Throws<VmException>(() => QuietVm(new AloeCompiler().Compile(source)).RunFromEntryPoint());
+        Assert.Throws<IndexOutOfRangeException>(() => QuietVm(new AloeCompiler().Compile(source)).RunFromEntryPoint());
         using var actual = RunNode(new AloeCompiler().CompileForWasm(source), Host);
         Assert.That(actual.RootElement.GetProperty("value").GetString(), Is.EqualTo("trap"));
     }

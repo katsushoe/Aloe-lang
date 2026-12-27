@@ -198,7 +198,7 @@ function main(args: string[]): int {
         var copy = valid.Pop().AsStruct.WithField(0, AloeValue.FromInt(42));
         Assert.That(copy.GetField(0).AsInt, Is.EqualTo(42));
         Assert.That(point.AsStruct.GetField(0).AsInt, Is.EqualTo(1));
-        valid.Push(array); valid.Push(AloeValue.FromInt(1)); Assert.Throws<VmException>(() => valid.InvokeSyscall(EnumSyscall.ArrayGet));
+        valid.Push(array); valid.Push(AloeValue.FromInt(1)); Assert.Throws<IndexOutOfRangeException>(() => valid.InvokeSyscall(EnumSyscall.ArrayGet));
         valid.Heap.SetField(array.AsObjectId, 0, other);
         valid.Push(array); valid.Push(AloeValue.FromInt(0)); Assert.Throws<VmException>(() => valid.InvokeSyscall(EnumSyscall.ArrayGet));
     }

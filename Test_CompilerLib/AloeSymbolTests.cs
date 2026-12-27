@@ -104,6 +104,24 @@ public sealed class AloeSymbolTests
     }
 
     [Test]
+    public void TopLevelConstantsAreFoundFromEveryFile()
+    {
+        var found = Resolve(true,
+            ("main.aloe", """
+                import app.<limit>Limit;
+                const <next:>Next: int = <limit>Limit + 1;
+                function main(args: string[]): int {
+                    print(<next>Next + <limit>Limit);
+                    let <local:>Next: int = 1;
+                    return <local>Next;
+                }
+                """),
+            ("app/limit.aloe", "namespace app;\nconst <limit:>Limit: int = 3;\n"));
+        Assert.That(found["limit"], Is.EqualTo("const Limit: int"));
+        Assert.That(found["next"], Is.EqualTo("const Next: int"));
+    }
+
+    [Test]
     public void LambdasSeeTheVariablesAround()
     {
         var found = Resolve(true, ("main.aloe", """

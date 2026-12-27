@@ -38,7 +38,7 @@ public sealed partial class AloeWasmCompiler
            // decision 0097 item 5: decimal elements of arrays, Lists, Sets and Maps
            s_collections?.Any(c => c.Element == EnumValueKind.Decimal || c.Value == EnumValueKind.Decimal) == true ||
            module.Code.Any(i => IsSyscall(i, EnumSyscall.ArrayGet) && i.Operand1 == (int)EnumValueKind.Decimal) ||
-           module.Code.Any(i => IsSyscall(i, EnumSyscall.NumericToDecimal)) ||
+           module.Code.Any(i => IsSyscall(i, EnumSyscall.NumericToDecimal) || IsSyscall(i, EnumSyscall.DecimalParse)) ||
            // decision 0093 part 3: decimal values in pipeline stage schemas
            UsesPipes(module) && module.Constants.Any(c => c.Kind == EnumValueKind.String && c.AsString.Contains("\"decimal\"", StringComparison.Ordinal));
 

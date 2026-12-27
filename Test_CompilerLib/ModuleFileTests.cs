@@ -64,6 +64,33 @@ function main(args: string[]): int {
     }
 
     [Test]
+    public void TopLevelConstants_FollowTheRulesOfOtherDeclarations()
+    {
+        using var project = new Project();
+        project.Write("app/util/limits.aloe", """
+namespace app.util;
+import app.model.Base;
+const Limit: int = Base * 2;
+internal const Hidden: int = 1;
+function limit(): int { const Sum: int = Limit + Hidden; return Sum; }
+""");
+        project.Write("app/model/base.aloe", "namespace app.model;\nimport app.util.Limit;\nconst Base: int = 21;\nconst Next: int = Limit + 1;\n");
+        var entry = project.Write("main.aloe", """
+import app.util.Limit;
+import app.util.Limit as Max;
+import app.model.*;
+const Hidden: int = 5;
+function main(args: string[]): int {
+    print(Limit); print(Max); print(Base); print(app.model.Next); print(Hidden); print(app.util.limit());
+    let m: map<int/int> = [Limit: Base];
+    print(m[42]);
+    return 0;
+}
+""");
+        Assert.That(Run(entry), Is.EqualTo("42\n42\n21\n43\n5\n43\n21\n"));
+    }
+
+    [Test]
     public void FullyQualifiedName_LoadsTheNamespaceWithoutImport()
     {
         using var project = new Project();

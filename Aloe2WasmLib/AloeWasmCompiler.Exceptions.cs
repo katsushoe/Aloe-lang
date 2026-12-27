@@ -24,7 +24,7 @@ public sealed partial class AloeWasmCompiler
     private static readonly Failure ModuloByZero = new("ZeroDivisionException", "Modulo by zero.");
     private static readonly Failure BitwiseOperand = new("VmException", "Bitwise opcode requires signed int32 operands.");
     private static readonly Failure ShiftCount = new("VmException", "Bitfield shift count must be from 0 to 31.");
-    private static readonly Failure ArrayIndex = new("VmException", "Array index must be an int within 0..Length-1.");
+    private static readonly Failure ArrayIndex = new("IndexOutOfRangeException", "Array index must be an int within 0..Length-1.");
     private static readonly Failure ArrayElement = new("VmException", "Array element must match its declared element type and range.");
 
     /// <summary>The GC types and helper functions a module needs.</summary>
@@ -55,6 +55,8 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateCollectionHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesDecimals(module)) // decision 0091 (13c-3): decimals use the exception layout and one more GC type
                 layout = layout with { GcTypes = layout.GcTypes + 1, Helpers = layout.Helpers.Concat(CreateDecimalHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesParse(module)) // decision 0120: Parse uses the exception layout, and Decimal.Parse the decimal helpers
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateParseHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesTasks(module)) // decision 0090: Tasks use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateTaskHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesResults(module)) // decision 0093 part 3: Result<T> records carry a marker
@@ -140,6 +142,9 @@ public sealed partial class AloeWasmCompiler
         /// <summary>The first decimal helper (decision 0091, 13c-3), relative to the first helper, or -1.</summary>
         public int Decimals { get; set; } = -1;
 
+        /// <summary>The first helper of Integer.Parse and the others (decision 0120), relative to the first helper, or -1.</summary>
+        public int Parse { get; set; } = -1;
+
         /// <summary>The pipe scheduler (decision 0093), or null.</summary>
         public PipeContext? Pipes { get; set; }
 
@@ -184,7 +189,7 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesExceptions(Module module)
         => module.Code.Any(i => i.Opcode is EnumOpcode.TryBegin or EnumOpcode.StructCreate || IsSyscall(i, EnumSyscall.ExceptionThrow)) ||
            module.Functions.Any(f => f.ReturnType == EnumValueKind.Struct || f.LocalTypes.Contains(EnumValueKind.Struct)) ||
-           UsesObjects(module) || UsesCollections(module) || UsesDecimals(module) || UsesPipes(module) || UsesErrorHandler(module);
+           UsesObjects(module) || UsesCollections(module) || UsesDecimals(module) || UsesPipes(module) || UsesErrorHandler(module) || UsesParse(module);
 
     private static bool IsSyscall(Instruction instruction, EnumSyscall syscall)
         => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 == (int)syscall;

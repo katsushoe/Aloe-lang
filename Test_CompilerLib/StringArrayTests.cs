@@ -130,7 +130,7 @@ function main(args: string[]): int {
         valid.Push(array); valid.Push(AloeValue.FromInt(0)); valid.InvokeSyscall(EnumSyscall.ArrayGet);
         Assert.That(valid.Pop().AsString, Is.EqualTo("日本語😀"));
         valid.Push(array); valid.Push(AloeValue.FromInt(1));
-        Assert.Throws<VmException>(() => valid.InvokeSyscall(EnumSyscall.ArrayGet));
+        Assert.Throws<IndexOutOfRangeException>(() => valid.InvokeSyscall(EnumSyscall.ArrayGet));
         valid.Heap.SetField(array.AsObjectId, 0, AloeValue.FromInt(1));
         valid.Push(array); valid.Push(AloeValue.FromInt(0));
         Assert.Throws<VmException>(() => valid.InvokeSyscall(EnumSyscall.ArrayGet));

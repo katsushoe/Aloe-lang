@@ -243,7 +243,7 @@ public sealed partial class AloeWasmCompiler
             var usesFloat = function.ParameterTypes.Contains(EnumValueKind.Float) || function.LocalTypes.Contains(EnumValueKind.Float) ||
                 function.ReturnType == EnumValueKind.Float || module.Code.Skip(function.EntryIp).Take(
                     (functionIndex + 1 < module.Functions.Count ? module.Functions[functionIndex + 1].EntryIp : module.Code.Count) - function.EntryIp)
-                    .Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 is (int)EnumSyscall.NumericToFloat or (int)EnumSyscall.ArrayGet or (int)EnumSyscall.MapGet or (int)EnumSyscall.MapKeyAt ||
+                    .Any(i => i.Opcode == EnumOpcode.Syscall && i.Operand0 is (int)EnumSyscall.NumericToFloat or (int)EnumSyscall.FloatParse or (int)EnumSyscall.ArrayGet or (int)EnumSyscall.MapGet or (int)EnumSyscall.MapKeyAt ||
                         MayProduceFloat(i) || // object fields, statics and calls (decision 0089)
                         i.Opcode == EnumOpcode.StructGet && i.Operand1 == (int)EnumValueKind.Float ||
                         i.Opcode == EnumOpcode.PushConst && (uint)i.Operand0 < (uint)module.Constants.Count && module.Constants[i.Operand0].Kind == EnumValueKind.Float ||
@@ -587,6 +587,7 @@ public sealed partial class AloeWasmCompiler
                         EmitNumericConversion(s, stack, (EnumSyscall)ins.Operand0, function.LocalTypes.Count);
                         break;
                     }
+                    if (TryEmitParse(s, (EnumSyscall)ins.Operand0, stack)) break; // decision 0120
                     if (TryEmitCollectionSyscall(s, (EnumSyscall)ins.Operand0, stack)) break; // decision 0091 (13c-2)
                     if (TryEmitArraySyscall(s, module, ins, stack, firstHelper)) break;
                     if (ins.Operand0 == (int)EnumSyscall.LogWrite)

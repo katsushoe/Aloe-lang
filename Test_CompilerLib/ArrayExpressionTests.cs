@@ -88,7 +88,7 @@ function main(args: string[]): int {
         foreach (var statement in statements)
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + "function main(args: string[]): int { " + statement + " return 0; }"), statement);
         foreach (var expression in new[] { "values()[-1]", "values()[1]" })
-            Assert.Throws<VmException>(() => Run(declarations + "function main(args: string[]): int { return " + expression + "; }"), expression);
+            Assert.Throws<IndexOutOfRangeException>(() => Run(declarations + "function main(args: string[]): int { return " + expression + "; }"), expression);
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(declarations + "function main(args: string[]): int { return values()[0]; }"));
     }
 

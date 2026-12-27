@@ -120,10 +120,10 @@ function main(args: string[]): int {
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("struct S { field values: int[]; } function main(args: string[]): int { return 0; }"));
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var values = [1]; return values[0]; }"));
         foreach (var statement in new[] { "return values[-1];", "return values[1];" })
-            Assert.Throws<VmException>(() => Run("function main(args: string[]): int { var values = [1]; " + statement + " }"), statement);
+            Assert.Throws<IndexOutOfRangeException>(() => Run("function main(args: string[]): int { var values = [1]; " + statement + " }"), statement);
         foreach (var statement in new[] { "values[2147483648] = 2;", "values[0] = 2147483648;", "values = [2147483648];" })
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args: string[]): int { var values = [1]; " + statement + " return 0; }"), statement);
-        Assert.Throws<VmException>(() => Run("function main(args: string[]): int { let values: int[] = []; return values[0]; }"));
+        Assert.Throws<IndexOutOfRangeException>(() => Run("function main(args: string[]): int { let values: int[] = []; return values[0]; }"));
     }
 
     [Test]
@@ -150,7 +150,7 @@ function main(args: string[]): int {
         vm.Push(AloeValue.FromString("int[]")); vm.Push(AloeValue.FromInt(0)); vm.InvokeSyscall(EnumSyscall.ArrayCreate);
         var empty = vm.Pop();
         vm.Push(empty); vm.Push(AloeValue.FromInt(0));
-        Assert.Throws<VmException>(() => vm.InvokeSyscall(EnumSyscall.ArrayGet));
+        Assert.Throws<IndexOutOfRangeException>(() => vm.InvokeSyscall(EnumSyscall.ArrayGet));
         vm.ValueStack.Clear();
         var obj = AloeValue.FromObject(vm.Heap.Allocate(ReadOnlySpan<byte>.Empty, typeName: "Other"));
         vm.Push(obj);

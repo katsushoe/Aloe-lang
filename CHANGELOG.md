@@ -4,6 +4,9 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- `const Name: Type = value;` can stand at the top level of a file. The value is computed at compile time from literals, other constants and operators, and `import` and `internal` work as for functions (decision 0121).
+- `Integer.Parse`, `Byte.Parse`, `Float.Parse` and `Decimal.Parse` turn a string into a number. They throw `FormatException` or `OverflowException` (decision 0120).
+- An array or list index out of range throws `IndexOutOfRangeException`, and reading a missing map key throws `KeyNotFoundException` (decision 0120). Both were `VmException` before: a `catch (VmException)` for them must be changed.
 - `catch (e)` catches every exception and names it, like `catch (e: Exception)`. A name that starts with an uppercase letter or names a type is still a type (decision 0119).
 - `{ ... }` can stand alone as a statement and has its own scope (decision 0119).
 - `with (ClassName)` reads and writes static properties: `.Count = .Count + 1;` (decision 0119).

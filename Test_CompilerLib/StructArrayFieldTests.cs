@@ -130,7 +130,7 @@ function main(args: string[]): int {
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("struct Point { field x: int; } class Box { field values: Point[]; construct(values: Point[]) { this.values = values; } public property X: int { get { this.values[0].x = 42; return 0; } } } function main(args: string[]): int { return 0; }"));
         Assert.Throws<VmException>(() => Run("struct Point { field x: int; } function mutate(values: Point[]): int { values[0].x = 42; return 0; } class Box { field values: Point[]; construct(values: Point[]) { this.values = values; } public property X: int { get { return mutate(this.values); } } } function main(args: string[]): int { var box = new Box([Point { x: 1 }]); return box.X; }"));
         var output = new StringBuilder();
-        Assert.Throws<VmException>(() => Run("struct Point { field x: int; } function value(): int { print(99); return 42; } function main(args: string[]): int { var values = [Point { x: 1 }]; values[1].x = value(); return 0; }", (_, line) => output.AppendLine(line)));
+        Assert.Throws<IndexOutOfRangeException>(() => Run("struct Point { field x: int; } function value(): int { print(99); return 42; } function main(args: string[]): int { var values = [Point { x: 1 }]; values[1].x = value(); return 0; }", (_, line) => output.AppendLine(line)));
         Assert.That(output.Length, Is.EqualTo(0));
     }
 

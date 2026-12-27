@@ -1460,6 +1460,12 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.NumericToDecimal:
                     Push(AloeNumericConversion.Convert(syscallId, Pop()));
                     break;
+                case EnumSyscall.IntegerParse:
+                case EnumSyscall.ByteParse:
+                case EnumSyscall.FloatParse:
+                case EnumSyscall.DecimalParse:
+                    Push(AloeNumericParse.Parse(syscallId, Pop())); // decision 0120
+                    break;
                 case EnumSyscall.LockEnter:
                     EnterLock(_callStack.Peek());
                     break;

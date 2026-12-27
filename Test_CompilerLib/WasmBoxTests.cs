@@ -22,7 +22,7 @@ function named(value: Integer): Integer { return value; }
     [TestCase("var n: Node; try { print(n.V); } catch (e: InvalidReferenceException) { print(e.Message); }", TestName = "WasmBox_InvalidUse")]
     [TestCase("let nodes: Node[] = [new Node(1), new Node(2)]; nodes[1] = new Node(5); var total = 0; foreach (n in nodes) { total = total + n.V; } print(total); print(nodes.Length);", TestName = "WasmBox_ObjectArray")]
     [TestCase("let values: object[] = [42, \"Aloe\", true]; let first: int = values[0]; print(first); print(values[1] as string); print(values[2] as bool);", TestName = "WasmBox_ObjectElementArray")]
-    [TestCase("let nodes: Node[] = [new Node(1), new Node(2)]; delete nodes[0]; print(nodes[0] == invalid); try { print(nodes[0].V); } catch (e: InvalidReferenceException) { print(e.TypeName); } try { print(nodes[2].V); } catch (e: VmException) { print(e.Message); }", TestName = "WasmBox_ObjectArrayInvalidate")]
+    [TestCase("let nodes: Node[] = [new Node(1), new Node(2)]; delete nodes[0]; print(nodes[0] == invalid); try { print(nodes[0].V); } catch (e: InvalidReferenceException) { print(e.TypeName); } try { print(nodes[2].V); } catch (e: IndexOutOfRangeException) { print(e.Message); }", TestName = "WasmBox_ObjectArrayInvalidate")]
     [TestCase("let boxes: Integer[] = [new Integer(3), new Integer(4)]; print(boxes[1].ToInt());", TestName = "WasmBox_NamedBoxArray")]
     public void BoxesMatchInVmAndDirectWasm(string body)
         => AssertTaskParity(BoxTypes + "function main(args: string[]): int { " + body + " return 0; }");

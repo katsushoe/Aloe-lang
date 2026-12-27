@@ -387,7 +387,7 @@ internal sealed class LanguageServer
             {
                 AloeSymbolKind.Method => 2, AloeSymbolKind.Function or AloeSymbolKind.Filter => 3, AloeSymbolKind.Constructor => 4,
                 AloeSymbolKind.Field => 5, AloeSymbolKind.Variable => 6, AloeSymbolKind.Interface or AloeSymbolKind.Trait => 8,
-                AloeSymbolKind.Property => 10, AloeSymbolKind.Enum => 13, AloeSymbolKind.EnumMember => 20, AloeSymbolKind.Struct => 22,
+                AloeSymbolKind.Property => 10, AloeSymbolKind.Enum => 13, AloeSymbolKind.EnumMember => 20, AloeSymbolKind.Constant => 21, AloeSymbolKind.Struct => 22,
                 null => 14, _ => 7 // keyword; class, task, exception
             },
             ["sortText"] = $"{(int)item.Group}{item.Name}"
@@ -418,7 +418,7 @@ internal sealed class LanguageServer
             {
                 AloeSymbolKind.Method => 6, AloeSymbolKind.Property => 7, AloeSymbolKind.Field => 8, AloeSymbolKind.Constructor => 9,
                 AloeSymbolKind.Enum => 10, AloeSymbolKind.Interface or AloeSymbolKind.Trait => 11, AloeSymbolKind.Function or AloeSymbolKind.Filter => 12,
-                AloeSymbolKind.Variable => 13, AloeSymbolKind.EnumMember => 22, AloeSymbolKind.Struct => 23, _ => 5 // class, task, exception
+                AloeSymbolKind.Variable => 13, AloeSymbolKind.Constant => 14, AloeSymbolKind.EnumMember => 22, AloeSymbolKind.Struct => 23, _ => 5 // class, task, exception
             },
             ["range"] = Range(symbol.Line - 1, symbol.Column - 1, symbol.EndLine - 1, symbol.EndColumn - 1),
             ["selectionRange"] = Range(symbol.NameLine - 1, symbol.NameColumn - 1, symbol.NameLine - 1, symbol.NameColumn - 1 + symbol.Name.Length),

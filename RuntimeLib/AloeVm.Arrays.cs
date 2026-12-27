@@ -46,8 +46,9 @@ public sealed partial class AloeVm
             return;
         }
         var accessLength = entry.FieldCount;
-        if (!index.IsInt || index.AsInt < 0 || index.AsInt >= accessLength)
-            throw new VmException("Array index must be an int within 0..Length-1.");
+        if (!index.IsInt) throw new VmException("Array index must be an int.");
+        if (index.AsInt < 0 || index.AsInt >= accessLength)
+            throw new IndexOutOfRangeException("Array index must be an int within 0..Length-1.");
         if (id == EnumSyscall.ArrayGet)
         {
             lock (Heap.SyncRoot)
@@ -89,8 +90,9 @@ public sealed partial class AloeVm
             return;
         }
 
-        if (!operand.IsInt || operand.AsInt < 0 || operand.AsInt >= entry.FieldCount)
-            throw new VmException("List.RemoveAt index must be within 0..Length-1.");
+        if (!operand.IsInt) throw new VmException("List.RemoveAt index must be an int.");
+        if (operand.AsInt < 0 || operand.AsInt >= entry.FieldCount)
+            throw new IndexOutOfRangeException("List.RemoveAt index must be within 0..Length-1.");
         var removedIndex = (int)operand.AsInt;
         var next = new AloeValue[entry.FieldCount - 1];
         for (int source = 0, target = 0; source < entry.FieldCount; source++)
