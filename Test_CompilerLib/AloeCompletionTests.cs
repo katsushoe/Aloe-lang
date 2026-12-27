@@ -94,6 +94,7 @@ public sealed class AloeCompletionTests
     [TestCase("print(String.§);", "")]
     [TestCase("try { print(1); } catch (e: Exception) { print(e.§); }", "Message TypeName")]
     [TestCase("GC.§", "debug finish require")]
+    [TestCase("Array.§", "fill")]
     [TestCase("let s: string = \"a\"; print(s.§);", "")]
     [TestCase("print(missing.§);", "")]
     [TestCase("// d.§", "")]

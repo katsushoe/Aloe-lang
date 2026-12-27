@@ -28,6 +28,7 @@ public sealed class AloeFormatterTests
     [TestCase("class C{}class D extends C{}", "class C {} class D extends C {}")]
     [TestCase("function f(a:C{}):C{}{}", "function f(a: C{}): C{}{}")] // "C{}" is a set type: the spaces before "{}" stay as written
     [TestCase("internal const A:int=1;const B:int = -A+2 ;", "internal const A: int = 1; const B: int = -A + 2;")]
+    [TestCase("function f(): void { var a=new  int [ 3 ] [ ];Array . fill(a,b) ; }", "function f(): void { var a = new int[3][]; Array.fill(a, b); }")]
     [TestCase("class C extends B {construct( n:int ){super (n,1) ;}}", "class C extends B { construct(n: int) { super(n, 1); } }")]
     [TestCase("class C {field n:int=1;construct( n:int ){this . n=n;}}", "class C { field n: int = 1; construct(n: int) { this.n = n; } }")]
     [TestCase("with(c){.x=.x+1;delete .y;let v:int=unbox .z;}", "with (c) { .x = .x + 1; delete .y; let v: int = unbox .z; }")]

@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="edit-version" content="75" />
-  <meta name="edit-date" content="2026-12-27T23:57:57+09:00" />
+  <meta name="edit-version" content="76" />
+  <meta name="edit-date" content="2026-12-28T02:48:04+09:00" />
   <title>AloeVM 仕様書（ドラフト）</title>
   <style>
     * { box-sizing: border-box; }
@@ -1338,6 +1338,7 @@ Section:
       <p id="type-name-text"><strong>型名の文字列（決定0097、2026-12-18）。</strong> <code>Syscall TypeNameText</code>（90）は、型名の文字列と、参照またはstructの値を取り出し、<code>print</code> が表示する文字列を積みます。無効な参照は <code>null</code>、型名が空でなければその型名、空ならヒープのObjectの実行時の型名をソースの書き方に直したもの（<code>box:int</code> は <code>int</code>）です。コンパイラは <code>Syscall Print</code> の前に出します。</p>
       <p id="array-to-object"><strong>配列からobjectへ（<a href="../decisions/0104-wasm-arrays-in-object-and-boundary.md">決定0104</a>、2026-12-22）。</strong> <code>Syscall ArrayToObject</code>（91）は、文字列（<code>array:</code> と配列の実行時の型名）を取り出し、その下の配列を <code>object</code> として残します。直接WASM向けにコンパイルしたコードだけが含みます。コンパイラは配列を <code>object</code> に入れる所で出し、直接WASMは配列をその名前のレコードで包みます。VMは参照をそのまま使います。</p>
       <p id="numeric-parse"><strong>文字列から数値へ（<a href="../decisions/0120-standard-exceptions-and-parse.md">決定0120</a>）。</strong> <code>Syscall IntegerParse</code>（92）、<code>ByteParse</code>（93）、<code>FloatParse</code>（94）、<code>DecimalParse</code>（95）は、文字列を取り出し、変換した int・byte・float・decimal を積みます。書式と例外は言語仕様の2.4.2のとおりです。文字列以外の値では <code>VmException</code> になります。</p>
+      <p id="array-new-fill"><strong>配列の作成と一括設定（<a href="../decisions/0123-new-array-and-fill.md">決定0123</a>）。</strong> <code>Syscall ArrayNew</code>（96）は、配列の実行時の型名、長さ、全要素の最初の値を順に取り出し、新しい配列を積みます。参照型の要素の値はnull（無効な参照）です。長さが0〜16,777,216の範囲外なら <code>ArgumentException</code> です。<code>Syscall ArrayFill</code>（97）は、値と配列を取り出し、全要素をその値にします。配列以外、要素の型に合わない値、プロパティの問い合わせ中の書き込みは <code>VmException</code> です。</p>
       <p id="function-values-vm"><strong>関数の値（決定0094、第1段、2026-12-16）。</strong> 関数の値は、型名が <code>&lt;function&gt;</code> のヒープの Object です。フィールド0が関数番号、残りのフィールドがラムダが取り込んだ値です。コンパイラは <code>ObjectAllocate</code> と <code>ObjectFieldSet</code> で作ります。<code>Syscall FunctionValueCall</code>（88）は、引数の数・引数・関数の値を取り出し、取り込んだ値・引数の順に並べて、<code>CALL</code> 命令と同じく関数を呼びます。無効な関数の値、引数の数の誤り、関数の値でない Object は VmException です。ラムダは、取り込んだ値を先頭の引数に持つ普通の関数です。GC はほかの Object と同じくフィールドをたどります。第2段（guarded 関数型）：guarded ラムダは型名 <code>&lt;guarded-function&gt;</code> の Object で、引数0が <code>this</code> の関数です。<code>Syscall FunctionValueCallWithOwner</code>（89）は、引数の数・引数・関数の値・持ち主を取り出します。guarded 関数の値には持ち主・取り込んだ値・引数の順に渡し、<code>&lt;function&gt;</code> の値は持ち主を使いません。guarded 関数の値を <code>FunctionValueCall</code> で呼ぶと VmException です。第3段（直接WASM、2026-12-17）：直接WASM向けのコードだけ、両方の syscall の operand 1 に、呼び出しの型の文字列（例：<code>Int,String-&gt;Bool</code>）の定数番号に1を足した値を入れます。VM は使いません。</p>
 
 

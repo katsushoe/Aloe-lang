@@ -290,6 +290,8 @@ public sealed partial class AloeCompiler
                 BuiltInMember(AloeSymbolKind.Property, "debug", "debug: bool", "GC"), BuiltInMember(AloeSymbolKind.Method, "finish", "finish()", "GC"),
                 BuiltInMember(AloeSymbolKind.Method, "require", "require()", "GC")
             ];
+        if (before?.Lexeme == "Array" && request?.Receivers.Count is null or 0 && source[position - 3].Kind != TokenKind.Dot) // decision 0123
+            return [BuiltInMember(AloeSymbolKind.Method, "fill", "fill(array: T[], value: T)", "Array")];
         if (before?.Lexeme == "Result" && request?.Receivers.Count is null or 0 && source[position - 3].Kind != TokenKind.Dot)
             return [BuiltInMember(AloeSymbolKind.Method, "Err", "Err(error: Error)", "Result"), BuiltInMember(AloeSymbolKind.Method, "Ok", "Ok(value: T)", "Result")];
         if (request != null && parser != null)
@@ -396,7 +398,7 @@ public sealed partial class AloeCompiler
         if (onlyTypes) return result;
         result.AddRange(HostIntrinsicCatalog.All.Select(item => new AloeCompletion(AloeCompletionGroup.BuiltIn, AloeSymbolKind.Function, item.Name,
             $"{item.Name}({string.Join(", ", item.ParameterTypes.Select(type => type.ToString().ToLowerInvariant()))}): {item.ReturnType.ToString().ToLowerInvariant()}")));
-        result.AddRange(Words(AloeCompletionGroup.BuiltIn, SourceConstants.Append("GC")));
+        result.AddRange(Words(AloeCompletionGroup.BuiltIn, SourceConstants.Append("GC").Append("Array")));
         result.AddRange(Words(AloeCompletionGroup.Keyword, CodeKeywords));
         if (place.Outer?.Kind == AloeSymbolKind.Filter) result.AddRange(Words(AloeCompletionGroup.Keyword, FilterKeywords));
         if (place.IsStage && parser != null) // source | stage and source |: stage

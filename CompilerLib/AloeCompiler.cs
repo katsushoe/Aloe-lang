@@ -1884,6 +1884,12 @@ namespace Aloe.CompilerLib
                 }
 
 
+                if (IsArrayStaticCall()) // decision 0123: Array.fill(array, value);
+                {
+                    ParseArrayFill(isStatement: true);
+                    return true;
+                }
+
                 if (IsNamedBoxStaticCall())
                 {
                     var box = Current;
@@ -4042,6 +4048,8 @@ namespace Aloe.CompilerLib
                     !TryResolveLocal(Current.Lexeme, out _) && _classes.ContainsKey(Current.Lexeme))
                     return ParseSynchronousStaticMethodValue();
 
+                if (IsArrayStaticCall()) ParseArrayFill(isStatement: false); // always an error
+
                 if (IsNamedBoxStaticCall()) return ParseNamedBoxStaticCall(); // decision 0120: Integer.Parse(s)
 
                 if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Dot)
@@ -4118,6 +4126,7 @@ namespace Aloe.CompilerLib
 
 
                 if (IsSuper(Current)) throw Error(Current, SuperPlace);
+                if (Current.Lexeme == "new" && Peek(2).Kind == TokenKind.LBracket) return ParseNewArray(); // decision 0123
                 if (Current.Lexeme == "new")
                     return _structs.ContainsKey(Peek(1).Lexeme) ? ParseNewStruct() : ParseNewObject();
 
