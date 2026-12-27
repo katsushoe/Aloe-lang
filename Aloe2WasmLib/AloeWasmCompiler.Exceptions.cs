@@ -57,6 +57,8 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { GcTypes = layout.GcTypes + 1, Helpers = layout.Helpers.Concat(CreateDecimalHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesParse(module)) // decision 0120: Parse uses the exception layout, and Decimal.Parse the decimal helpers
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateParseHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesArrayFill(module)) // decision 0123
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateArrayFillHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesTasks(module)) // decision 0090: Tasks use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateTaskHelpers(module, layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesResults(module)) // decision 0093 part 3: Result<T> records carry a marker
@@ -145,6 +147,9 @@ public sealed partial class AloeWasmCompiler
         /// <summary>The first helper of Integer.Parse and the others (decision 0120), relative to the first helper, or -1.</summary>
         public int Parse { get; set; } = -1;
 
+        /// <summary>The first helper of new T[n] and Array.fill (decision 0123), relative to the first helper, or -1.</summary>
+        public int ArrayFill { get; set; } = -1;
+
         /// <summary>The pipe scheduler (decision 0093), or null.</summary>
         public PipeContext? Pipes { get; set; }
 
@@ -189,7 +194,7 @@ public sealed partial class AloeWasmCompiler
     private static bool UsesExceptions(Module module)
         => module.Code.Any(i => i.Opcode is EnumOpcode.TryBegin or EnumOpcode.StructCreate || IsSyscall(i, EnumSyscall.ExceptionThrow)) ||
            module.Functions.Any(f => f.ReturnType == EnumValueKind.Struct || f.LocalTypes.Contains(EnumValueKind.Struct)) ||
-           UsesObjects(module) || UsesCollections(module) || UsesDecimals(module) || UsesPipes(module) || UsesErrorHandler(module) || UsesParse(module);
+           UsesObjects(module) || UsesCollections(module) || UsesDecimals(module) || UsesPipes(module) || UsesErrorHandler(module) || UsesParse(module) || UsesArrayFill(module);
 
     private static bool IsSyscall(Instruction instruction, EnumSyscall syscall)
         => instruction.Opcode == EnumOpcode.Syscall && instruction.Operand0 == (int)syscall;

@@ -1510,6 +1510,12 @@ namespace Aloe.RuntimeLib
                 case EnumSyscall.ArrayLength:
                     InvokeArraySyscall(syscallId);
                     break;
+                case EnumSyscall.ArrayNew:
+                    InvokeArrayNew(); // decision 0123
+                    break;
+                case EnumSyscall.ArrayFill:
+                    InvokeArrayFill();
+                    break;
                 case EnumSyscall.ListAdd:
                 case EnumSyscall.ListRemoveAt:
                     InvokeListMutation(syscallId);

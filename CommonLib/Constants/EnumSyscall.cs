@@ -257,6 +257,12 @@ namespace Aloe.CommonLib.Constants
         FloatParse = 94,
         /// <summary>Decision 0120: pop a string and push Decimal.Parse(s), rounded half to even to the decimal's digits.</summary>
         DecimalParse = 95,
+        /// <summary>Decision 0123: pop an array's runtime name, an int length and the first value of every element; push the
+        /// new array. The value of a reference element is null, an invalid reference. A length outside
+        /// 0..AloeArrayLimits.MaxNewLength raises ArgumentException.</summary>
+        ArrayNew = 96,
+        /// <summary>Decision 0123: pop a value and an array, and set every element of the array to the value.</summary>
+        ArrayFill = 97,
 
         // 将来拡張:
         // WriteStderr = 2,

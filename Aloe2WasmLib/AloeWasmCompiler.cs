@@ -408,6 +408,11 @@ public sealed partial class AloeWasmCompiler
                         ip += 2; // type name, count and ArrayCreate or MapCreate were lowered together
                         break;
                     }
+                    if (TryEmitArrayNew(s, module, ip, end, stack))
+                    {
+                        ip += 1; // the type name and ArrayNew were lowered together
+                        break;
+                    }
                     if (TryEmitArrayCreate(s, module, ip, end, stack, firstHelper))
                     {
                         ip += 2; // type name, count and ArrayCreate were lowered together
@@ -589,6 +594,7 @@ public sealed partial class AloeWasmCompiler
                     }
                     if (TryEmitParse(s, (EnumSyscall)ins.Operand0, stack)) break; // decision 0120
                     if (TryEmitCollectionSyscall(s, (EnumSyscall)ins.Operand0, stack)) break; // decision 0091 (13c-2)
+                    if (TryEmitArrayFill(s, (EnumSyscall)ins.Operand0, stack)) break; // decision 0123
                     if (TryEmitArraySyscall(s, module, ins, stack, firstHelper)) break;
                     if (ins.Operand0 == (int)EnumSyscall.LogWrite)
                     {

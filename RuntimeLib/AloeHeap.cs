@@ -141,6 +141,19 @@ namespace Aloe.RuntimeLib
             }
         }
 
+        /// <summary>Decision 0123: sets every field to the value as one write.</summary>
+        internal void FillFields(long objectId, AloeValue value)
+        {
+            lock (_gate)
+            {
+                var entry = GetEntry(objectId);
+                var hadReferences = entry.FillFields(value);
+                if (value.IsObject) SetReferences(objectId, Enumerable.Repeat(value.AsObjectId, entry.FieldCount));
+                else if (hadReferences) SetReferences(objectId, Array.Empty<long>());
+                _lifetimeVersion++;
+            }
+        }
+
         // Decision 0103: loops read and write the same collection many times. Used under _gate; Remove clears it.
         private long _lastElementsId;
         private AloeObjectTableEntry? _lastElements;
@@ -561,6 +574,14 @@ namespace Aloe.RuntimeLib
         }
 
         internal void ResizeFields(IReadOnlyList<AloeValue> values) => _fields = values.ToArray();
+
+        /// <summary>Returns whether a field held a reference before.</summary>
+        internal bool FillFields(AloeValue value)
+        {
+            var hadReferences = Array.Exists(_fields, field => field.IsObject);
+            Array.Fill(_fields, value);
+            return hadReferences;
+        }
 
         internal IReadOnlyList<AloeValue> GetReferenceValues() => _fields;
 
