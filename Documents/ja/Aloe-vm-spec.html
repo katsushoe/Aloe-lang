@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="edit-version" content="73" />
-  <meta name="edit-date" content="2026-11-15T10:47:07+09:00" />
+  <meta name="edit-version" content="74" />
+  <meta name="edit-date" content="2026-12-27T21:39:36+09:00" />
   <title>AloeVM 仕様書（ドラフト）</title>
   <style>
     * { box-sizing: border-box; }
@@ -418,24 +418,12 @@
       <h3>2.4 構造体のレイアウトとアライメント</h3>
       <p>構造体は VM 上では常に inline 値として扱われ、そのメモリレイアウトは以下のルールに従う。</p>
       <ul>
-        <li>デフォルトレイアウト（<code>@StructLayout(Sequential)</code> または指定なし）:
+        <li>フィールドの配置（配置を指定するアノテーションはない。決定0118）:
           <ul>
             <li>フィールドは <strong>ソースコードで定義された順番</strong> に並べる。</li>
             <li>各フィールドの先頭オフセットは構造体先頭からの <strong>8 バイト境界</strong> に揃える。
               必要に応じて前のフィールドの直後にパディングバイトを挿入する。</li>
             <li>構造体全体のサイズも 8 バイトの倍数になるよう末尾にパディングを入れてよい。</li>
-          </ul>
-        </li>
-        <li>明示レイアウト（<code>@StructLayout(Explicit)</code>）:
-          <ul>
-            <li>各フィールドに <code>@FieldOffset(n)</code> アノテーションを付与し、構造体先頭からのオフセット（バイト単位）を明示的に指定する。</li>
-            <li>VM は指定されたオフセットにフィールドを配置し、重なりが発生した場合の挙動（エラー／未定義動作）は言語仕様側で定義される。</li>
-          </ul>
-        </li>
-        <li>自動レイアウト（<code>@StructLayout(Auto)</code>）:
-          <ul>
-            <li>VM がフィールドの順序とパディングを自由に最適化してよい。</li>
-            <li>この場合、バイトオフセットは安定した ABI とは見なさず、ユーザーコードが <code>sizeof</code> やポインタ演算で前提にしてはならない。</li>
           </ul>
         </li>
         <li>構造体の配列:
@@ -451,67 +439,6 @@
       </div>
 
 
-      <h3>2.4.1 @StructLayout アノテーションと VM メタデータ</h3>
-      <p>
-        本節では、言語仕様側で定義された <code>@StructLayout</code> / <code>@FieldOffset</code> アノテーションが、
-        AloeVM のメタデータにどのように反映されるかを定義する。<br>
-        ここで述べる内容は、<strong>レイアウト情報の保持方法と ABI 的な意味付け</strong> に限定される。
-        GC や delete の挙動とは直接関係しない。
-      </p>
-      <ul>
-        <li>コンパイル時の取り扱い:
-          <ul>
-            <li>Aloe のコンパイラは、構造体定義に付与された <code>@StructLayout</code> と各フィールドの <code>@FieldOffset</code> を読み取り、型テーブルの該当エントリに以下のメタデータを埋め込む:
-              <ul>
-                <li><strong>LayoutKind</strong>: Sequential / Explicit / Auto のいずれか</li>
-                <li><strong>Pack</strong>: パディング単位（未指定時はデフォルト 8 バイト）。Auto の場合は「未定義」でもよい。</li>
-                <li><strong>Size</strong>: 構造体全体のサイズ（バイト数）。Sequential の場合は「フィールド＋パディング」から計算、Explicit の場合は最大オフセット＋フィールドサイズから計算。</li>
-                <li><strong>FieldOffsets[]</strong>: 各フィールドのバイトオフセット（LayoutKind が Explicit の場合のみ必須）。</li>
-              </ul>
-            </li>
-          </ul>
-        </li>
-        <li>VM 実行時の利用箇所（例）:
-          <ul>
-            <li>ネイティブ連携（FFI）:
-              <ul>
-                <li>C / C++ / Rust 等のネイティブコードと構造体をやり取りする際、型テーブル内の LayoutKind / Size / FieldOffsets を用いてマーシャリングコードを生成する。</li>
-                <li>Sequential / Explicit の場合のみ「バイトレベルで安定した ABI」として扱う。Auto の場合は ABI 前提を立ててはならない。</li>
-              </ul>
-            </li>
-            <li>低レベルメモリアクセス命令:
-              <ul>
-                <li>将来的に「struct の特定フィールドをオフセット指定で読み書きする」ような命令（例: <code>LD_FIELDBYOFF</code>）を追加する場合、FieldOffsets 情報を参照して実アドレスを計算する。</li>
-              </ul>
-            </li>
-            <li>デバッグ表示:
-              <ul>
-                <li>デバッガやログ出力で構造体の内部レイアウトを可視化する際に、オフセットとサイズ情報を用いる。</li>
-              </ul>
-            </li>
-          </ul>
-        </li>
-        <li>GC との関係:
-          <ul>
-            <li>GC（親ルートチェック・スロットアリーナ・スライディングコンパクションなど）は、基本的に「どのフィールドが参照型か」という情報だけを必要とする。</li>
-            <li><code>@StructLayout</code> や <code>@FieldOffset</code> は、GC の到達可能性判定や解放タイミングには影響しない。<br>
-              （参照スロットの位置は型メタデータから決まるが、その計算にレイアウト情報を使うかどうかは実装依存。）</li>
-          </ul>
-        </li>
-        <li>仕様上の保証範囲:
-          <ul>
-            <li>Sequential / Explicit の構造体は、「同一バージョンの AloeVM / Aloe コンパイラ」間ではバイトレベルで互換なレイアウトになることを目標とする。</li>
-            <li>ただし、ターゲットプラットフォームやコンパイラオプションによっては、Pack や Size の扱いに差が出る可能性がある。</li>
-            <li>Auto レイアウトの構造体については、レイアウト安定性や ABI 互換性は一切保証しない。</li>
-          </ul>
-        </li>
-        <li>クラスとの違い:
-          <ul>
-            <li>クラス（参照型）に <code>@StructLayout</code> を付与した場合の扱いは、言語仕様側で追加定義されるまでは「未使用／予約」とし、本 VM 仕様では具体的な意味付けを行わない。</li>
-            <li>現行の AloeVM 仕様では、<strong>構造体（struct）のみがレイアウト制御の対象</strong> として正式にサポートされる。</li>
-          </ul>
-        </li>
-      </ul>
     </section>
 
 

@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="edit-version" content="73" />
-  <meta name="edit-date" content="2026-11-15T10:47:07+09:00" />
+  <meta name="edit-version" content="74" />
+  <meta name="edit-date" content="2026-12-27T21:39:36+09:00" />
   <title>AloeVM Specification (Draft)</title>
   <style>
     * { box-sizing: border-box; }
@@ -432,7 +432,7 @@
       <p>Structs are always treated as inline values on the VM, and their memory layout follows the rules below.</p>
       <ul>
         <li>
-          Default layout (no <code>@StructLayout</code> or <code>@StructLayout(Sequential)</code>):
+          Field layout (there is no annotation to change it, decision 0118):
           <ul>
             <li>Fields are laid out in the <strong>same order as declared in source</strong>.</li>
             <li>
@@ -440,29 +440,6 @@
               Padding bytes are inserted as needed after the previous field.
             </li>
             <li>The total struct size may also be padded to a multiple of 8 bytes.</li>
-          </ul>
-        </li>
-        <li>
-          Explicit layout (<code>@StructLayout(Explicit)</code> + <code>@FieldOffset</code> annotations):
-          <ul>
-            <li>
-              Each field is given a <code>@FieldOffset(n)</code> annotation specifying the offset (in bytes) from
-              the beginning of the struct.
-            </li>
-            <li>
-              The VM places fields at the specified offsets. Overlapping fields (union-like usage) are allowed, but
-              whether unintended overlaps are an error or undefined behavior is defined by the language specification.
-            </li>
-          </ul>
-        </li>
-        <li>
-          Auto layout (<code>@StructLayout(Auto)</code>):
-          <ul>
-            <li>The VM is free to reorder fields and insert padding for optimization.</li>
-            <li>
-              In this case, byte offsets are not considered a stable ABI; user code must not rely on them via
-              <code>sizeof</code> or pointer arithmetic.
-            </li>
           </ul>
         </li>
         <li>
