@@ -6,6 +6,13 @@ namespace Aloe.CompilerLib;
 
 public sealed partial class AloeCompiler
 {
+    /// <summary>
+    /// For the REPL, which resumes main after the instructions that already ran (decision 0013): classes declared at or
+    /// after DeclarationLine get their static state just before the first statement of main at or after MainLine, so that
+    /// a later declaration only adds instructions at the end. In ascending order; empty for the start of main.
+    /// </summary>
+    internal IReadOnlyList<(int DeclarationLine, int MainLine)> StaticInitializationPlaces { get; init; } = [];
+
     // Decision 0069: `static [readonly] field name: Type = initializer;`
     private sealed record StaticFieldSignature(AloeToken Token, int Index, ExprType Type, string? ClassName, bool IsReadOnly,
         int InitializerStart, int InitializerEnd, string DeclaringClass)
@@ -53,10 +60,44 @@ public sealed partial class AloeCompiler
             position++; // ;
         }
 
+        public IReadOnlyList<(int DeclarationLine, int MainLine)> StaticPlacesValue { get; init; } = [];
+
+        private readonly Queue<(int MainLine, List<ClassSignature> Classes)> _pendingStaticClasses = new();
+
         // Runs before the first statement of main: every type with static fields, in declaration order.
         private void EmitStaticInitialization()
         {
             var classes = _classes.Values.Where(classInfo => classInfo.StaticFields.Count > 0).ToList();
+            if (StaticPlacesValue.Count == 0)
+            {
+                EmitStaticInitialization(classes);
+                return;
+            }
+            // Each declaration stays a group of its own, also when no statement stands between two of them.
+            foreach (var group in classes.GroupBy(StaticPlace).OrderBy(group => group.Key.DeclarationLine))
+                _pendingStaticClasses.Enqueue((group.Key.MainLine, group.ToList()));
+        }
+
+        private (int DeclarationLine, int MainLine) StaticPlace(ClassSignature classInfo)
+            => StaticPlacesValue.LastOrDefault(place => place.DeclarationLine <= classInfo.StaticFields[0].Token.Line);
+
+        private void EmitPendingStaticInitialization(int line)
+        {
+            while (_pendingStaticClasses.TryPeek(out var pending) && pending.MainLine <= line)
+            {
+                _pendingStaticClasses.Dequeue();
+                // The locals of main are not visible to the initializers.
+                var scopes = _scopes.Reverse().ToArray();
+                _scopes.Clear();
+                EnterScope();
+                EmitStaticInitialization(pending.Classes);
+                ExitScope();
+                foreach (var scope in scopes) _scopes.Push(scope);
+            }
+        }
+
+        private void EmitStaticInitialization(List<ClassSignature> classes)
+        {
             foreach (var classInfo in classes)
             {
                 EmitIntConstant(StaticTypeConstant(classInfo.Name));

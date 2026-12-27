@@ -512,6 +512,58 @@ class Holder {
             "same(2)"), Is.EqualTo("true\nfalse\n"));
 
 
+    private const string Counter =
+        "class Counter { static field n: int = start(10); public static method next(): int { n = n + 1; return n; } }";
+    private const string Start = "function start(n: int): int { print(\"start\"); return n; }";
+
+
+    // The static state is initialized once, by the input that declares the class (decision 0013).
+    [Test]
+    public void StaticField_OfAClassDeclaredAfterStatementsIsInitializedOnce()
+        => Assert.That(SubmitAll(
+            Start,
+            "let x: int = 1; print(\"pay\");",
+            Counter,
+            "Counter.next()",
+            "var y = Counter.next(); print(y + x);",
+            "Counter.next()"), Is.EqualTo("pay\nstart\n11\n13\n13\n"));
+
+
+    [Test]
+    public void StaticField_ClassesDeclaredInTurnDoNotRunEarlierStatementsAgain()
+        => Assert.That(SubmitAll(
+            "print(1); print(2); print(3); print(4); print(5); print(6); print(7); print(8); print(9);",
+            Start,
+            Counter,
+            "class Second { static field a: int = Counter.next(); static readonly field b: int = 100; " +
+                "public static property Value: int { get { return b + a; } } }",
+            "import aloe.log.LogLevel;",
+            "print(Second.Value);",
+            "class Third { static field c: int = 7; public static property C: int { get { return c; } } }",
+            "Third.C + Counter.next()"), Is.EqualTo("1\n2\n3\n4\n5\n6\n7\n8\n9\nstart\n111\n19\n"));
+
+
+    [Test]
+    public void StaticField_ClassesDeclaredInOneInput()
+        => Assert.That(SubmitAll(
+            "var x = 1;",
+            "class A { static field a: int = 1; public static property V: int { get { return a; } } }\n" +
+                "class B { static field b: int = A.V + 1; public static property V: int { get { return b; } } }",
+            "A.V + B.V + x"), Is.EqualTo("4\n"));
+
+
+    [Test]
+    public void StaticField_InitializerCannotReadLocalsOfTheSession()
+    {
+        var repl = new AloeReplSession();
+        Assert.That(repl.Submit("var secret = 3;").Success, Is.True);
+        var result = repl.Submit("class A { static field a: int = secret; }");
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Error, Does.Contain("'secret'"));
+        Assert.That(repl.Submit("secret").Output, Is.EqualTo("3\n"));
+    }
+
+
     [Test]
     public void MultilineInput_WaitsForClosingBrace()
     {

@@ -483,10 +483,7 @@ public sealed partial class AloeCompiler
             {
                 if (signature.Fields.Any(field => field.Initializer == null))
                     throw Error(name, "Struct with fields without initializers requires a constructor for new; use a struct literal instead.");
-                Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(signature.Name)));
-                foreach (var field in signature.Fields)
-                    Emit(EnumOpcode.Call, field.Initializer!.Index);
-                Emit(EnumOpcode.StructCreate, signature.Fields.Count);
+                EmitStructCreate(signature, field => Emit(EnumOpcode.Call, field.Initializer!.Index));
             }
             else
             {
@@ -495,6 +492,22 @@ public sealed partial class AloeCompiler
             }
             _lastExpressionClassName = signature.Name;
             return ExprType.Struct;
+        }
+
+        // Direct WASM reads the fields of StructCreate from locals, as in a struct literal.
+        private void EmitStructCreate(StructSignature signature, Action<FieldSignature> emitValue)
+        {
+            var slots = new List<int>();
+            foreach (var field in signature.Fields)
+            {
+                emitValue(field);
+                var temp = DeclareImplicitLocal($"$struct${_nextLocalSlot}", field.Type, field.ClassName);
+                Emit(EnumOpcode.StoreLocal, temp.Slot);
+                slots.Add(temp.Slot);
+            }
+            EmitValue(AloeValue.FromString(signature.Name));
+            foreach (var slot in slots) Emit(EnumOpcode.LoadLocal, slot);
+            Emit(EnumOpcode.StructCreate, signature.Fields.Count);
         }
 
         private void CheckStructCycle(StructSignature signature, HashSet<string> path)

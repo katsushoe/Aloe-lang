@@ -4,6 +4,8 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- REPL: a class with a static field can be declared after other inputs. Before, this failed with "Stack empty." or ran earlier statements again without an error.
+- Direct WASM compiles `new S()` for a struct without a constructor whose fields all have initializers. Only the VM ran it before.
 - `new T[n]` makes an array of a given length with default values, and `Array.fill(array, value);` sets every element (decision 0123). Elements of reference types start as invalid references.
 - `super(arguments);` as the first statement of a constructor calls the constructor of the base class, so a base class constructor can have parameters (decision 0122). A derived class that does not pass the needed arguments is now an error at its declaration, not at `new`.
 - `const Name: Type = value;` can stand at the top level of a file. The value is computed at compile time from literals, other constants and operators, and `import` and `internal` work as for functions (decision 0121).

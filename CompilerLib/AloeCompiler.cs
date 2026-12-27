@@ -57,7 +57,7 @@ namespace Aloe.CompilerLib
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
             var tokens = AloeModuleResolver.Resolve(AloeLexer.Parse(source), out var standardNames);
-            return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, WarningSink = StartWarnings() }.CompileProgram();
+            return new Parser(tokens) { SourcePathValue = SourcePath, DebugBuildValue = DebugBuild, StandardNamesValue = standardNames, StaticPlacesValue = StaticInitializationPlaces, WarningSink = StartWarnings() }.CompileProgram();
         }
 
         /// <summary>
@@ -347,6 +347,8 @@ namespace Aloe.CompilerLib
                         var enclosingWriteReachability = _interfaceWriteReachable;
                         _interfaceFlowReachable = enclosingFlowReachability && bodyCanFallThrough;
                         _interfaceWriteReachable = enclosingWriteReachability && bodyCanFallThrough;
+                        if (function.IsMain)
+                            EmitPendingStaticInitialization(Current.Line);
                         var statementCanFallThrough = ParseStatement();
                         _interfaceFlowReachable = enclosingFlowReachability;
                         _interfaceWriteReachable = enclosingWriteReachability;
