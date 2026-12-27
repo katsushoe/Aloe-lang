@@ -4,6 +4,7 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- `super(arguments);` as the first statement of a constructor calls the constructor of the base class, so a base class constructor can have parameters (decision 0122). A derived class that does not pass the needed arguments is now an error at its declaration, not at `new`.
 - `const Name: Type = value;` can stand at the top level of a file. The value is computed at compile time from literals, other constants and operators, and `import` and `internal` work as for functions (decision 0121).
 - `Integer.Parse`, `Byte.Parse`, `Float.Parse` and `Decimal.Parse` turn a string into a number. They throw `FormatException` or `OverflowException` (decision 0120).
 - An array or list index out of range throws `IndexOutOfRangeException`, and reading a missing map key throws `KeyNotFoundException` (decision 0120). Both were `VmException` before: a `catch (VmException)` for them must be changed.

@@ -263,6 +263,7 @@ namespace Aloe.CompilerLib
                 CollectFunctionSignatures();
                 CollectTaskFunctions();
                 EvaluateTopLevelConstants();
+                RequireBaseArguments();
                 // Decision 0086: a class that only declares extern static methods is a group of host imports.
                 // Decision 0089 (13a): classes and interfaces compile to WasmGC records; structs follow in 13c-1 (decision 0091).
 
@@ -331,6 +332,7 @@ namespace Aloe.CompilerLib
                     var isStructConstructor = !isExtern && (CompileStructConstructor(function) || CompileFieldInitializer(function) ||
                         CompileStructEquality(function));
                     var bodyCanFallThrough = !isStructConstructor && !isExtern;
+                    CompileBaseConstructorCall(function);
                     if (function.IsExpressionLambda)
                     {
                         CompileExpressionLambdaBody(function);
@@ -1588,6 +1590,7 @@ namespace Aloe.CompilerLib
             private bool ParseStatement()
             {
                 AnswerCompletion();
+                if (IsSuper(Current)) throw Error(Current, SuperPlace);
                 if (TryParseTaskStatement()) return true;
                 if (Current.Lexeme == "swap")
                 {
@@ -2263,20 +2266,6 @@ namespace Aloe.CompilerLib
                 }
                 bases.Reverse();
                 return bases;
-            }
-
-            private void EmitBaseConstructors(ClassSignature classInfo, int objectSlot, AloeToken allocationToken)
-            {
-                foreach (var baseClass in GetBaseClassesRootFirst(classInfo))
-                {
-                    EmitClassFieldInitializers(baseClass, objectSlot);
-                    if (baseClass.Constructor == null)
-                        continue;
-                    if (baseClass.Constructor.Parameters.Count != 0)
-                        throw Error(allocationToken, $"Base constructor '{baseClass.Name}.construct' requires arguments; explicit base-constructor calls are not supported yet.");
-                    Emit(EnumOpcode.LoadLocal, objectSlot);
-                    Emit(EnumOpcode.Call, baseClass.Constructor.Index);
-                }
             }
 
             private bool IsClassAssignable(string? actualClassName, string expectedClassName)
@@ -4128,6 +4117,7 @@ namespace Aloe.CompilerLib
                     return ParseHostIntrinsic(hostExpression, requireValue: true);
 
 
+                if (IsSuper(Current)) throw Error(Current, SuperPlace);
                 if (Current.Lexeme == "new")
                     return _structs.ContainsKey(Peek(1).Lexeme) ? ParseNewStruct() : ParseNewObject();
 
@@ -4449,8 +4439,7 @@ namespace Aloe.CompilerLib
                         GetBaseClassesRootFirst(classInfo).Any(x => x.Constructor == null && x.Fields.Any(field => field.Initializer == null)))
                         throw Error(className, $"Class '{classInfo.Name}' has fields without initializers but no constructor to initialize them.");
                     Expect(TokenKind.RParen);
-                    EmitBaseConstructors(classInfo, objectSlot, className);
-                    EmitClassFieldInitializers(classInfo, objectSlot);
+                    EmitBeforeConstructor(classInfo, objectSlot, className);
                     Emit(EnumOpcode.LoadLocal, objectSlot);
                     if (hasTraits) _position = application.End;
                     _lastExpressionClassName = objectClassName;
@@ -4489,8 +4478,7 @@ namespace Aloe.CompilerLib
                     Emit(EnumOpcode.StoreLocal, argumentSlots[i]);
                 }
 
-                EmitBaseConstructors(classInfo, objectSlot, className);
-                EmitClassFieldInitializers(classInfo, objectSlot);
+                EmitBeforeConstructor(classInfo, objectSlot, className);
                 Emit(EnumOpcode.LoadLocal, objectSlot); // implicit this argument
                 foreach (var argumentSlot in argumentSlots)
                     Emit(EnumOpcode.LoadLocal, argumentSlot);
