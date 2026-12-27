@@ -296,8 +296,8 @@ public sealed partial class AloeCompiler
                 }
                 else
                 {
-                    if (Current.Lexeme is "with" || Check(TokenKind.LBrace))
-                        throw Error(Current, "Struct constructors currently reject with blocks and standalone blocks.");
+                    if (Current.Lexeme is "with")
+                        throw Error(Current, "Struct constructors currently reject with blocks.");
                     var statementCanFallThrough = ParseStatement();
                     if (canFallThrough) canFallThrough = statementCanFallThrough;
                 }

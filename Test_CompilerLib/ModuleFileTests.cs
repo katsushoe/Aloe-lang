@@ -282,6 +282,31 @@ function main(args: string[]): int {
         Assert.That(AloeBcCodec.Write(new AloeCompiler().CompileFiles(entry)), Is.EqualTo(AloeBcCodec.Write(new AloeCompiler().Compile(source))));
     }
 
+    [Test]
+    public void CatchName_IsABindingUnlessItIsAType()
+    {
+        using var project = new Project();
+        project.Write("app/util/work.aloe", """
+namespace app.util;
+exception oops { }
+function e(): int { return 1; }
+function run(): void { try { print(1 / 0); } catch (e) { print(e.TypeName); } print(e()); try { throw oops { Message: "o" }; } catch (oops) { print("own"); } }
+""");
+        var entry = project.Write("main.aloe", """
+import app.util.*;
+import app.util.oops as slip;
+function main(args: string[]): int {
+    run();
+    try { throw oops { Message: "o" }; } catch (oops) { print("wildcard"); }
+    try { throw oops { Message: "o" }; } catch (slip) { print("alias"); }
+    try { print(1 / 0); } catch (slip) { print("no"); } catch (e) { print(e.TypeName); }
+    print(e());
+    return 0;
+}
+""");
+        Assert.That(Run(entry), Is.EqualTo("ZeroDivisionException\n1\nown\nwildcard\nalias\nZeroDivisionException\n1\n"));
+    }
+
     private static string CompileError(string entry, AloeSourceOptions? options = null)
         => Assert.Throws<AloeCompileException>(() => new AloeCompiler().CompileFiles(entry, options))!.Message;
 

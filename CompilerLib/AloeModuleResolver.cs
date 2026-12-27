@@ -75,7 +75,7 @@ internal static partial class AloeModuleResolver
 
     private sealed record ImportSpec(AloeToken ImportToken, List<string> Segments, List<AloeToken> SegmentTokens, AloeToken? Alias);
 
-    private sealed record Declaration(AloeToken Token, bool IsInternal);
+    private sealed record Declaration(AloeToken Token, bool IsInternal, bool IsType);
 
     private sealed class FileHeader
     {
@@ -89,7 +89,7 @@ internal static partial class AloeModuleResolver
         public string NamespaceKey => Namespace ?? DefaultNamespace;
     }
 
-    private sealed record UserSymbol(string Namespace, string Name, string InternalName, bool IsInternal, int Package);
+    private sealed record UserSymbol(string Namespace, string Name, string InternalName, bool IsInternal, int Package, bool IsType);
 
     private sealed class SymbolTable
     {
@@ -193,7 +193,7 @@ internal static partial class AloeModuleResolver
                     mainToken = next;
                 }
                 else if (next.Kind == TokenKind.Identifier && !declarations.ContainsKey(next.Lexeme))
-                    declarations.Add(next.Lexeme, new Declaration(next, pendingInternal != null));
+                    declarations.Add(next.Lexeme, new Declaration(next, pendingInternal != null, token.Lexeme is not ("function" or "filter")));
                 else if (next.Kind == TokenKind.Identifier && pendingInternal != null)
                     declarations[next.Lexeme] = declarations[next.Lexeme] with { IsInternal = true };
                 pendingInternal = null;
@@ -283,7 +283,7 @@ internal static partial class AloeModuleResolver
                 if (internalName != name && declaredNames.Contains(internalName))
                     throw Error(declaration.Token,
                         $"'{name}' in namespace '{header.NamespaceKey}' needs the internal name '{internalName}', which is already declared.");
-                var symbol = new UserSymbol(header.NamespaceKey, name, internalName, declaration.IsInternal, header.File.Package);
+                var symbol = new UserSymbol(header.NamespaceKey, name, internalName, declaration.IsInternal, header.File.Package, declaration.IsType);
                 symbols.Add(name, symbol);
                 table.InternalNames.Add(internalName);
                 table.ByInternalName[internalName] = symbol;
@@ -376,6 +376,18 @@ internal static partial class AloeModuleResolver
                     AddVisible(ns, name, name);
         }
 
+        // catch (e) names the exception unless e is a type (decision 0119).
+        bool IsCatchBinding(int index)
+        {
+            if (index < 2 || index + 1 >= tokens.Count || tokens[index - 2] is not { Kind: TokenKind.Keyword, Lexeme: "catch" } ||
+                tokens[index + 1].Kind != TokenKind.RParen) return false;
+            var name = tokens[index].Lexeme;
+            bool IsType(string ns, string symbolName) => TryGetUserSymbol(ns, symbolName, out var symbol) && symbol.IsType;
+            return !char.IsUpper(name[0]) && !(current.TryGetValue(name, out var own) && own.IsType) &&
+                   !(singles.TryGetValue(name, out var single) && IsType(single.Namespace, single.Name)) &&
+                   !wildcards.Any(ns => IsType(ns, name));
+        }
+
         var output = new List<AloeToken>(tokens.Count);
         var scopes = new List<HashSet<string>> { new(StringComparer.Ordinal) };
         var pendingParameters = new HashSet<string>(StringComparer.Ordinal);
@@ -448,7 +460,7 @@ internal static partial class AloeModuleResolver
                     : token);
                 continue;
             }
-            if (parameterDepth == 1 && next?.Kind == TokenKind.Colon)
+            if (parameterDepth == 1 && (next?.Kind == TokenKind.Colon || IsCatchBinding(index)))
             {
                 pendingParameters.Add(name);
                 output.Add(token);

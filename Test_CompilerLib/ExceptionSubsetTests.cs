@@ -245,7 +245,7 @@ function main(args: string[]): int {
             "function main(args: string[]): int { throw; return 0; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             "function main(args: string[]): int { try { print(1); } catch { throw 1; } return 0; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
+        Assert.DoesNotThrow(() => new AloeCompiler().Compile( // decision 0119
             "function main(args: string[]): int { try { print(1); } catch (e) { } return 0; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
             "function main(args: string[]): int { try { print(1); } catch (UnknownException) { } return 0; }"));

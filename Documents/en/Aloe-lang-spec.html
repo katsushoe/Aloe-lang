@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="242">
-  <meta name="edit-date" content="2026-12-27T21:39:36+09:00">
+  <meta name="edit-version" content="243">
+  <meta name="edit-date" content="2026-12-27T23:05:10+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 242)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 243)</div>
 
 
 
@@ -153,8 +153,8 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 242<br>
-      edit-date: 2026-12-27T21:39:36+09:00</p>
+      edit-version: 243<br>
+      edit-date: 2026-12-27T23:05:10+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
       In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
@@ -623,7 +623,7 @@ print(f(21));                               // 42</code></pre>
       <li><code>main</code> block</li>
       <li>Class definition block</li>
       <li>Method definition block</li>
-      <li>Any <code>{ ... }</code> block. <strong>Not implemented yet</strong> (planned for 1.0, decision 0118)</li>
+      <li>A standalone <code>{ ... }</code> block wherever a statement can stand (decision 0119)</li>
     </ul>
 
 
@@ -705,7 +705,7 @@ print(f(21));                               // 42</code></pre>
       <li>a <code>class</code> type</li>
       <li>an <code>enum</code> / <code>bitfield enum</code> type</li>
     </ul>
-    <p>A struct has no static members (decision 0118). Reading and writing static properties: <strong>Not implemented yet</strong> (planned for 1.0, decision 0118). Static methods and enumerators can be used.</p>
+    <p>A struct has no static members (decision 0118). Static properties (decision 0119), static methods and enumerators can be used. A static field cannot be used from outside its class (see 7.1.2), and so not as <code>.Name</code> either. Assigning a static property without a setter is a compile error.</p>
     <p>In this case, it is interpreted as a “type-context with”:</p>
     <ul>
       <li>The content inside <code>()</code> is not evaluated as a runtime value.
@@ -1908,7 +1908,7 @@ catch (e) {
 finally {
 }
 </code></pre>
-    <p><code>catch (e)</code> without a type is the same as <code>catch (e: Exception)</code>. <strong>Not implemented yet</strong> (planned for 1.0, decision 0118).</p>
+    <p><code>catch (e)</code> without a type is the same as <code>catch (e: Exception)</code> (decision 0119). In <code>catch (Name)</code>, a name that starts with an uppercase letter or names a declared type is read as a type. A misspelled type name, such as <code>catch (Eception)</code>, is therefore a compile error and does not catch every exception.</p>
     <h3>16.1 Standard exception overview</h3>
 <pre><code>Exception
 +- SystemException

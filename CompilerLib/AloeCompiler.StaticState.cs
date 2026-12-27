@@ -169,6 +169,20 @@ public sealed partial class AloeCompiler
         private ExprType ParseStaticPropertyRead()
         {
             var (owner, property) = ReadStaticProperty();
+            return EmitStaticPropertyRead(owner, property);
+        }
+
+        // .Name in with (Type) (decision 0119)
+        private PropertySignature? FindWithStaticProperty(WithContext context, AloeToken member)
+        {
+            if (context.InstanceSlot != null || !_classes.TryGetValue(context.TypeName, out var owner) ||
+                owner.StaticProperties.FirstOrDefault(property => property.Name == member.Lexeme) is not { } property) return null;
+            RecordMember(owner.Name, member);
+            return property;
+        }
+
+        private ExprType EmitStaticPropertyRead(ClassSignature owner, PropertySignature property)
+        {
             EmitStaticMemberInvoke(property.Getter, 0, owner.Name, committedQuery: !InStaticCodeOf(owner.Name));
             _lastExpressionClassName = property.ClassName;
             return property.Type;
@@ -180,6 +194,11 @@ public sealed partial class AloeCompiler
         private void ParseStaticPropertyAssignment()
         {
             var (owner, property) = ReadStaticProperty();
+            ParseStaticPropertyAssignment(owner, property);
+        }
+
+        private void ParseStaticPropertyAssignment(ClassSignature owner, PropertySignature property)
+        {
             var assign = Expect(TokenKind.Assign);
             if (property.Setter == null)
                 throw Error(assign, $"Static property '{owner.Name}.{property.Name}' has no setter.");

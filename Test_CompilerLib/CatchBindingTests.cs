@@ -81,7 +81,7 @@ function main(args: string[]): int { var b=new Box(); b.Value=b.Value+Box.extra(
     [TestCase("var copy=e;")]
     public void BindingDoesNotEscapeScope(string use) => Reject("function main(args: string[]): int { try { var n=1/0; } catch(e: Exception) { } "+use+" return 0; }");
 
-    [TestCase("catch(e)")]
+    [TestCase("catch(E)")]
     [TestCase("catch(e: UnknownException)")]
     [TestCase("catch(this: Exception)")]
     [TestCase("catch(e: ExceptionInfo)")]

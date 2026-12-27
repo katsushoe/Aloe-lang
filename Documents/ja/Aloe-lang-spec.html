@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="242">
-  <meta name="edit-date" content="2026-12-27T21:39:36+09:00">
+  <meta name="edit-version" content="243">
+  <meta name="edit-date" content="2026-12-27T23:05:10+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 242)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 243)</div>
 
 
 
@@ -155,8 +155,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 242<br>
-      edit-date: 2026-12-27T21:39:36+09:00</p>
+      edit-version: 243<br>
+      edit-date: 2026-12-27T23:05:10+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -736,7 +736,7 @@ print(f(21));                               // 42</code></pre>
       <li><code>main</code> ブロック</li>
       <li>クラス定義ブロック</li>
       <li>メソッド定義ブロック</li>
-      <li>任意の <code>{ ... }</code> ブロック。<strong>未実装</strong>（1.0に入れる、決定0118）</li>
+      <li>文を書ける所に単独で書いた <code>{ ... }</code> ブロック（決定0119）</li>
     </ul>
 
 
@@ -859,7 +859,7 @@ print(f(21));                               // 42</code></pre>
       <li><code>class</code> 型</li>
       <li><code>enum</code> / <code>bitfield enum</code></li>
     </ul>
-    <p>struct に static メンバーはない（決定0118）。static プロパティの読み書きは<strong>未実装</strong>（1.0に入れる、決定0118）。static メソッドと列挙子は使える。</p>
+    <p>struct に static メンバーはない（決定0118）。使えるのは static プロパティ（決定0119）、static メソッド、列挙子である。static フィールドはクラスの外から使えない（7.1.2参照）ため、<code>.名前</code> でも使えない。setter のない static プロパティへの代入はコンパイルエラー。</p>
     <p>この場合、<code>with</code> は「型コンテキスト with」として解釈される：</p>
     <ul>
       <li><code>()</code> 内の式は実行時に値として評価されない。
@@ -2115,7 +2115,9 @@ finally {
     <p>
       <code>catch</code> は例外変数に型注釈を付けられる。型は例外型でなければならない。
       例外を絞らない <code>catch { ... }</code> は、最後の <code>catch</code> として1つだけ書ける。<br>
-      <strong>未実装</strong>（1.0に入れる、決定0118）：型注釈の無い <code>catch (e)</code> は <code>catch (e: Exception)</code> と同義とする。
+      型注釈の無い <code>catch (e)</code> は <code>catch (e: Exception)</code> と同義である（決定0119）。
+      <code>catch (名前)</code> の名前が大文字で始まるか、宣言した型の名前であるときは、型だけの <code>catch</code> として読む。
+      型名の書き間違い（<code>catch (Eception)</code>）が全例外を捕捉することはなく、コンパイルエラーになる。
     </p>
 <pre><code>try {
 }
