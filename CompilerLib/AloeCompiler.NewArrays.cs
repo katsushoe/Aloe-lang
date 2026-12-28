@@ -91,8 +91,6 @@ public sealed partial class AloeCompiler
             var member = Expect(TokenKind.Identifier);
             if (member.Lexeme != "fill") throw Error(member, $"Array has no static member '{member.Lexeme}'; its only static member is fill.");
             if (!isStatement) throw Error(token, "Array.fill returns no value; use it as a statement.");
-            if (_currentFunction?.IsPropertyGetter == true)
-                throw Error(token, "Property getters cannot assign array elements.");
             const string arguments = "Array.fill takes an array and a value.";
             Expect(TokenKind.LParen);
             if (Check(TokenKind.RParen)) throw Error(Current, arguments);

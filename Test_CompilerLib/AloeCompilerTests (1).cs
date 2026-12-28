@@ -791,7 +791,7 @@ function main(args: string[]): int {
                 foreach (var op in new[] { "<<", ">>" })
                 {
                     var source = "bitfield enum Flags { A } function main(args: string[]): int { let count: int = " + count + "; print(Flags.A " + op + " count); return 0; }";
-                    Assert.That(() => CompileAndRun(source, roundTripAloeBc: true), Throws.TypeOf<VmException>(), source);
+                    Assert.That(() => CompileAndRun(source, roundTripAloeBc: true), Throws.TypeOf<ArgumentException>(), source);
                 }
             }
         }

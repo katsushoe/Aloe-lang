@@ -224,7 +224,7 @@ public sealed partial class AloeCompiler
 
         private ExprType EmitStaticPropertyRead(ClassSignature owner, PropertySignature property)
         {
-            EmitStaticMemberInvoke(property.Getter, 0, owner.Name, committedQuery: !InStaticCodeOf(owner.Name));
+            EmitStaticMemberInvoke(property.Getter, 0, owner.Name);
             _lastExpressionClassName = property.ClassName;
             return property.Type;
         }
@@ -249,7 +249,7 @@ public sealed partial class AloeCompiler
             actual = AdaptByteLiteral(valueToken, property.Type, actual, start);
             RequireAssignable(valueToken, property.Type, actual, property.ClassName, _lastExpressionClassName);
             Expect(TokenKind.Semicolon);
-            EmitStaticMemberInvoke(property.Setter, 1, owner.Name, committedQuery: false);
+            EmitStaticMemberInvoke(property.Setter, 1, owner.Name);
         }
 
         // Synchronous static methods of a type with static state run while owning the type (decision 0069 item 4).
@@ -258,18 +258,18 @@ public sealed partial class AloeCompiler
             if (function is { IsStaticMethod: true, IsExtern: false, DeclaringClass: string owner } &&
                 _classes.TryGetValue(owner, out var classInfo) && (classInfo.StaticFields.Count > 0 || classInfo.StaticProperties.Count > 0))
             {
-                EmitStaticMemberInvoke(function, argumentCount, owner, committedQuery: false);
+                EmitStaticMemberInvoke(function, argumentCount, owner);
                 return;
             }
             Emit(EnumOpcode.Call, function.Index);
         }
 
-        private void EmitStaticMemberInvoke(FunctionSignature function, int argumentCount, string owner, bool committedQuery)
+        private void EmitStaticMemberInvoke(FunctionSignature function, int argumentCount, string owner)
         {
             EmitIntConstant(function.Index);
             EmitIntConstant(argumentCount);
             EmitIntConstant(StaticTypeConstant(owner));
-            EmitIntConstant(committedQuery ? 1 : 0);
+            EmitIntConstant(0); // reserved; it marked getters until decision 0124
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.StaticMemberInvoke);
         }
     }

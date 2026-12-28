@@ -354,8 +354,6 @@ public sealed partial class AloeCompiler
         private void ParseArrayAssignment()
         {
             var token = Current;
-            if (_currentFunction?.IsPropertyGetter == true)
-                throw Error(token, "Property getters cannot assign array elements.");
             var expressionStart = _code.Count;
             _arrayStructAssignmentTarget = null;
             ExprType elementType;

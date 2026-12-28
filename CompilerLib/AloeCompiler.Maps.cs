@@ -197,8 +197,6 @@ public sealed partial class AloeCompiler
 
         private void ParseMapMutationStatement(LocalInfo target)
         {
-            if (_currentFunction?.IsPropertyGetter == true)
-                throw Error(Current, "Property getters cannot mutate Maps.");
             Advance();
             TryGetMapTypes(target.ClassName, out var keyType, out var keyName, out var valueType, out var valueName);
             Emit(EnumOpcode.LoadLocal, target.Slot);

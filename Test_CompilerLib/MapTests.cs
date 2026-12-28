@@ -136,8 +136,8 @@ function main(args: string[]): int {
         var result = Run(source);
         Assert.That(result.ExitCode, Is.EqualTo(42));
         Assert.That(result.Output, Is.EqualTo("42\n2\ntrue\n42\n2\n"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("class C {field m:map<int>;construct(){this.m=[];}public property N:int {get{var m=this.m;m.Set(\"x\",2);return 0;}}}function main(args:string[]):int{return 0;}"));
-        Assert.Throws<VmException>(() => Run("function change(m:map<int>):int{m.Set(\"x\",2);return 0;}class C {field m:map<int>;construct(){this.m=[];}public property N:int {get{return change(this.m);}}}function main(args:string[]):int{var c=new C();return c.N;}"));
+        Assert.DoesNotThrow(() => new AloeCompiler().Compile("class C {field m:map<int>;construct(){this.m=[];}public property N:int {get{var m=this.m;m.Set(\"x\",2);return 0;}}}function main(args:string[]):int{return 0;}"));
+        Assert.That(Run("function change(m:map<int>):int{m.Set(\"x\",2);return 0;}class C {field m:map<int>;construct(){this.m=[];}public property N:int {get{return change(this.m);}}}function main(args:string[]):int{var c=new C();return c.N;}").ExitCode, Is.EqualTo(0));
     }
 
     [Test]

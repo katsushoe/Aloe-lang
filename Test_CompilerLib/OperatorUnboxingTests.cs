@@ -87,7 +87,7 @@ function main(args:string[]):int {
 """;
         Assert.That(Run(source).ExitCode,Is.EqualTo(42));
         Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("function main(args:string[]):int {var b=new Byte(1);return b|1;}"));
-        Assert.Throws<VmException>(()=>Run("function main(args:string[]):int {var n=new Integer(1);var count=new Integer(32);return n<<count;}"));
+        Assert.Throws<ArgumentException>(()=>Run("function main(args:string[]):int {var n=new Integer(1);var count=new Integer(32);return n<<count;}"));
     }
 
     [Test]

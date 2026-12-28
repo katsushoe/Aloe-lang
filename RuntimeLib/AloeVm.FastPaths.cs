@@ -76,7 +76,7 @@ public sealed partial class AloeVm
         if (values.Count < 3) return false;
         var value = values.Pop();
         var index = values.Pop();
-        if (TryWriteElement(state, values.Peek(), in index, in value))
+        if (TryWriteElement(values.Peek(), in index, in value))
         {
             values.Pop();
             return true;
@@ -94,8 +94,8 @@ public sealed partial class AloeVm
         return false;
     }
 
-    private bool TryWriteElement(VmThreadState state, in AloeValue array, in AloeValue index, in AloeValue value)
-        => array.Kind == EnumValueKind.Object && index.Kind == EnumValueKind.Int && state.PropertyQueryDepth == 0 &&
+    private bool TryWriteElement(in AloeValue array, in AloeValue index, in AloeValue value)
+        => array.Kind == EnumValueKind.Object && index.Kind == EnumValueKind.Int &&
             Heap.TryWriteElement(array.AsObjectId, index.AsInt, in value);
 
     // Straight sequences that the compiler emits for `items[i].field`, `items[i].field = v` and `a op b`.
@@ -416,7 +416,7 @@ public sealed partial class AloeVm
             case FusedKind.ElementFieldSet:
                 if ((uint)fused.A >= (uint)locals.Length || (uint)fused.B >= (uint)locals.Length ||
                     fused.C >= locals.Length || fused.E >= locals.Length ||
-                    !fused.HasConstant && (uint)fused.D >= (uint)locals.Length || state.PropertyQueryDepth != 0) return false;
+                    !fused.HasConstant && (uint)fused.D >= (uint)locals.Length) return false;
                 var array = locals[fused.A];
                 var index = locals[fused.B];
                 if (array.Kind != EnumValueKind.Object || index.Kind != EnumValueKind.Int ||
@@ -431,7 +431,7 @@ public sealed partial class AloeVm
                 break;
             case FusedKind.ElementSet:
                 if ((uint)fused.A >= (uint)locals.Length || (uint)fused.B >= (uint)locals.Length || (uint)fused.C >= (uint)locals.Length ||
-                    !TryWriteElement(state, in locals[fused.A], in locals[fused.B], in locals[fused.C])) return false;
+                    !TryWriteElement(in locals[fused.A], in locals[fused.B], in locals[fused.C])) return false;
                 frame.Ip = ip + fused.Length;
                 return true;
             case FusedKind.Binary:

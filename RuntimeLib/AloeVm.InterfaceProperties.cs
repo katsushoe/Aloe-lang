@@ -6,7 +6,7 @@ namespace Aloe.RuntimeLib;
 
 public sealed partial class AloeVm
 {
-    // Decision 0063: run the getter (argument count 0, Committed read) or setter (argument count 1)
+    // Decision 0063: run the getter (argument count 0) or setter (argument count 1)
     // selected by the receiver's runtime class from a compiler-built "Class=functionIndex;..." table.
     private void InvokeInterfacePropertyDispatch()
     {
@@ -29,7 +29,7 @@ public sealed partial class AloeVm
         var typeName = Heap.GetEntry(target.AsObjectId).TypeName
             ?? throw new VmException("Interface property dispatch target has no runtime class type name.");
         var functionIndex = FindDispatchFunction(descriptor.AsString, typeName);
-        InvokeInstanceFunctionSynchronously(target.AsObjectId, functionIndex, arguments, committedQuery: !isSetter);
+        InvokeInstanceFunctionSynchronously(target.AsObjectId, functionIndex, arguments);
     }
 
     private int FindDispatchFunction(string descriptor, string typeName)

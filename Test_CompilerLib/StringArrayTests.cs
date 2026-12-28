@@ -87,7 +87,7 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void StringArrays_RejectMixedKindsCharConversionsWrongRankAndQueryMutation()
+    public void StringArrays_RejectMixedKindsCharConversionsAndWrongRank()
     {
         string[] statements =
         [
@@ -104,8 +104,8 @@ function main(args: string[]): int {
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args: string[]): int { " + statement + " return 0; }"), statement);
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var words = [\"one\"]; return 0; }"));
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("function main(args: string[]): int { return args.Length; }"));
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("class Box { field words: string[]; construct(words: string[]) { this.words = words; } public property First: string { get { this.words[0] = \"new\"; return \"old\"; } } } function main(args: string[]): int { return 0; }"));
-        Assert.Throws<VmException>(() => Run("function mutate(words: string[]): string { words[0] = \"new\"; return \"old\"; } class Box { field words: string[]; construct(words: string[]) { this.words = words; } public property First: string { get { return mutate(this.words); } } } function main(args: string[]): int { var box = new Box([\"old\"]); print(box.First); return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().Compile("class Box { field words: string[]; construct(words: string[]) { this.words = words; } public property First: string { get { this.words[0] = \"new\"; return \"old\"; } } } function main(args: string[]): int { return 0; }"));
+        Assert.That(Run("function mutate(words: string[]): string { words[0] = \"new\"; return \"old\"; } class Box { field words: string[]; construct(words: string[]) { this.words = words; } public property First: string { get { return mutate(this.words); } } } function main(args: string[]): int { var box = new Box([\"old\"]); print(box.First); return 0; }").ExitCode, Is.EqualTo(0));
     }
 
     [Test]

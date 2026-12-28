@@ -127,14 +127,14 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void Arrays_GetterQueriesRejectDirectAndTransitiveWrites()
+    public void Arrays_GettersWriteDirectlyAndThroughCalls()
     {
         const string type = "class Box { field values: int[]; construct(values: int[]) { this.values = values; } ";
         const string main = "function main(args: string[]): int { var values = [1]; var box = new Box(values); return box.First; }";
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(type +
-            "public property First: int { get { var values = this.values; values[0] = 2; return values[0]; } } }" + main));
-        Assert.Throws<VmException>(() => Run("function mutate(values: int[]): int { values[0] = 2; return 2; }" + type +
-            "public property First: int { get { return mutate(this.values); } } }" + main));
+        Assert.That(Run(type +
+            "public property First: int { get { var values = this.values; values[0] = 2; return values[0]; } } }" + main).ExitCode, Is.EqualTo(2));
+        Assert.That(Run("function mutate(values: int[]): int { values[0] = 2; return 2; }" + type +
+            "public property First: int { get { return mutate(this.values); } } }" + main).ExitCode, Is.EqualTo(2));
     }
 
     [Test]

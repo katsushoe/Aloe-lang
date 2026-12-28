@@ -92,7 +92,7 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void ArrayExpressionWrites_RejectInvalidLvaluesKindsGetterMutationAndBounds()
+    public void ArrayExpressionWrites_RejectInvalidLvaluesKindsAndBounds()
     {
         const string declarations = "function values(): int[] { return [1]; } function bytes(): byte[] { let result: byte[] = [0]; return result; } ";
         string[] statements =
@@ -106,7 +106,7 @@ function main(args: string[]): int {
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + "function main(args: string[]): int { " + statement + " return 0; }"), statement);
         Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + "function main(args: string[]): int { values()[0] = 2147483648; return 0; }"));
         const string getter = "class Box { field values: int[]; construct(values: int[]) { this.values = values; } public property First: int { get { this.values[0] = 2; return 0; } } }";
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(getter + "function main(args: string[]): int { return 0; }"));
+        Assert.That(Run(getter + "function main(args: string[]): int { let values: int[] = [1]; let box: Box = new Box(values); return box.First + values[0]; }").ExitCode, Is.EqualTo(2));
         foreach (var statement in new[] { "values()[-1] = 2;", "values()[1] = 2;" })
             Assert.Throws<IndexOutOfRangeException>(() => Run(declarations + "function main(args: string[]): int { " + statement + " return 0; }"), statement);
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm(declarations + "function main(args: string[]): int { values()[0] = 1; return 0; }"));

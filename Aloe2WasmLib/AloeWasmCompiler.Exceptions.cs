@@ -23,7 +23,7 @@ public sealed partial class AloeWasmCompiler
     private static readonly Failure DivisionByZero = new("ZeroDivisionException", "Division by zero.");
     private static readonly Failure ModuloByZero = new("ZeroDivisionException", "Modulo by zero.");
     private static readonly Failure BitwiseOperand = new("VmException", "Bitwise opcode requires signed int32 operands.");
-    private static readonly Failure ShiftCount = new("VmException", "Bitfield shift count must be from 0 to 31.");
+    private static readonly Failure ShiftCount = new("ArgumentException", "Shift count must be from 0 to 31.");
     private static readonly Failure ArrayIndex = new("IndexOutOfRangeException", "Array index must be an int within 0..Length-1.");
     private static readonly Failure ArrayElement = new("VmException", "Array element must match its declared element type and range.");
 

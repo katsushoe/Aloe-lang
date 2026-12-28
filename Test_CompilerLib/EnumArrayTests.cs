@@ -104,10 +104,10 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void EnumArrays_GetterWritesRemainForbidden()
+    public void EnumArrays_GettersWriteElements()
     {
         const string header = "enum Color { Red, Blue }";
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(header + " class Box { field values: Color[]; construct(values: Color[]) { this.values = values; } public property First: Color { get { this.values[0] = Color.Blue; return Color.Red; } } } function main(args: string[]): int { return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().Compile(header + " class Box { field values: Color[]; construct(values: Color[]) { this.values = values; } public property First: Color { get { this.values[0] = Color.Blue; return Color.Red; } } } function main(args: string[]): int { return 0; }"));
         const string source = """
 enum Color { Red, Blue }
 function change(values: Color[]): Color { values[0] = Color.Blue; return values[0]; }
@@ -122,7 +122,7 @@ function main(args: string[]): int {
     return 0;
 }
 """;
-        Assert.Throws<VmException>(() => Run(source));
+        Assert.That(Run(source).ExitCode, Is.EqualTo(42));
     }
 
     [Test]

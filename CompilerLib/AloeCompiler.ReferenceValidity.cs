@@ -59,8 +59,6 @@ public sealed partial class AloeCompiler
                 var target = _referenceTargetFieldRead ?? throw Error(operation, "Cannot resolve the reference field target.");
                 RequireWritableField(operation, target.Field, target.ThroughThis);
             }
-            if (_currentFunction?.IsPropertyGetter == true)
-                throw Error(operation, "Property getters cannot invalidate heap fields or array elements.");
             _code.RemoveAt(_code.Count - 1);
             var index = DeclareImplicitLocal($"$invalidateIndex${_nextLocalSlot}", ExprType.Int);
             var owner = DeclareImplicitLocal($"$invalidateOwner${_nextLocalSlot}", ExprType.Object);

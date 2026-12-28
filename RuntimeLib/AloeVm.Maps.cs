@@ -98,9 +98,6 @@ public sealed partial class AloeVm
             throw new VmException("Map operation requires a live Map handle.");
         var entry = Heap.GetEntry(owner.AsObjectId);
         if (!IsSupportedMapName(entry.TypeName)) throw new VmException("Map operation requires a supported Map descriptor.");
-        var mutating = id is EnumSyscall.MapSet or EnumSyscall.MapRemove;
-        if (mutating && _propertyQueryDepth > 0)
-            throw new VmException("Map mutations are forbidden during property queries.");
         var countFields = entry.FieldCount;
         if (countFields % 2 != 0) throw new VmException("Map fields must contain key/value pairs.");
         if (id == EnumSyscall.MapCount) { Push(AloeValue.FromInt(countFields / 2)); return; }

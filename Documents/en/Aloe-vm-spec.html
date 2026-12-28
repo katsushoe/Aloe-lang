@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="edit-version" content="76" />
-  <meta name="edit-date" content="2026-12-28T02:48:04+09:00" />
+  <meta name="edit-version" content="77" />
+  <meta name="edit-date" content="2026-12-28T06:40:43+09:00" />
   <title>AloeVM Specification (Draft)</title>
   <style>
     * { box-sizing: border-box; }
@@ -1330,7 +1330,7 @@ Section:
       </p>
 <div class="note" id="lock-model-status">Decision 0083 (accepted 2026-12-05) replaces the Volatile State / CallBuffer / Tick Commit model of this chapter with lock-based synchronization. Sections 8.17–8.21 define the target model. Sections 8.1–8.16 describe the model the prototype implements today; they stay in effect until migration step 5 removes it. Migration steps: 3 lock / guarded / own / owners alongside the CallBuffer; 4 deferred reference counting, generation-numbered references, stack slot maps and safepoint checks; 5 removal of Volatile State / CallBuffer / Tick Commit / Quiescence; 6 direct WASM. Each step gets its own decision record. Host synchronous queries (8.15) stay.</div>
 <div class="note" id="lock-step5b-vm">Migration step 5b (decision 0088, implemented 2026-12-08): <code>async</code>, the Instance and Static CallBuffer, the async CallGraph, Tick Quiescence, the VMThread pool (<code>AloeVm.MaxVmThreads</code>) and the Task notification queue are removed. Every call runs at the call site; a Task notification runs at once even while the Task is stopped. <code>tick()</code> calls <code>run()</code> of each running Task once, in source order (Task type, then slot). Sections 8.4, 8.5 and 8.7–8.10, 8.13 and 8.16 remain only as a record of the removed model. Volatile / Committed State and the Tick Commit (8.1–8.3, 8.12) were removed in step 5c.</div>
-<div class="note" id="lock-step5c-vm">Migration step 5c (decision 0088, implemented 2026-12-08): Volatile State, Committed State and the Tick Commit are removed. Each object-table entry and each static type keeps one field array; a field, element or reference-slot write is visible at once and replaces the old reference edge at once. A property query (InstancePropertyGet 11 and StaticMemberInvoke 76 with the query flag) reads the current state and still rejects writes. <code>tick()</code> runs the Task <code>run()</code> entries, then refreshes the runtime roots, frees unreachable objects and updates the Reference Graph; when <code>run()</code> throws, it rethrows without rolling back fields, static fields or Task fields. Sections 8.1–8.3 and 8.12 remain only as a record of the removed model. Bytecode, syscall numbers and the AloeBC container are unchanged.</div>
+<div class="note" id="lock-step5c-vm">Migration step 5c (decision 0088, implemented 2026-12-08): Volatile State, Committed State and the Tick Commit are removed. Each object-table entry and each static type keeps one field array; a field, element or reference-slot write is visible at once and replaces the old reference edge at once. A property query (InstancePropertyGet 11 and StaticMemberInvoke 76 with the query flag) reads the current state. Since decision 0124 it may also write, like a method: the checks that rejected writes during a property query were removed, statements about them in the notes of this specification describe earlier versions, and the last operand of StaticMemberInvoke is reserved (0). <code>tick()</code> runs the Task <code>run()</code> entries, then refreshes the runtime roots, frees unreachable objects and updates the Reference Graph; when <code>run()</code> throws, it rethrows without rolling back fields, static fields or Task fields. Sections 8.1–8.3 and 8.12 remain only as a record of the removed model. Bytecode, syscall numbers and the AloeBC container are unchanged.</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1383,7 +1383,7 @@ Section:
       <p id="type-name-text"><strong>Type name text (decision 0097, 2026-12-18).</strong> <code>Syscall TypeNameText</code> (90) pops a type name string and a reference or struct value and pushes the text <code>print</code> shows: <code>null</code> for an invalid reference, the given name when it is not empty, and otherwise the runtime type name of the heap object in source spelling (<code>box:int</code> becomes <code>int</code>). The compiler emits it before <code>Syscall Print</code>.</p>
       <p id="array-to-object"><strong>Array to object (<a href="../decisions/0104-wasm-arrays-in-object-and-boundary.md">decision 0104</a>, 2026-12-22).</strong> <code>Syscall ArrayToObject</code> (91) pops a string, <code>array:</code> and the runtime name of an array, and leaves the array below it, which becomes an <code>object</code>. Only code compiled for direct WASM contains it: the compiler emits it where an array is stored in <code>object</code>, and direct WASM wraps the array in a record named by the string. The VM keeps the reference unchanged.</p>
       <p id="numeric-parse"><strong>From a string to a number (<a href="../decisions/0120-standard-exceptions-and-parse.md">decision 0120</a>).</strong> <code>Syscall IntegerParse</code> (92), <code>ByteParse</code> (93), <code>FloatParse</code> (94) and <code>DecimalParse</code> (95) pop a string and push the int, byte, float or decimal. The formats and exceptions are those of 2.4.2 in the language specification. A value that is not a string raises <code>VmException</code>.</p>
-      <p id="array-new-fill"><strong>Making and filling arrays (<a href="../decisions/0123-new-array-and-fill.md">decision 0123</a>).</strong> <code>Syscall ArrayNew</code> (96) pops the runtime name of the array, the length and the first value of every element, in this order, and pushes the new array. The value of a reference element is null, an invalid reference. A length outside 0 to 16,777,216 raises <code>ArgumentException</code>. <code>Syscall ArrayFill</code> (97) pops a value and an array and sets every element to the value. An operand that is not an array, a value that does not fit the element type, and a write during a property query raise <code>VmException</code>.</p>
+      <p id="array-new-fill"><strong>Making and filling arrays (<a href="../decisions/0123-new-array-and-fill.md">decision 0123</a>).</strong> <code>Syscall ArrayNew</code> (96) pops the runtime name of the array, the length and the first value of every element, in this order, and pushes the new array. The value of a reference element is null, an invalid reference. A length outside 0 to 16,777,216 raises <code>ArgumentException</code>. <code>Syscall ArrayFill</code> (97) pops a value and an array and sets every element to the value. An operand that is not an array and a value that does not fit the element type raise <code>VmException</code>.</p>
       <p id="function-values-vm"><strong>Function values (decision 0094, part 1, 2026-12-16).</strong> A function value is a heap Object whose type name is <code>&lt;function&gt;</code>: field 0 holds the function index and the other fields hold the values the lambda captured. The compiler makes it with <code>ObjectAllocate</code> and <code>ObjectFieldSet</code>. <code>Syscall FunctionValueCall</code> (88) pops the argument count, the arguments and the function value, then calls the function with the captured values followed by the arguments, like the <code>CALL</code> instruction. An invalid function value raises VmException; so do a wrong argument count and an Object that is not a function value. A lambda is an ordinary function whose first parameters are its captures. The GC follows the fields like any Object. Part 2 (guarded function types): a guarded lambda is an Object of type <code>&lt;guarded-function&gt;</code> and a function whose parameter 0 is <code>this</code>. <code>Syscall FunctionValueCallWithOwner</code> (89) pops the argument count, the arguments, the function value and the owner; a guarded function value receives the owner first, then its captures and the arguments; a <code>&lt;function&gt;</code> value ignores the owner. Calling a guarded function value with <code>FunctionValueCall</code> raises VmException. Part 3 (direct WASM, 2026-12-17): for direct WASM only, operand 1 of both syscalls is 1 plus the constant index of the call signature (for example <code>Int,String-&gt;Bool</code>); the VM ignores it.</p>
 
 
@@ -1581,18 +1581,18 @@ tick() return
 
       <h3>9.1 Undecided items</h3>
       <ol>
-        <li>Whether public property getters are restricted to side-effect-free read-only Queries.</li>
+        <li>Resolved by decision 0124: a property getter follows the same rules as a method.</li>
         <li>How shared state behind mutable globals / static fields and settable public static properties is synchronized across VMThreads.</li>
         <li>Resolved by decision 0083: an Object shared through a reference is protected with <code>lock</code>.</li>
         <li>Resolved by decision 0088: a constructor calls other Objects at the call site, so <code>this</code> does not escape asynchronously.</li>
         <li>Resolved by decisions 0065, 0067 and 0088: Tick failure does not roll back Host side effects; an exception propagates to the caller, and one that escapes a Task's <code>run()</code> fails the <code>tick()</code> (8.16).</li>
         <li>Resolved by decision 0088: there is no Static CallBuffer.</li>
-        <li>Logical ordering for complete Replay Determinism.</li>
-        <li>One-Tick latency from same-Tick Property visibility and whether Phase semantics are needed.</li>
+        <li>Resolved by decision 0124: the order inside a <code>tick()</code> is fixed by decisions 0088 and 0090; recording and replaying input is outside the scope of 1.0.</li>
+        <li>Resolved by decision 0088: writes are visible at once, so there is no one-Tick latency.</li>
         <li>Graph-edge rules for Object Reference properties and Object References stored in Collections.</li>
         <li>Reference Group merge / split / Dirty local SCC update algorithms.</li>
-        <li>Visibility and lifetime of Objects created / destroyed during a Tick.</li>
-        <li>Tick Atomicity for Host side effects such as Audio / Network / File / Renderer commands.</li>
+        <li>Resolved by decision 0090: a Task created during a <code>tick()</code> runs from the next one.</li>
+        <li>Resolved by decision 0067: Host side effects are neither delayed nor rolled back.</li>
         <li>Intra-Tick visibility of Pipe data.</li>
       </ol><h3>9.2 Future extension candidates</h3>
       <ul>

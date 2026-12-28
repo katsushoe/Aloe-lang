@@ -10,7 +10,7 @@ namespace Aloe.RuntimeLib.OpCommand
         {
             var right = PopInt32(vm);
             if (instruction.Opcode is EnumOpcode.BitShiftLeft or EnumOpcode.BitShiftRight && (right < 0 || right > 31))
-                throw new VmException("Bitfield shift count must be from 0 to 31.");
+                throw new ArgumentException("Shift count must be from 0 to 31.");
             var result = instruction.Opcode == EnumOpcode.BitNot
                 ? ~right
                 : ApplyBinary(instruction.Opcode, PopInt32(vm), right);
