@@ -22,7 +22,6 @@ public sealed partial class AloeVm
         state.ContextSuspendRequested = false;
         state.SuspendCurrentInstruction = false;
         state.SynchronousCallDepth = 0;
-        state.PropertyQueryDepth = 0;
         state.TaskIdentity = null;
         state.TaskDeletion = null;
         lock (_taskEntryStateGate)

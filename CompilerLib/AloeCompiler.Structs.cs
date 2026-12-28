@@ -203,7 +203,6 @@ public sealed partial class AloeCompiler
                 BodyEnd: bodyEnd,
                 IsMain: false,
                 ReturnClassName: propertyClassName,
-                IsPropertyGetter: true,
                 DeclaringStruct: signature.Name);
             _functions.Add(getter);
             var setter = CollectStructSetter(signature, name, propertyType, propertyClassName, ref position);

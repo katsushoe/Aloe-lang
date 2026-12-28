@@ -31,7 +31,6 @@ public sealed partial class AloeVm
             var value = entry.GetCurrentField((int)index.AsInt, allowUninitialized: true);
             if (!value.IsObject && !value.IsNull) throw new VmException("Reference slot contains a primitive value.");
             if (id == EnumSyscall.ReferenceFieldGet) { Push(value); return; }
-            if (_propertyQueryDepth > 0) throw new VmException("Reference slot invalidation is forbidden during property queries.");
             Heap.SetField(owner.AsObjectId, (int)index.AsInt, AloeValue.Null);
         }
     }

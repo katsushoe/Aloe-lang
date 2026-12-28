@@ -112,10 +112,10 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void StructArrays_GetterWritesRemainForbidden()
+    public void StructArrays_GettersWriteElements()
     {
         const string header = "struct Point { field x: int; }";
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(header + " class Box { field values: Point[]; construct(values: Point[]) { this.values = values; } public property First: Point { get { this.values[0] = Point { x: 42 }; return this.values[0]; } } } function main(args: string[]): int { return 0; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().Compile(header + " class Box { field values: Point[]; construct(values: Point[]) { this.values = values; } public property First: Point { get { this.values[0] = Point { x: 42 }; return this.values[0]; } } } function main(args: string[]): int { return 0; }"));
         const string source = """
 struct Point { field x: int; }
 function change(values: Point[]): Point { values[0] = Point { x: 42 }; return values[0]; }
@@ -128,7 +128,7 @@ function main(args: string[]): int {
     var box = new Box([Point { x: 1 }]); var first = box.First; return first.x;
 }
 """;
-        Assert.Throws<VmException>(() => Run(source));
+        Assert.That(Run(source).ExitCode, Is.EqualTo(42));
     }
 
     [Test]

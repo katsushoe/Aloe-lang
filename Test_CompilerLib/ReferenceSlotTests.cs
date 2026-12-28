@@ -105,11 +105,11 @@ function main(args:string[]):int {var store=new Store();store.consume(store);tic
     }
 
     [Test]
-    public void ReferenceSlots_ReadonlyQueriesRejectDirectAndTransitiveHeapConsumption()
+    public void ReferenceSlots_GettersConsumeHeapReferences()
     {
-        foreach(var operation in new[]{"delete this.value;return 0;","let n:int=unbox this.value;return n;","delete this.values[0];return 0;","let n:int=unbox this.values[0];return n;"})
-            Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class Store {field value:Integer;field values:Integer[];construct(){this.value=new Integer(42);this.values=[42];}public property Value:int {get{"+operation+"}}}function main(args:string[]):int {return new Store().Value;}"));
-        Assert.Throws<VmException>(()=>Run("function consume(values:Integer[]):int {let n:int=unbox values[0];return n;}class Store {field values:Integer[];construct(){this.values=[42];}public property Value:int {get{return consume(this.values);}}}function main(args:string[]):int {return new Store().Value;}"));
+        foreach(var (operation,expected) in new[]{("delete this.value;return 0;",0),("let n:int=unbox this.value;return n;",42),("delete this.values[0];return 0;",0),("let n:int=unbox this.values[0];return n;",42)})
+            Assert.That(Run("class Store {field value:Integer;field values:Integer[];construct(){this.value=new Integer(42);this.values=[42];}public property Value:int {get{"+operation+"}}}function main(args:string[]):int {return new Store().Value;}").ExitCode,Is.EqualTo(expected));
+        Assert.That(Run("function consume(values:Integer[]):int {let n:int=unbox values[0];return n;}class Store {field values:Integer[];construct(){this.values=[42];}public property Value:int {get{return consume(this.values);}}}function main(args:string[]):int {return new Store().Value;}").ExitCode, Is.EqualTo(42));
     }
 
     [Test]

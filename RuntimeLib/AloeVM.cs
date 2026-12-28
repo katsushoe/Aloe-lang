@@ -46,7 +46,6 @@ namespace Aloe.RuntimeLib
             public bool ContextSuspendRequested { get; set; }
             public bool SuspendCurrentInstruction { get; set; }
             public int SynchronousCallDepth { get; set; }
-            public int PropertyQueryDepth { get; set; }
             public long? TaskIdentity { get; set; }
             public TaskDeletionState? TaskDeletion { get; set; }
         }
@@ -256,13 +255,6 @@ namespace Aloe.RuntimeLib
 
         /// <summary>True while tick() runs Task run() entries (decision 0088).</summary>
         private volatile bool _tickActive;
-
-        /// <summary>Nested synchronous property-query depth. Writes are forbidden while positive (decision 0088: reads see the current state).</summary>
-        private int _propertyQueryDepth
-        {
-            get => CurrentThreadState.PropertyQueryDepth;
-            set => CurrentThreadState.PropertyQueryDepth = value;
-        }
 
 
         /// <summary>停止要求フラグ。</summary>
@@ -803,7 +795,6 @@ namespace Aloe.RuntimeLib
             _contextSuspendRequested = false;
             _suspendCurrentInstruction = false;
             _tickActive = false;
-            _propertyQueryDepth = 0;
             _synchronousCallDepth = 0;
         }
 
@@ -1686,8 +1677,7 @@ namespace Aloe.RuntimeLib
                         InvokeInstanceFunctionSynchronously(
                             target.AsObjectId,
                             (int)functionIndexValue.AsInt,
-                            Array.Empty<AloeValue>(),
-                            committedQuery: true);
+                            Array.Empty<AloeValue>());
                         break;
                     }
 
@@ -3374,8 +3364,7 @@ namespace Aloe.RuntimeLib
         private void InvokeInstanceFunctionSynchronously(
             long targetObjectId,
             int functionIndex,
-            IReadOnlyList<AloeValue> arguments,
-            bool committedQuery)
+            IReadOnlyList<AloeValue> arguments)
         {
             if (!Heap.ObjectTable.ContainsKey(targetObjectId))
                 throw new VmException($"Instance call target Object {targetObjectId} no longer exists.");
@@ -3394,8 +3383,6 @@ namespace Aloe.RuntimeLib
             foreach (var argument in arguments)
                 Push(argument);
 
-            if (committedQuery)
-                _propertyQueryDepth++;
             _synchronousCallDepth++;
 
             try
@@ -3412,8 +3399,6 @@ namespace Aloe.RuntimeLib
             finally
             {
                 _synchronousCallDepth--;
-                if (committedQuery)
-                    _propertyQueryDepth--;
             }
         }
 

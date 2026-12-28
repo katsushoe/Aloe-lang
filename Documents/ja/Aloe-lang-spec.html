@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="247">
-  <meta name="edit-date" content="2026-12-28T02:48:04+09:00">
+  <meta name="edit-version" content="248">
+  <meta name="edit-date" content="2026-12-28T10:35:50+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 247)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 248)</div>
 
 
 
@@ -155,8 +155,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 247<br>
-      edit-date: 2026-12-28T02:48:04+09:00</p>
+      edit-version: 248<br>
+      edit-date: 2026-12-28T10:35:50+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -308,6 +308,7 @@ Result  set  unbox  virtual
       <li>真偽値：<code>true</code>, <code>false</code></li>
       <li>文字列：<code>"Hello, World!"</code></li>
       <li>文字：<code>'A'</code>, <code>'z'</code> など</li>
+      <li>エスケープ：文字列では <code>\\</code>、<code>\"</code>、<code>\n</code>、<code>\r</code>、<code>\t</code>、文字では <code>\\</code>、<code>\'</code>、<code>\n</code>、<code>\r</code>、<code>\t</code>、<code>\0</code> を使える。ほかのエスケープと、文字列リテラルの途中の改行はコンパイルエラーとする（決定0124）。</li>
       <li>配列リテラル：<code>[1, 2, 3]</code></li>
       <li>リストリテラル：<code>(1, 2, 3)</code></li>
       <li>セットリテラル：<code>{1, 2, 3}</code></li>
@@ -906,7 +907,7 @@ print(f(21));                               // 42</code></pre>
     <ul>
       <li><code>obj.Member</code> は、<code>obj</code> の静的型に基づき、該当するメンバーを解決する。</li>
       <li>継承がある場合、派生型から基底型方向へ探索する。</li>
-      <li>同じ型の中で、同じ名前のメソッドを2つ以上宣言すると <strong>コンパイルエラー</strong>（多重定義はない）。</li>
+      <li>同じ型の中で、同じ名前のメソッドを2つ以上宣言すると <strong>コンパイルエラー</strong>（多重定義はない。関数、コンストラクタ、static メソッドとインスタンスメソッドの間も同じ。7.3参照）。</li>
     </ul>
     <h4>4.3.3 with ブロック内の .Member</h4>
     <ul>
@@ -986,6 +987,7 @@ let mp : map&lt;string/int&gt; = ["key": 10];
       <li><code>let</code> には型注釈が必須。</li>
       <li><strong><code>let</code> も初期化が必須</strong>である。</li>
       <li><code>let x: T;</code> はコンパイルエラー。</li>
+      <li><code>var</code>・<code>let</code> の変数、引数、<code>foreach</code> の変数は、再代入できる。<code>foreach</code> の変数に代入しても、元のコレクションと次の反復は変わらない。再代入させない名前には <code>const</code> を使う（決定0124）。</li>
     </ul>
 
 
@@ -1185,7 +1187,7 @@ var p = Point { y: 2 };   // xは初期化子の値
       <li><code>public property</code> は Object instance の状態を外部 Object から同期的に取得するための Query とする。</li>
       <li>classのinstance public propertyは、getterの後に決定0047の同期scalar setterを宣言できる。<code>player.HP = 100;</code> のような外部代入にはsetterが必要で、getterのみのpropertyへの代入はコンパイルエラーとする。</li>
       <li>getter は今の状態を読む。書き込みはすぐに見える（決定0088）。</li>
-      <li>public property getter の副作用をどこまで許可するかは未決事項であり、Read-only Query に制限する案を検討する。</li>
+      <li>getter の規則はメソッドと同じである。フィールド、配列の要素、List、Set、Map に書き込め、<code>delete</code> と <code>unbox</code> で参照を消費でき、それらをする関数も呼べる（決定0124）。外から見える状態を変えないように書くことを勧める。</li>
     </ul>
 
 
@@ -1261,6 +1263,8 @@ class Input {
     <ul>
       <li><code>new</code> に伴う constructor は同期実行し、Object を完全初期化した後に Object Reference を caller へ返す案を推奨する。</li>
       <li>constructor はほかの Object のメソッドを呼べる。その呼び出しは呼んだ場所ですぐ実行する（決定0088）。</li>
+      <li>constructor の中で、<code>this</code> を関数やメソッドへ渡せる。constructor から <code>virtual</code> メソッドを呼ぶと、作成中のクラスの実装が動く（決定0124）。</li>
+      <li>代入する前の参照型のフィールドは、無効な参照である。値の型のフィールドを代入する前に読むのはプログラムの誤りで、実行時エラーになる。そのエラーを <code>catch</code> で捕捉できるかは規定しない（決定0124）。</li>
     </ul>
 
 
@@ -1395,6 +1399,13 @@ class Circle extends Shape {
       <li>引数では <code>this</code> とインスタンスのメンバーを使えない。コンストラクタの引数、関数、staticのメンバーは使える。</li>
       <li>実行の順序: <code>super</code> の引数、基底の初期化子とコンストラクタ、このクラスのフィールドの初期化子、コンストラクタの残りの文。</li>
       <li><code>super</code> で基底のメソッドやプロパティを呼び出すことはできない。</li>
+    </ul>
+    <p>同じ名前のメンバー（決定0124）：</p>
+    <ul>
+      <li>多重定義はない。同じスコープに同じ名前の関数を2つ宣言できず、クラスのコンストラクタは1つまでで、同じ名前の static メソッドとインスタンスメソッドも宣言できない。</li>
+      <li>基底クラスのメソッドと同じ名前のインスタンスメソッドは、<code>virtual</code> メソッドを <code>override</code> する時だけ宣言できる。基底クラスの <code>private</code> メソッドと同じ名前も使えない。</li>
+      <li>static メソッドは、基底クラスの static メソッドと同じ名前で宣言できる。フィールドとプロパティは、基底クラスのものと同じ名前では宣言できない。</li>
+      <li><code>virtual</code> と <code>override</code> は、<code>public</code> のインスタンスメソッドにだけ付けられる。<code>override</code> したメソッドは、さらに派生したクラスで <code>override</code> できる。<code>override</code> の中から基底クラスの実装は呼べない。</li>
     </ul>
 
 
@@ -1655,7 +1666,7 @@ grid[1] = new int[4];</code></pre>
       <li>値 <code>0</code> のメンバーがない <code>enum</code>、例外、そのような値をフィールドに持つ <code>struct</code> は、既定値がないのでコンパイルエラーとする。</li>
       <li><code>n</code> は <code>int</code> の式で、範囲は0〜16,777,216である。範囲外では <code>ArgumentException</code> を投げる。</li>
       <li>配列の配列は <code>new T[n][]</code> と書き、長さを指定できるのは最初の <code>[ ]</code> だけである。内側の配列は別に作る。</li>
-      <li><code>Array.fill</code> は値を返さない文で、対象は配列だけである。List と Set には使えない。値は1回だけ評価し、参照型ではすべての要素が同じオブジェクトを指す。プロパティの <code>get</code> の中では使えない。</li>
+      <li><code>Array.fill</code> は値を返さない文で、対象は配列だけである。List と Set には使えない。値は1回だけ評価し、参照型ではすべての要素が同じオブジェクトを指す。</li>
       <li><code>Array</code> は予約語ではない。同じ名前の型や変数を宣言すると、そちらを優先する。</li>
     </ul>
 <div class="note" id="array-subset">現行配列プロトタイプ（2026-10-13）：固定長int[]／bool[]／byte[]／char[]／float[]／decimal[]／string[]および通常／bitfield enum・struct配列のリテラル、型付き宣言、配列型を返す関数／プロパティの結果、リテラル、ローカル変数、括弧付きの式から添字と読み取り専用Lengthを参照できます。foreachの対象にもこれらの対応配列式を使用でき、開始時に一度だけ評価したハンドルをGC中も含めて反復終了まで保持します。入れ子ループ、break、continue、空配列に対応します。要素はその反復の開始時に読み取るため、別名を通した後続要素の変更を反映します。別名変数の再代入は保持済みの対象へ影響しません。要素の書き込みも、ローカル配列、配列型を返す関数／プロパティ、リテラル、括弧付き式の添字を対象にでき、thisフィールドやwithプロパティの配列参照にも対応します。対象・添字・代入値を左から右へ一度ずつ評価し、範囲・値種別の検査は代入値の評価後の書き込み時に行います。getterから返った参照への書き込みは呼び出し元で実行され、共有する別名にも影響します。getter内の直接書き込みとCommitted Query中の関数経由書き込みは引き続き禁止します。Lengthは読み取り専用で、一般のスカラー式は代入対象にできません。既存pipeのforeachは引き続きpipeローカルを対象とします。constructorの初期化検査は、空でない配列リテラルでも保守的に0回反復の可能性を扱います。空の[]リテラルは型付き宣言・代入・引数・返却値・cast代替式で期待配列型が決まる文脈が必要です。要素・添字・代入値はソース順に一度ずつ評価します。配列はヒープ参照で、代入・関数引数／戻り値・classフィールド・async待機引数では同じハンドルを共有します。foreachは対象を開始時に保持し、各要素をその反復の開始時に読みます。対象ローカルの再代入は進行中の反復へ影響しません。配列の書き込みは既存のVolatile／Committed Tick規則に従い、property getter内で実行する添字読み取りはCommitted要素を読みます。getterから返った配列参照への添字読み取りは呼び出し元で実行され、現在の要素を読みます。getterは返却配列を複製・固定しません。getter内の直接書き込みはコンパイルエラー、getterから呼び出す関数を経由する書き込みは実行時エラーです。添字は0..Length-1のintで、範囲外の添字はIndexOutOfRangeException、不正な要素値はVmExceptionです。int要素は符号付きint32範囲、byteは0..255、charはUTF-16コード単位、floatは有限のbinary32値に限定し、decimalは既存のdecimal表現を維持します。要素の値種別は一致が必要です。byte[]の宣言・代入文脈では0..255の整数リテラルをbyteへ変換し、要素書き込みにも適用します。計算済みint値は暗黙変換しません。他の数値型同士も暗黙変換・混在を許可しません。混合要素型、異なる配列型、Lengthへの代入は拒否します。長さ変更と他の要素型は未対応です。直接WASMは決定0081の配列に対応します。Set／基本Mapの対応範囲は10.3節と10.4節に記載します。基本Listの対応範囲は10.2節に記載します。mainのargs: string[]は引き続き構文上だけの対応です。ヒープ／格納方式は<a href="../decisions/0001-basic-array-subset.md">配列プロトタイプの設計判断（英語）</a>を参照してください。以下の例は現行コンパイラーテストで実行します。 enum配列は最初の要素または型付き宣言／代入の文脈からenum型を決定し、文脈付きの空配列にも対応します。添字読み取りとforeach要素でもenum型を保持し、要素書き込み・リテラル・関数／class境界では異なるenumやint値を拒否します。bitfield要素には既存のマスク／シフト規則を適用します。VMはenum要素を符号付きint32、予約ヒープ型名enum:&lt;Name&gt;[]で保持します。他のenum値と同様にenum型の区別はコンパイラーで検査し、任意のバイトコードの個々の値にenumタグはありません。 struct配列は、入れ子structやenumフィールドを含む既存の参照フィールドを持たないstruct値に対応します。推論／型付きリテラル、文脈付き空配列、添字、foreach、関数／class／async境界でstruct型を保持します。配列の別名はハンドルを共有し、要素は変更不能な値スナップショットです。読み出したローカルやforeachのコピーを変更しても格納済み要素は変わりません。要素全体を代入すると別名にも反映され、以前読み出したコピーは維持されます。添字で得たstructからフィールド・読み取り専用メソッド／getter・入れ子の値メンバー列を参照できます。values[i].fieldや入れ子フィールドへの直接代入に対応します。配列参照・int添字を一度だけ評価して元のstructスナップショットを読み、右辺を評価し、変更不能な値のフィールド列を再構築して要素全体を置き換えます。要素全体への代入とは異なり、ArrayGetが右辺評価前に添字範囲を検査します。右辺が同じ要素を変更した場合は、読み取り済みスナップショットの再構築値で上書きします。別名は置き換えを観測し、以前のコピーは維持されます。byteリテラル変換やstruct／enum型の検査はローカルstructフィールド代入と同じです。propertyやメソッド結果のメンバー列は代入対象にできません。getter内の直接代入はコンパイルエラー、Committed Query内で呼び出した関数経由の代入は実行時エラーです。読み取り・変更・書き込みの一体的な原子性は保証しません。VMは予約記述子struct:&lt;Name&gt;[]を使用し、値種別Structとスナップショット型名の一致を検査します。フィールド構成の検査は既存のstruct生成／ソース型検査に従い、新しいopcodeやバイトコード格納形式は追加しません。 int[][]やPoint[][]のような入れ子配列に対応します。既存のprimitive／string／enum／structを末端の要素型とし、内側の配列はnullでない共有参照です。各階層は固定長で、行ごとに長さが異なる配列に対応します。連続添字、内側のLength、内側配列の置き換え、対象を保持するforeachでも残りの配列型を保持し、末端型や階層数の混在は拒否します。型付き宣言／代入は空配列やbyteリテラルへ内側の型文脈を伝えます。推論では空でない最初の行が後続の空行の型文脈になりますが、文脈のない最初の空行は拒否します。外側・内側の代入は行をコピーせずハンドルを共有し、末端struct値のスナップショットとフィールド書き戻し規則は維持します。VM型名は階層ごとに[]を追加し、int[][]、enum:Color[][]、struct:Point[][]などになります。入れ子要素は有効な配列ハンドルで、その型名は親の型名から最後の[]を除いた型名と完全一致する必要があります。null、classの参照、文字列そのもの、異なる階層数／型を拒否します。各入れ子要素は参照数を持つ強いヒープフィールド参照です。GCは外側からだけ到達可能な内側配列も保持し、同じハンドルの重複を数え、置き換え時に参照を外します。Tickではcommitまで古いCommitted参照と新しいVolatile参照を保持します。既存のヒープ／参照グラフ規則を使用し、class／object配列の対応範囲は以下に記載します。 string配列は型付き／推論リテラル、文脈付き空配列、配列式の添字読み書き、Length、foreach、入れ子配列と既存の関数／class／getter／async境界に対応します。要素はString値である必要があり、int／char／nullや暗黙変換は拒否します。配列の別名は更新を共有し、以前読み出した文字列の内容は維持されます。既存のAloeValue.Stringは変更不能な管理された文字列を保持し、AloeヒープのObjectIdを持たないため、末端の文字列要素は参照グラフのObject辺を追加しません。入れ子のstring配列ハンドルには通常の強参照を使用します。空文字・Unicode文字列・既存のリテラルエスケープはAloeBCを経由して内容を保持します。mainのargs: string[]はコマンドライン引数を注入しない構文上だけの対応のままです。一般のstring配列を追加する変更であり、引数配送や他の文字列APIは追加しません。 class配列とobject[]はリテラル、文脈付き空配列、添字読み書き、Length、対象を保持するforeach、入れ子配列、既存の関数／class／async境界に対応します。class配列は宣言されたclassと派生classのインスタンスを許可し、推論リテラルでは最初の要素の静的class型を使用します。配列型は不変で、Derived[]をBase[]やobject[]へ代入できません。派生インスタンスを格納する場合はBase[]のリテラル型文脈を明示します。添字で得たclassからpublic getterを参照でき、getterが返すstruct／配列のメンバー列にも対応します。既存のasync／virtual呼び出しはローカルまたはwith対象を使用します。添字class要素を経由したproperty／privateフィールド代入には対応しません。object[]はclassインスタンスや配列を含む有効なAloeヒープObjectハンドルを格納し、コンパイラーは型付きobject文脈でprimitiveをboxingします。struct／pipe値は未対応で、VMは生のscalar値、Nullや無効なハンドルを拒否します。object[]からの読み出しは静的に型を限定しないobjectで、暗黙のdowncastやメンバー参照は行えません。Objectの等価比較は以下の参照同一性プロトタイプに従います。class記述子はコンパイル時の許可runtime型名をclass:Base|Derived[]のように格納し、先頭を宣言class、残りを代入可能なclass名のordinal順とします。VMは識別子形式・重複禁止・型名の完全一致を検査し、バイトコードから継承関係を独立に再構築しません。入れ子記述子は直下の配列記述子との完全一致を要求します。共有ハンドルには既存の参照数付き強参照を使用し、待機中の対象／引数を保持します。重複参照やobject配列の循環は既存の参照グループで扱い、rootを失った親・子グループの回収には複数の既存GCパスが必要な場合があります。参照先オブジェクトのTick／Query規則は既存どおりで、新規生成オブジェクトのCommitted State初期化、長さ変更、直接WASMは変更しません。参照castは15.1節に記載します。 interface参照要素にも対応し、不変なコレクション型と<a href="#interface-status">7.4節</a>の適合検査に従います。</div>
@@ -2041,8 +2052,10 @@ let i3: int = o as int ifnot throw;    // 失敗時は InvalidCastException（�
     <ul>
       <li>算術：<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>。<code>%</code> は <code>int</code>、<code>float</code>、<code>decimal</code> に対応する。<code>int</code>/<code>float</code> 混在は <code>float</code> に、<code>decimal</code>/<code>int</code> 混在は <code>decimal</code> に昇格する。</li>
       <li>単項：<code>-x</code>, <code>+x</code>, <code>~x</code>（int）, <code>not x</code>。<code>-x</code> は <code>0 - x</code>、<code>+x</code> は <code>0 + x</code> と同じで、<code>byte</code> の結果は <code>int</code> になる。<code>-2147483648</code> の符号を変えると <code>OverflowException</code>（決定0117）。</li>
+      <li>整数の割り算は0の方向へ切り捨て（<code>-7 / 2</code> は <code>-3</code>）、余りの符号は左の値に合わせる（<code>-7 % 2</code> は <code>-1</code>）。<code>-2147483648 / -1</code> は <code>OverflowException</code>、<code>-2147483648 % -1</code> は <code>0</code> とする。<code>byte</code> どうしの算術の結果は <code>int</code> になる（決定0124）。</li>
       <li>比較：<code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></li>
       <li>論理：<code>and</code>, <code>or</code>（短絡評価）</li>
+      <li>文字列に使える比較は <code>==</code> と <code>!=</code> だけで、UTF-16のコード単位の並びが同じかを比べる。<code>char</code> の大小は、UTF-16のコード単位の値で決まる。文字列、<code>bool</code>、<code>enum</code> の大小比較はコンパイルエラーとする（決定0124）。</li>
       <li>ビット（int / bitfield enum）：<code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code></li>
       <li>代入：<code>=</code></li>
     </ul>
@@ -2112,7 +2125,7 @@ let i: int = unbox o;        // i = 123、o は無効になる
 <div class="note" id="wasm-pipes">直接WASMの pipe と filter（決定0093、W16 第1段、2026-12-14）：<code>pipe&lt;T&gt;.create()</code>・<code>create(n)</code>、<code>write</code>、<code>close</code>、pipe の <code>foreach</code>、利用者の <code>filter</code> の結合と連結（<code>|:</code>、<code>| filter(f) |</code>）は、VMと同じ出力・同じ順序になります。main と各 filter は実行文脈で、VMと同じ FIFO の実行待ち行列、待ち行列、1024命令の quantum を持ちます（実行した AloeBC 命令を1つずつ数え、待ちのあと再実行した命令はもう一度数えます。同期呼び出しのプロパティgetterとstaticメンバーは数えず、待つこともできません）。pipe の誤りはVMと同じメッセージの VmException で、catch できます。deadlock はVMと同じメッセージで実行を失敗させ、filter の中で捕まらなかった例外は trap します。pipe を使うモジュールは JSPI のあるホスト（Node 24以降、Chrome 137以降）が必要です。モジュールは <code>aloe.pipe_switch</code>（<code>WebAssembly.Suspending</code> の関数）と <code>aloe.pipe_deadlock</code> を import し、<code>aloe_pipe_context</code> を export します。<code>_start</code> は <code>WebAssembly.promising</code> を通して呼びます。glue は <code>AloeWasmCompiler.PipeSchedulerScript</code> です。標準 filter（第2段）：<code>tolower</code>、<code>toupper</code>、<code>ltrim</code>、<code>rtrim</code>、<code>trim</code>、<code>lineSplit</code>、<code>startswith</code>、<code>contains</code>、<code>strstr</code>、<code>join</code>、<code>camelcase</code>、<code>pascalcase</code>、<code>snakecase</code>、<code>quote_meta</code>、<code>urlencode</code>、<code>urldecode</code>、<code>htmlspecialchars</code>、<code>htmlspecialchars_decode</code>、<code>strip_tags</code>、<code>bin2hex</code>、<code>base64encode</code>、<code>base64decode</code>、<code>utf8</code> は、VMと同じく実行の順番ごとに1歩ずつ動き、VMと同じ結果になります。大文字・小文字の変換、空白、<code>Regex.Escape</code> はコンパイルした .NET の表を使うので、別の版の .NET で動く VM とは、新しく追加された Unicode の文字で結果が違うことがあります。第3段（2026-12-15）：条件・switch・while・map の段（決定0055・0056・0077）は、結合した段ごとに型付きのコードへ1回だけ変換します。<code>pipe&lt;Result&lt;T&gt;&gt;</code>、<code>Result.Ok</code>・<code>Result.Err</code>、失敗の素通しと失敗した filter・段の記録を含む Result filter、Err の <code>Value</code> と Ok の <code>Error</code> の InvalidOperationException は、VMと同じです。コレクション・struct などの値の pipe は参照を渡します。Task と pipe は併用でき、Task のコード（<code>tick()</code> の <code>run()</code>、Task のメソッド・コンストラクタ）の中で待ちになる pipe の読み書きは、VMと同じ「would block」の VmException で失敗します。第4段（2026-12-16）：<code>html_entity_decode</code>（WebUtility.HtmlDecode。名前付き文字参照の表はコンパイラの .NET のもの）、<code>number_format</code>（不変カルチャの decimal.ToString。標準書式 C・E・F・G・N・P・R とカスタム書式。.NET が受け付けない書式は値ごとに失敗）、<code>csvenode</code>、<code>csvdecode</code>、<code>parse_str</code>、<code>json</code>、すべての <code>sort</code>（int・string・byte・bool・char・float・decimal の要素、<code>desc</code>、struct のキー指定。VMと同じく安定な並べ替え）は、VMと同じ結果になります。VMが受け付けない入力は、VMでは実行の失敗、直接WASMでは trap になります。第5段（2026-12-16）：ハッシュ <code>sha256</code>・<code>sha1</code>・<code>md4</code>・<code>crc32</code> は、VMと同じダイジェストのバイト列を出します。入力の読み方もVMと同じ（sha1・sha256 は1回に最大4096バイト、crc32 はたまっている全バイト、md4 は1回に1バイト）なので、文脈をまたぐ出力の順序も一致します。<code>shuffle</code>、AES、zip・tar は直接WASMではコンパイルエラーのままです（決定0093の3）。pipe を使わないモジュールは変わりません。</div>
     <div class="note" id="wasm-host-imports">直接WASMのホストの import（決定0086）：モジュールは使うホストの関数だけを import します。<code>extern static method</code> は、モジュール <code>aloe_extern</code> から結び付け名（例 <code>"neon.Input.isDown"</code>）で import します。直接WASMでクラスを書けるのは、extern static method だけを宣言するクラスに限ります。どこからも呼ばない extern メソッドは import しません。int と enum は i64（JavaScript の BigInt）、float は f32、bool は i32、string は中身の見えない参照です。ホストは <code>aloe_string_length</code>・<code>aloe_string_char</code> で文字列を読み、返す文字列はエクスポートの <code>aloe_string_new(length)</code> と <code>aloe_string_set_char(text, index, codeUnit)</code> で作ります。例外を扱うモジュールでは、実装が投げた JavaScript の例外を import のタグ <code>aloe.js_tag</code>（<code>WebAssembly.JSTag</code> を渡す）で捕まえ、<code>HostException</code> にします。その Message は import <code>aloe.error_message(error)</code> が返す文字列です（推奨：VMの <code>"&lt;.NETの型&gt;: &lt;内容&gt;"</code> に合わせて <code>"&lt;エラー名&gt;: &lt;内容&gt;"</code>）。それ以外のモジュールでは、JavaScript の例外はそのまま呼び出し元へ出ます。<code>log</code>・<code>log_ex</code> は、VMと同じ文面で <code>aloe.log(level: i32, text)</code> を呼びます（log_ex は <code>" (TypeName: Message)"</code> を付けます）。LogLevel がちょうど1つでない場合は、呼び出す前に VmException で失敗します。どのレベルを書き出すかはホストが決めます。<code>exit(code)</code> は <code>aloe.exit(code: i32)</code> を呼びます。ホストは例外を投げて実行を終わらせます。Aloe の catch と finally はそれを見ません。aloe.exit が戻った場合、モジュールは trap します。<code>readLine()</code> と <code>sleep(ms)</code> には専用の import があります（次の注記）。それ以外の入力や時刻の関数は、ホストが extern static method として用意します。</div>
 <div class="note" id="wasm-runtime-features">直接WASMの実行時の機能（決定0097 項目6、2026-12-19）：<code>readLine()</code> は <code>aloe.read_line()</code> を呼びます。ホストはエクスポートの <code>aloe_string_new</code>・<code>aloe_string_set_char</code> で作った文字列を返します。null を返した場合は、VM の入力の終わりと同じく空の文字列です。<code>sleep(ms)</code> は、負の値なら呼び出す前に VM と同じ VmException で失敗し、それ以外は <code>aloe.sleep(ms: i32)</code> を呼びます。どちらも同期の import です。ブラウザで待ちたいホストは、関数を <code>WebAssembly.Suspending</code> で包み、エクスポートを <code>WebAssembly.promising</code> で呼べます（必須ではありません）。実行環境の定数は、VM がブラウザで返す値と同じです：<code>ALOE_OS</code> は <code>"Unknown"</code>、<code>ALOE_TARGET</code> は <code>"wasm"</code>、<code>ALOE_BINDIR</code>・<code>ALOE_PLUGINDIR</code>・<code>ALOE_DIR_SEPARATOR</code> は空の文字列、<code>ALOE_MAX_PATHLEN</code> は 0。モジュールの中の定数なので import はありません。<code>set_error_handler</code>・<code>clear_error_handler</code> は VM と同じです。ホストが呼んだ関数から例外が出て、登録したレベルに Fatal が含まれていれば、ハンドラを <code>LogLevel.Fatal</code>、VM と同じ文字（Aloe のコードが投げた例外は <code>TypeName: Message</code>、実行時の失敗は Message）、ExceptionInfo で呼びます。ハンドラの中の例外は無視し、そのあとモジュールは今までどおり trap します。import はありません。</div>
-<div class="note" id="int-bitwise-subset">現行コンパイラのintビット演算（2026-10-11）：int同士の &amp;、|、^、intの単項 ~、intとintシフト数による &lt;&lt;、&gt;&gt; に対応し、結果はintです。オペランドは実行時に符号付きint32範囲を検査し、シフト数は0..31に限定します。左シフトは上位ビットを捨て、右シフトは符号を拡張します。範囲外はVMでVmException、直接WASMでtrapとなります。byte・bool・char・float・decimal・通常enumやint/bitfield enumの混在はコンパイルエラーです。bitfield enum同士の既存演算は型を保持します。比較はビット演算より優先されるため、ビット判定は <code>(value &amp; mask) == mask</code> と書きます。</div>
+<div class="note" id="int-bitwise-subset">現行コンパイラのintビット演算（2026-10-11）：int同士の &amp;、|、^、intの単項 ~、intとintシフト数による &lt;&lt;、&gt;&gt; に対応し、結果はintです。オペランドは実行時に符号付きint32範囲を検査し、シフト数は0..31に限定します。左シフトは上位ビットを捨て、右シフトは符号を拡張します。シフト数が0..31の範囲外の時は、VMでも直接WASMでも <code>ArgumentException</code> を投げます（決定0124）。byte・bool・char・float・decimal・通常enumやint/bitfield enumの混在はコンパイルエラーです。bitfield enum同士の既存演算は型を保持します。比較はビット演算より優先されるため、ビット判定は <code>(value &amp; mask) == mask</code> と書きます。</div>
 
     <h2 id="ch16">16. Exceptions（例外）</h2>
 <div class="note" id="exception-status">実装済みの同期例外サブセット：<code>try { ... } catch { ... }</code> は、同期的なAloeバイトコード呼び出し中に発生した.NET例外を捕捉します。同期呼び出し先から発生した例外も対象です。<code>catch (ZeroDivisionException)</code> のような型だけを指定する句は、既存の対応例外型またはその派生型を捕捉します。同じtryに複数の句がある場合はソース順に照合し、最初に型が一致した句を使います。型なしcatchは最後にだけ記述できます。一致する句がなければ外側のハンドラーを探索し、見つからなければVMの外へ伝播します。指定できる型名は <code>Exception</code>、<code>SystemException</code>、<code>ZeroDivisionException</code>、<code>InvalidReferenceException</code>、<code>InvalidCastException</code>、<code>OverflowException</code>、<code>ArgumentException</code>、<code>IndexOutOfRangeException</code>、<code>KeyNotFoundException</code>、<code>FormatException</code>、<code>InvalidOperationException</code>、<code>VmException</code>、<code>HostException</code> です。catch句は例外を変数に束縛できます（<a href="#catch-exception-info-bindings">決定0049</a>）。裸の <code>throw;</code> は現在の例外を再送出し、catchブロック内でのみ使用できます。独自の例外型と、例外の値を指定する <code>throw</code> は、<a href="#exception-values-contract">例外の値の注記</a>を見てください。別構文の <code>as T ifnot throw</code> は引き続き使用できます。メソッドとTaskの例外は呼び出し元へ伝わり、失敗したTickは元に戻しません（<a href="#async-errors-contract">決定0088</a>）。 決定0082（W15、2026-12-05）で、直接WASMでも同期のtry/catch/finally、throw、再throw、独自例外型、ExceptionInfo、catch束縛に対応しました。型名とメッセージはVMと同じで、捕捉されない例外はtrapになります。</div>
@@ -2150,6 +2163,7 @@ finally {
       <li><code>IndexOutOfRangeException</code> は配列とリストの範囲外の添字で、<code>KeyNotFoundException</code> はマップにないキーの読み取りで投げる（決定0120）。リストの <code>RemoveAt</code> も範囲外なら <code>IndexOutOfRangeException</code> になる。</li>
       <li>文字列を数値に変換できないときは <code>FormatException</code>（2.4.2参照、決定0120）。</li>
       <li><code>InvalidOperationException</code> は不正な状態での操作に用いる（例：Result から不正な取り出し）。</li>
+      <li><code>ArgumentException</code> は、0〜31の範囲外のシフト数（決定0124）と、<code>new T[n]</code> の不正な長さ（決定0123）で投げる。</li>
       <li>期限切れや入出力の失敗など、ここにない例外は <code>exception</code> で宣言する（決定0059・0118）。</li>
     </ul>
 
@@ -2537,7 +2551,7 @@ foreach (r in results) {
     <ul>
       <li>ほかの Object への呼び出しを含め、すべての呼び出しは呼んだ場所で同期に実行する（決定0088）。</li>
       <li>どの公開範囲のインスタンスメソッドも、通常の function も、static method も戻り値を持てる。</li>
-      <li>Host 状態を同期的に問い合わせる static Query（例: Keyboard.isDown）を提供できるが、Host 側の Thread Safety は未決事項とする。</li>
+      <li>Host 状態を同期的に問い合わせる static Query（例: Keyboard.isDown）を提供できる。Host API は呼んだ場所で実行し、同時に呼ばれた時の安全性は API ごとに説明する（決定0067）。</li>
     </ul>
     <div class="note" id="lock-step5a-status">実装状況（決定0088、段階5a・5b、2026-12-08）：public のインスタンスメソッド・static メソッド・interface と trait のメソッド・<code>virtual</code> / <code>override</code> のメソッドは、private のメソッドと同じく呼んだ場所ですぐ実行し、戻り値を持てます。引数と戻り値の型は private のメソッドと同じ規則です（オブジェクト・配列・enum・struct も使えます）。クラス・interface・trait の型の変数を通した呼び出しは、実行時のクラスの実装を選びます。段階5bで <code>async</code> を削除したため、メソッドの呼び出しはすべて同期です。</div>
 
@@ -2650,21 +2664,18 @@ tick() return
 
 
 
-    <h3>19.12 未決事項</h3>
-    <ol>
-      <li>public property getter の副作用を禁止し Read-only Query に限定するか。</li>
-      <li>Host synchronous Query の Thread Safety 要件。</li>
-      <li>constructor の正式な実行方式と、constructor 完了前の <code>this</code> をほかの Object へ渡すことを禁止するか。</li>
-      <li>決定0088で解決：例外は呼び出し元へ伝わり、Task の run() から出た例外は <code>tick()</code> の失敗になる。</li>
-      <li>決定0088で解決：CallBuffer はない。失敗した Tick の Host 側の副作用は元に戻さない。</li>
-      <li>決定0088で解決：Static CallBuffer はない。</li>
-      <li>Replay / Lockstep 用の完全決定論（Sender Object ID / Sender Sequence / Logical Call Order 等）。</li>
-      <li>同 Tick 内 Property 可視性による 1 Tick 遅延と Phase 導入の必要性。</li>
-      <li>Object Reference property、Collection / Array / Map / struct 経由の Object Reference を Reference Graph edge として扱う詳細。</li>
-      <li>Reference Group merge / split / Dirty 局所 SCC 解析アルゴリズム。</li>
-      <li>Tick 中に生成・破棄される Object の可視性・寿命。</li>
-      <li>Audio / Network / File / Renderer 等の Host 副作用を Tick の終了まで遅延するか。</li>
-    </ol>
+    <h3>19.12 未決だった事項</h3>
+    <p>この一覧に、未決の事項は残っていない。</p>
+    <ul>
+      <li>プロパティの getter：規則はメソッドと同じである（決定0124、7.1.1参照）。</li>
+      <li>Host API：呼んだ場所で実行する。副作用は遅らせず、<code>tick()</code> が失敗しても戻さない。同時に呼ばれた時の安全性は API ごとに説明する（決定0067）。</li>
+      <li>constructor：終わる前に <code>this</code> をほかへ渡せる（決定0124、7.1.5参照）。</li>
+      <li>例外：呼び出し元へ伝わり、Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になる。CallBuffer はない（決定0088）。</li>
+      <li>同じ実行の再現：<code>tick()</code> は、Task を型の宣言順、次にスロットの順に1つずつ動かす。同じ入力なら同じ順序になる（決定0088・0090）。Host API の結果、時刻、<code>shuffle</code> は実行ごとに変わり得る。入力を記録して再生する機能は、1.0の範囲に含めない（決定0124）。</li>
+      <li>Tick 中の可視性：書き込みはすぐに見えるので、1 Tick の遅れも Phase もない（決定0088）。</li>
+      <li>Tick 中に作った Task：<code>tick()</code> は開始した時の一覧を使うので、次の <code>tick()</code> から動く（決定0090）。</li>
+      <li>Reference Graph のたどり方とグループの計算方法は実装の事柄で、言語の規則ではない。</li>
+    </ul>
 
 
 

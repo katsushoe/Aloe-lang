@@ -72,12 +72,6 @@ function show(n: int): void { try { print(size(new int[n])); } catch (ArgumentEx
             NewArrayTypes + "function main(args: string[]): int { " + body + " return 0; }"))!.Message, Does.Contain(message));
 
     [Test]
-    public void ArrayFill_RejectedInPropertyGetters()
-        => Assert.That(Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(
-            "class C { field a: int[] = [1]; public property N: int { get { Array.fill(this.a, 2); return 1; } } } function main(args: string[]): int { return 0; }"))!.Message,
-            Does.Contain("Property getters"));
-
-    [Test]
     public void UserTypeNamedArray_KeepsItsMembers()
         => AssertVmAndWasm("class Array { public static method fill(a: int, b: int): int { return a + b; } } " +
             "function main(args: string[]): int { print(Array.fill(1, 2)); return 0; }", "3");

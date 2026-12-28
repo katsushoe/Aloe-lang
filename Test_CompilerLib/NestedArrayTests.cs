@@ -97,7 +97,7 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void NestedArrays_RejectRankBaseNominalNullAndQueryMutation()
+    public void NestedArrays_RejectRankBaseNominalAndNull()
     {
         const string declarations = "enum Color { Red } enum Other { Red } struct Point { field x: int; } struct OtherPoint { field x: int; }";
         string[] statements =
@@ -113,8 +113,8 @@ function main(args: string[]): int {
             Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile(declarations + " function main(args: string[]): int { " + statement + " return 0; }"), statement);
         Assert.Throws<InvalidCastException>(() => Run("function main(args:string[]):int {var values=[[1]];values[0][0]=[1];return 0;}"));
         Assert.DoesNotThrow(() => new AloeCompiler().CompileForWasm("function main(args: string[]): int { var values = [[1]]; return 0; }")); // decision 0097 item 5
-        Assert.Throws<AloeCompileException>(() => new AloeCompiler().Compile("class Box { field values: int[][]; construct(values: int[][]) { this.values = values; } public property First: int { get { this.values[0][0] = 42; return 0; } } } function main(args: string[]): int { return 0; }"));
-        Assert.Throws<VmException>(() => Run("function mutate(values: int[][]): int { values[0] = [42]; return 0; } class Box { field values: int[][]; construct(values: int[][]) { this.values = values; } public property First: int { get { return mutate(this.values); } } } function main(args: string[]): int { var box = new Box([[1]]); return box.First; }"));
+        Assert.DoesNotThrow(() => new AloeCompiler().Compile("class Box { field values: int[][]; construct(values: int[][]) { this.values = values; } public property First: int { get { this.values[0][0] = 42; return 0; } } } function main(args: string[]): int { return 0; }"));
+        Assert.That(Run("function mutate(values: int[][]): int { values[0] = [42]; return 0; } class Box { field values: int[][]; construct(values: int[][]) { this.values = values; } public property First: int { get { return mutate(this.values); } } } function main(args: string[]): int { var box = new Box([[1]]); return box.First; }").ExitCode, Is.EqualTo(0));
     }
 
     [Test]

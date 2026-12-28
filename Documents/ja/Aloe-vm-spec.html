@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="edit-version" content="76" />
-  <meta name="edit-date" content="2026-12-28T02:48:04+09:00" />
+  <meta name="edit-version" content="77" />
+  <meta name="edit-date" content="2026-12-28T06:40:43+09:00" />
   <title>AloeVM 仕様書（ドラフト）</title>
   <style>
     * { box-sizing: border-box; }
@@ -1285,7 +1285,7 @@ Section:
       </p>
 <div class="note" id="lock-model-status">決定0083（2026-12-05採用）により、この章の Volatile State / CallBuffer / Tick Commit のモデルを、lockによる同期に置き換えます。8.17〜8.21 が移行後の仕様です。8.1〜8.16 は試作が今実装しているモデルで、移行の段階5で取り除くまで有効です。移行の段階：3 lock・guarded・own・owners を CallBuffer と共存させて追加、4 遅延参照カウント・世代番号付き参照・スタックの位置の表・安全点の確認、5 Volatile State / CallBuffer / Tick Commit / Quiescence の削除、6 直接WASM。段階ごとに判断記録を分けます。Host の同期問い合わせ（8.15）は残します。</div>
 <div class="note" id="lock-step5b-vm">移行の段階5b（決定0088、2026-12-08実装）：<code>async</code>、Instance / Static CallBuffer、async CallGraph、Tick Quiescence、VMThread pool（<code>AloeVm.MaxVmThreads</code>）と Task の通知の待ち行列を削除しました。呼び出しはすべて呼んだ場所で実行し、Task の通知は Task が止まっていてもすぐ実行します。<code>tick()</code> は Running の Task の <code>run()</code> をソースの順（Task の型、次にスロット）に1回ずつ呼びます。8.4、8.5、8.7〜8.10、8.13、8.16 は削除したモデルの記録としてだけ残します。Volatile / Committed State と Tick Commit（8.1〜8.3、8.12）は段階5cで削除しました。</div>
-<div class="note" id="lock-step5c-vm">移行の段階5c（決定0088、2026-12-08実装）：Volatile State、Committed State と Tick Commit を削除しました。Object表の各項目と各 static 型は field の配列を1つだけ持ちます。field・要素・参照slotへの書き込みはすぐに見え、古い参照の辺もすぐに置き換えます。プロパティの問い合わせ（InstancePropertyGet 11 と、問い合わせの印を付けた StaticMemberInvoke 76）は現在の状態を読み、書き込みは今までどおり拒否します。<code>tick()</code> は Task の <code>run()</code> を呼んだあと、実行時の root を更新し、到達できないオブジェクトを解放し、Reference Graph を更新します。<code>run()</code> が例外を投げたときは、field・static field・Task の field を巻き戻さずにそのまま投げます。8.1〜8.3 と 8.12 は削除したモデルの記録としてだけ残します。バイトコード、syscall の番号、AloeBC のコンテナは変わりません。</div>
+<div class="note" id="lock-step5c-vm">移行の段階5c（決定0088、2026-12-08実装）：Volatile State、Committed State と Tick Commit を削除しました。Object表の各項目と各 static 型は field の配列を1つだけ持ちます。field・要素・参照slotへの書き込みはすぐに見え、古い参照の辺もすぐに置き換えます。プロパティの問い合わせ（InstancePropertyGet 11 と、問い合わせの印を付けた StaticMemberInvoke 76）は現在の状態を読みます。決定0124からは、メソッドと同じく書き込みもできます。問い合わせ中の書き込みを拒否する検査は削除しました。本書の注記にあるこの検査の記述は、以前の版の記録です。StaticMemberInvoke の最後のオペランドは予約（0）です。<code>tick()</code> は Task の <code>run()</code> を呼んだあと、実行時の root を更新し、到達できないオブジェクトを解放し、Reference Graph を更新します。<code>run()</code> が例外を投げたときは、field・static field・Task の field を巻き戻さずにそのまま投げます。8.1〜8.3 と 8.12 は削除したモデルの記録としてだけ残します。バイトコード、syscall の番号、AloeBC のコンテナは変わりません。</div>
 
 
       <h3>8.1 Object ownership</h3>
@@ -1338,7 +1338,7 @@ Section:
       <p id="type-name-text"><strong>型名の文字列（決定0097、2026-12-18）。</strong> <code>Syscall TypeNameText</code>（90）は、型名の文字列と、参照またはstructの値を取り出し、<code>print</code> が表示する文字列を積みます。無効な参照は <code>null</code>、型名が空でなければその型名、空ならヒープのObjectの実行時の型名をソースの書き方に直したもの（<code>box:int</code> は <code>int</code>）です。コンパイラは <code>Syscall Print</code> の前に出します。</p>
       <p id="array-to-object"><strong>配列からobjectへ（<a href="../decisions/0104-wasm-arrays-in-object-and-boundary.md">決定0104</a>、2026-12-22）。</strong> <code>Syscall ArrayToObject</code>（91）は、文字列（<code>array:</code> と配列の実行時の型名）を取り出し、その下の配列を <code>object</code> として残します。直接WASM向けにコンパイルしたコードだけが含みます。コンパイラは配列を <code>object</code> に入れる所で出し、直接WASMは配列をその名前のレコードで包みます。VMは参照をそのまま使います。</p>
       <p id="numeric-parse"><strong>文字列から数値へ（<a href="../decisions/0120-standard-exceptions-and-parse.md">決定0120</a>）。</strong> <code>Syscall IntegerParse</code>（92）、<code>ByteParse</code>（93）、<code>FloatParse</code>（94）、<code>DecimalParse</code>（95）は、文字列を取り出し、変換した int・byte・float・decimal を積みます。書式と例外は言語仕様の2.4.2のとおりです。文字列以外の値では <code>VmException</code> になります。</p>
-      <p id="array-new-fill"><strong>配列の作成と一括設定（<a href="../decisions/0123-new-array-and-fill.md">決定0123</a>）。</strong> <code>Syscall ArrayNew</code>（96）は、配列の実行時の型名、長さ、全要素の最初の値を順に取り出し、新しい配列を積みます。参照型の要素の値はnull（無効な参照）です。長さが0〜16,777,216の範囲外なら <code>ArgumentException</code> です。<code>Syscall ArrayFill</code>（97）は、値と配列を取り出し、全要素をその値にします。配列以外、要素の型に合わない値、プロパティの問い合わせ中の書き込みは <code>VmException</code> です。</p>
+      <p id="array-new-fill"><strong>配列の作成と一括設定（<a href="../decisions/0123-new-array-and-fill.md">決定0123</a>）。</strong> <code>Syscall ArrayNew</code>（96）は、配列の実行時の型名、長さ、全要素の最初の値を順に取り出し、新しい配列を積みます。参照型の要素の値はnull（無効な参照）です。長さが0〜16,777,216の範囲外なら <code>ArgumentException</code> です。<code>Syscall ArrayFill</code>（97）は、値と配列を取り出し、全要素をその値にします。配列以外と、要素の型に合わない値は <code>VmException</code> です。</p>
       <p id="function-values-vm"><strong>関数の値（決定0094、第1段、2026-12-16）。</strong> 関数の値は、型名が <code>&lt;function&gt;</code> のヒープの Object です。フィールド0が関数番号、残りのフィールドがラムダが取り込んだ値です。コンパイラは <code>ObjectAllocate</code> と <code>ObjectFieldSet</code> で作ります。<code>Syscall FunctionValueCall</code>（88）は、引数の数・引数・関数の値を取り出し、取り込んだ値・引数の順に並べて、<code>CALL</code> 命令と同じく関数を呼びます。無効な関数の値、引数の数の誤り、関数の値でない Object は VmException です。ラムダは、取り込んだ値を先頭の引数に持つ普通の関数です。GC はほかの Object と同じくフィールドをたどります。第2段（guarded 関数型）：guarded ラムダは型名 <code>&lt;guarded-function&gt;</code> の Object で、引数0が <code>this</code> の関数です。<code>Syscall FunctionValueCallWithOwner</code>（89）は、引数の数・引数・関数の値・持ち主を取り出します。guarded 関数の値には持ち主・取り込んだ値・引数の順に渡し、<code>&lt;function&gt;</code> の値は持ち主を使いません。guarded 関数の値を <code>FunctionValueCall</code> で呼ぶと VmException です。第3段（直接WASM、2026-12-17）：直接WASM向けのコードだけ、両方の syscall の operand 1 に、呼び出しの型の文字列（例：<code>Int,String-&gt;Bool</code>）の定数番号に1を足した値を入れます。VM は使いません。</p>
 
 
@@ -1533,18 +1533,18 @@ tick() return
 
       <h3>9.1 まだ決まっていない事項</h3>
       <ol>
-        <li>public property getter を副作用なしの Read-only Query に制限するか。</li>
+        <li>決定0124で解決：property getter の規則はメソッドと同じである。</li>
         <li>一般の mutable global variable / mutable static field と settable public static property の共有状態を VMThread 間でどう同期するか。</li>
         <li>決定0083で解決：参照で共有した Object は <code>lock</code> で守る。</li>
         <li>決定0088で解決：constructor はほかの Object を呼んだ場所で呼ぶため、<code>this</code> が非同期に流出することはない。</li>
         <li>決定0065・0067・0088で解決：Tick failure では Host 副作用を rollback しない。例外は呼び出し元へ伝わり、Task の <code>run()</code> から出た例外は <code>tick()</code> の失敗になる（8.16）。</li>
         <li>決定0088で解決：Static CallBuffer はない。</li>
-        <li>完全 Replay Determinism の論理順序付け。</li>
-        <li>同 Tick Property 可視性による 1 Tick 遅延と Phase 導入の必要性。</li>
+        <li>決定0124で解決：<code>tick()</code> の中の順序は決定0088・0090で決まる。入力を記録して再生する機能は、1.0の範囲に含めない。</li>
+        <li>決定0088で解決：書き込みはすぐに見えるので、1 Tick の遅れはない。</li>
         <li>Object Reference property と Collection 内 Object Reference の Graph edge 規則。</li>
         <li>Reference Group merge / split / Dirty 局所 SCC 更新アルゴリズム。</li>
-        <li>Tick 中に生成 / 破棄される Object の可視性・寿命。</li>
-        <li>Audio / Network / File / Renderer 等の Host 副作用と Tick Atomicity。</li>
+        <li>決定0090で解決：<code>tick()</code> の中で作った Task は、次の <code>tick()</code> から動く。</li>
+        <li>決定0067で解決：Host の副作用は遅らせず、元に戻さない。</li>
         <li>同一 Tick 中の Pipe データ可視性。</li>
       </ol><h3>9.2 将来の拡張候補</h3>
       <ul>

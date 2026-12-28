@@ -4,6 +4,9 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- A property getter may write array elements, Lists, Sets and Maps and call functions that do, like a method (decision 0124). The compiler or the VM rejected this before; direct WASM accepted the indirect cases.
+- A shift count outside 0 to 31 throws `ArgumentException` (decision 0124). It was `VmException` before: a `catch (VmException)` for it must be changed.
+- The specification now defines integer division and remainder, assignment to variables, escape sequences, comparison of strings and characters, members with the same name, and `this` in constructors as they already work (decision 0124).
 - REPL: a class with a static field can be declared after other inputs. Before, this failed with "Stack empty." or ran earlier statements again without an error.
 - Direct WASM compiles `new S()` for a struct without a constructor whose fields all have initializers. Only the VM ran it before.
 - `new T[n]` makes an array of a given length with default values, and `Array.fill(array, value);` sets every element (decision 0123). Elements of reference types start as invalid references.

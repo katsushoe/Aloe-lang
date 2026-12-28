@@ -38,7 +38,7 @@ namespace Aloe.CommonLib.Constants
 
         // 10 (InstanceAsyncEnqueue) was removed with async and the CallBuffer (decision 0088); the number stays reserved.
 
-        /// <summary>Synchronously execute a public instance property getter as a read-only property query.</summary>
+        /// <summary>Synchronously execute a public instance property getter (decision 0124: with the same rights as a method).</summary>
         InstancePropertyGet = 11,
 
         /// <summary>Read one line from the host input and push it as a string.</summary>
@@ -195,7 +195,7 @@ namespace Aloe.CommonLib.Constants
         /// <summary>Decision 0069: pop value, field index and type-name constant index; write the static field
         /// (visible at once, decision 0088).</summary>
         StaticFieldSet = 75,
-        /// <summary>Decision 0069: pop committed-query flag, type-name constant index, argument count, function index and
+        /// <summary>Decision 0069: pop a reserved flag, type-name constant index, argument count, function index and
         /// arguments; run a synchronous static method or static property accessor while owning the type.</summary>
         StaticMemberInvoke = 76,
         /// <summary>Decision 0068: pop function index, schema constant (JSON: type, filter, stage, unwrap), output pipe

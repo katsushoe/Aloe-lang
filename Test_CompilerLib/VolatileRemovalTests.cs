@@ -71,8 +71,8 @@ function main(args: string[]): int {
     }
 
     [Test]
-    public void PropertyQueriesStayReadOnly()
-        => Assert.Throws<VmException>(() => Run("function consume(values: Integer[]): int { let n: int = unbox values[0]; return n; }\nclass Store { field values: Integer[]; construct() { this.values = [42]; } public property Value: int { get { return consume(this.values); } } }\nfunction main(args: string[]): int { return new Store().Value; }"));
+    public void GettersWriteLikeMethods()
+        => Assert.That(Run("function consume(values: Integer[]): int { let n: int = unbox values[0]; return n; }\nclass Store { field values: Integer[]; construct() { this.values = [42]; } public property Value: int { get { return consume(this.values); } } }\nfunction main(args: string[]): int { print(new Store().Value); return 0; }"), Is.EqualTo("42\n"));
 
     private static string Run(string source)
     {

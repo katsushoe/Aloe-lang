@@ -190,7 +190,7 @@ function main(args:string[]):int {
     }
 
     [Test]
-    public void Lists_TickCommittedQueriesAndTransitiveWriteGuard()
+    public void Lists_WritesAreVisibleAtOnceAndGettersWrite()
     {
         const string source = """
 class Store {
@@ -202,8 +202,8 @@ class Store {
 function main(args:string[]):int {var store=new Store();store.update(store);tick();return store.Values[0];}
 """;
         var r=Run(source);Assert.That(r.ExitCode,Is.EqualTo(42));Assert.That(r.Output,Is.EqualTo("42\n42\n"));
-        Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class C {field xs:int();construct(){this.xs=(1,);}public property N:int {get{this.xs[0]=2;return 0;}}}function main(args:string[]):int{return 0;}"));
-        Assert.Throws<VmException>(()=>Run("function change(xs:int()):int{xs[0]=2;return 0;}class C {field xs:int();construct(){this.xs=(1,);}public property N:int {get{return change(this.xs);}}}function main(args:string[]):int {var c=new C();return c.N;}"));
+        Assert.DoesNotThrow(()=>new AloeCompiler().Compile("class C {field xs:int();construct(){this.xs=(1,);}public property N:int {get{this.xs[0]=2;return 0;}}}function main(args:string[]):int{return 0;}"));
+        Assert.That(Run("function change(xs:int()):int{xs[0]=2;return 0;}class C {field xs:int();construct(){this.xs=(1,);}public property N:int {get{return change(this.xs);}}}function main(args:string[]):int {var c=new C();return c.N;}").ExitCode, Is.EqualTo(0));
     }
 
     [Test]

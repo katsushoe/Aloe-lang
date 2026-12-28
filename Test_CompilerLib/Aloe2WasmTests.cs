@@ -523,7 +523,7 @@ function main(args: string[]): int {
         foreach (var op in new[] { "<<", ">>" }) expressions.Add("1 " + op + " " + count);
         var modules = expressions.Select(expr => AloeBcCodec.Read(AloeBcCodec.Write(new AloeCompiler().CompileForWasm(
             "function main(args: string[]): int { return " + expr + "; }")))).ToArray();
-        foreach (var module in modules) Assert.Throws<VmException>(() => RunVm(module));
+        foreach (var module in modules) Assert.Throws<ArgumentException>(() => RunVm(module));
         Assert.That(RunWasm(modules), Is.All.EqualTo("trap"));
     }
 
@@ -718,7 +718,7 @@ function main(args: string[]): int {
             if (op is EnumOpcode.BitAnd or EnumOpcode.BitOr or EnumOpcode.BitXor)
                 modules.Add(BitwiseModule(op, 1, invalid));
         }
-        foreach (var module in modules) Assert.Throws<VmException>(() => RunVm(module));
+        foreach (var module in modules) Assert.That(() => RunVm(module), Throws.TypeOf<VmException>().Or.TypeOf<ArgumentException>());
         Assert.That(RunWasm(modules), Is.All.EqualTo("trap"));
     }
 

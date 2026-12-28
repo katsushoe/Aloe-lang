@@ -50,15 +50,15 @@ public sealed partial class AloeVm
             state.Values[field] = value;
     }
 
-    // Stack: arguments..., function index, argument count, type-name constant index, committed-query flag.
+    // Stack: arguments..., function index, argument count, type-name constant index, a reserved flag (0; 1 marked a getter until decision 0124).
     // Runs a synchronous static method or static property accessor while owning its type.
     private void InvokeStaticMember()
     {
-        var committed = Pop();
+        var reserved = Pop();
         var type = ReadStaticTypeName(Pop());
         var argumentCount = Pop();
         var functionIndex = Pop();
-        if (!committed.IsInt || !argumentCount.IsInt || argumentCount.AsInt < 0 || argumentCount.AsInt > 255 ||
+        if (!reserved.IsInt || !argumentCount.IsInt || argumentCount.AsInt < 0 || argumentCount.AsInt > 255 ||
             !functionIndex.IsInt || functionIndex.AsInt < 0 || functionIndex.AsInt >= _module.Functions.Count)
             throw new VmException("Static member invocation expects a function index, an argument count and a flag.");
         var arguments = new AloeValue[(int)argumentCount.AsInt];
@@ -66,14 +66,12 @@ public sealed partial class AloeVm
             arguments[i] = Pop();
 
         var acquired = AcquireStaticType(type);
-        if (committed.AsInt != 0) _propertyQueryDepth++;
         try
         {
             InvokeStaticFunction((int)functionIndex.AsInt, arguments);
         }
         finally
         {
-            if (committed.AsInt != 0) _propertyQueryDepth--;
             if (acquired) ReleaseStaticType(type);
         }
     }

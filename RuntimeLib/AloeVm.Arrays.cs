@@ -61,7 +61,6 @@ public sealed partial class AloeVm
         }
         else
         {
-            if (_propertyQueryDepth > 0) throw new VmException("Array writes are forbidden during property queries.");
             ValidateArrayElement(typeInfo, entry.TypeName!, value);
             Heap.SetField(array.AsObjectId, (int)index.AsInt, value);
         }
@@ -71,8 +70,6 @@ public sealed partial class AloeVm
     {
         var operand = Pop();
         var owner = Pop();
-        if (_propertyQueryDepth > 0)
-            throw new VmException("List mutations are forbidden during property queries.");
         if (!owner.IsObject || !Heap.ContainsObject(owner.AsObjectId))
             throw new VmException("List mutation expects a live List handle.");
         var entry = Heap.GetEntry(owner.AsObjectId);
@@ -107,8 +104,6 @@ public sealed partial class AloeVm
     {
         var value = Pop();
         var owner = Pop();
-        if (_propertyQueryDepth > 0)
-            throw new VmException("Set mutations are forbidden during property queries.");
         if (!owner.IsObject || !Heap.ContainsObject(owner.AsObjectId))
             throw new VmException("Set mutation expects a live Set handle.");
         var entry = Heap.GetEntry(owner.AsObjectId);
@@ -152,8 +147,6 @@ public sealed partial class AloeVm
     private void InvokeSetClear()
     {
         var owner = Pop();
-        if (_propertyQueryDepth > 0)
-            throw new VmException("Set mutations are forbidden during property queries.");
         if (!owner.IsObject || !Heap.ContainsObject(owner.AsObjectId))
             throw new VmException("Set.Clear expects a live Set handle.");
         var entry = Heap.GetEntry(owner.AsObjectId);
@@ -167,8 +160,6 @@ public sealed partial class AloeVm
     {
         var other = Pop();
         var owner = Pop();
-        if (_propertyQueryDepth > 0)
-            throw new VmException("Set mutations are forbidden during property queries.");
         if (!owner.IsObject || !Heap.ContainsObject(owner.AsObjectId))
             throw new VmException("Set operation expects a live destination Set handle.");
         if (!other.IsObject || !Heap.ContainsObject(other.AsObjectId))

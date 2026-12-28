@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 標準ライブラリ仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="8">
-  <meta name="edit-date" content="2026-10-19T05:23:00+09:00">
+  <meta name="edit-version" content="9">
+  <meta name="edit-date" content="2026-12-28T06:40:43+09:00">
   <style>
     :root {
       color-scheme: light dark;
@@ -712,8 +712,7 @@ function main(args: string[]): int {
       これらは呼び出した VMThread 上でその場で値を返す。
     </p>
     <ul>
-      <li>複数 VMThread から同時に呼ばれる可能性があるため、Host 実装の Thread Safety 要件を API ごとまたは共通規則として正式化する必要がある。</li>
-      <li>Thread Safety の具体規則は現時点では未決事項とする。</li>
+      <li>複数の VMThread から同時に呼ばれることがある。その時の安全性は API ごとに説明する（決定0067）。</li>
     </ul>
 
 
@@ -721,15 +720,14 @@ function main(args: string[]): int {
     <ul>
       <li>Audio.play、Network.send、Renderer command 等を public static async method として表現できる。</li>
       <li>instance を持たない async command は type ごとの Static CallBuffer を使用する。</li>
-      <li>同一 type の Static CallBuffer の逐次実行規則・実行 VMThread は未決事項とする。</li>
+      <li>本節は以前のモデルの記録である。Static CallBuffer は、もうない（決定0088）。</li>
     </ul>
 
 
     <h3>7.5 Host side effect と Tick Atomicity</h3>
     <p>
-      VM 内部 State は Volatile → Committed により Tick 単位の失敗処理を設計できるが、
-      Audio / Network / File / Renderer 等の Host 副作用は不可逆の場合がある。
-      async 未処理例外を Tick Failure とする場合、Host 副作用を即時実行するか Tick Commit 後まで遅延するかは未決事項とする。
+      Audio / Network / File / Renderer 等の Host 副作用は、呼んだ場所ですぐに起きる。
+      <code>tick()</code> の終わりまで遅らせず、<code>tick()</code> が失敗しても元に戻さない（決定0067）。
     </p>
 
 

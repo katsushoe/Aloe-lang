@@ -109,7 +109,6 @@ namespace Aloe.CompilerLib
             bool IsConstructor = false,
             string? ReturnClassName = null,
             bool IsStaticMethod = false,
-            bool IsPropertyGetter = false,
             bool IsVirtual = false,
             string? DeclaringStruct = null,
             string? DeclaringTrait = null,
@@ -1297,8 +1296,7 @@ namespace Aloe.CompilerLib
                             IsMain: false,
                             DeclaringClass: classInfo.Name,
                             ReturnClassName: propertyClassName,
-                            IsStaticMethod: sawStatic,
-                            IsPropertyGetter: true);
+                            IsStaticMethod: sawStatic);
                         _functions.Add(getter);
                         (sawStatic ? classInfo.StaticProperties : classInfo.Properties).Add(new PropertySignature(
                             propertyName.Lexeme, propertyType, propertyClassName, getter, setter));

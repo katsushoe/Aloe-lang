@@ -27,7 +27,6 @@ public sealed partial class AloeVm
         var array = Pop();
         if (!array.IsObject || !Heap.TryGetEntry(array.AsObjectId, out var entry) || !IsFixedArrayName(entry.TypeName))
             throw new VmException("Array.fill expects a live array handle.");
-        if (_propertyQueryDepth > 0) throw new VmException("Array writes are forbidden during property queries.");
         ValidateArrayElement(entry.TypeName!, value);
         Heap.FillFields(array.AsObjectId, value);
     }
