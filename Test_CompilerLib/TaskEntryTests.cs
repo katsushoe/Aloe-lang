@@ -153,11 +153,18 @@ public sealed class TaskEntryTests
     }
 
     [Test]
-    public void TaskModuleReplacementIsExplicitlyDeferred()
+    public void TaskModuleReplacementCanOnlyAddTaskTypes()
     {
-        var module = SelfModule(); var vm = new AloeVm(module); Assert.Throws<InvalidOperationException>(() => vm.ReplaceModule(module));
-        var ordinary = new AloeCompiler().Compile("function main(args: string[]): int { return 0; }");
-        Assert.Throws<InvalidOperationException>(() => new AloeVm(ordinary).ReplaceModule(module));
+        static Module Compile(string tasks) => new AloeCompiler().Compile(tasks + " function main(args: string[]): int { return 0; }");
+        const string task = "task W { field n: int; construct() { this.n = 1; } method m(a: int): void { } method run(): void { } }";
+        var module = SelfModule(); var vm = new AloeVm(module); var instance = Construct(vm);
+        Assert.DoesNotThrow(() => vm.ReplaceModule(module));
+        Assert.That(vm.TaskPool.IsLive(instance.AsTaskId), Is.True);
+        Assert.Throws<InvalidOperationException>(() => vm.ReplaceModule(Compile("")));
+        Assert.DoesNotThrow(() => new AloeVm(Compile("")).ReplaceModule(module));
+        Assert.Throws<InvalidOperationException>(() => new AloeVm(Compile(task)).ReplaceModule(Compile(task.Replace("n: int", "n: string").Replace("= 1", "= \"s\""))));
+        Assert.Throws<InvalidOperationException>(() => new AloeVm(Compile(task)).ReplaceModule(Compile(task.Replace("a: int", "a: string"))));
+        Assert.Throws<InvalidOperationException>(() => new AloeVm(Compile(task)).ReplaceModule(Compile(task.Replace("method m", "method k"))));
     }
 
     [Test]

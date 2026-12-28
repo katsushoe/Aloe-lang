@@ -4,6 +4,9 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- Direct WASM follows the VM in six more cases (decision 0125): a function whose end cannot be reached, such as `if`/`else` that both return, no longer makes a module that engines reject; using a deleted array throws `InvalidReferenceException`; `delete` works on array elements in fields and `unbox` on fields and array elements; an exception is kept when a Task deletes itself in `finally`; `exit()` in a Task, a filter or the error handler fails instead of ending the program.
+- REPL: every top-level declaration except `const` can be an input, also after a comment (decision 0125). Before, only `function`, `class` and `import` worked.
+- REPL: an input that starts with `else`, `catch` or `finally` is rejected with a message (decision 0125). Before, it ran without looking at the condition and broke the session.
 - A property getter may write array elements, Lists, Sets and Maps and call functions that do, like a method (decision 0124). The compiler or the VM rejected this before; direct WASM accepted the indirect cases.
 - A shift count outside 0 to 31 throws `ArgumentException` (decision 0124). It was `VmException` before: a `catch (VmException)` for it must be changed.
 - The specification now defines integer division and remainder, assignment to variables, escape sequences, comparison of strings and characters, members with the same name, and `this` in constructors as they already work (decision 0124).

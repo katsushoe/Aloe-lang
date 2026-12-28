@@ -668,16 +668,16 @@ namespace Aloe.RuntimeLib
         public void ReplaceModule(Module module, IReadOnlyList<int>? functionIndexMap = null)
         {
             ArgumentNullException.ThrowIfNull(module);
-            if (_module.TaskTypes.Count != 0 || module.TaskTypes.Count != 0)
-                throw new InvalidOperationException("Module replacement with Task bytecode bindings is not implemented yet.");
             if (!_callStack.IsEmpty || _valueStack.Count != 0 || _tickCoordinatorActive)
                 throw new InvalidOperationException("A running VM cannot replace its module.");
             if (functionIndexMap != null && functionIndexMap.Count != _module.Functions.Count)
                 throw new ArgumentException("The function index map must cover every function of the current module.", nameof(functionIndexMap));
             AloeBytecodeVerifier.Verify(module);
+            RequireKeptTaskTypes(module);
             if (functionIndexMap != null)
                 MoveFunctionValues(functionIndexMap);
             _module = module;
+            RegisterModuleTaskTypes();
             LoadErrorHandlers();
         }
 

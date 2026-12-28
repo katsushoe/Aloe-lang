@@ -156,6 +156,13 @@ public sealed partial class AloeWasmCompiler
             case EnumSyscall.ReferenceArrayInvalidate:
             {
                 RequirePop(stack, EnumValueKind.Int, "ReferenceArrayInvalidate");
+                if (stack.Count != 0 && IsCollection(stack.Peek()))
+                {
+                    PopCollection(stack, syscall, 'l');
+                    s.Write(new byte[] { 0xD0, 0x71 });
+                    EmitCollectionHelper(s, SetAtHelper);
+                    return true;
+                }
                 if (stack.Count == 0 || stack.Pop() is not (EnumValueKind.Object or EnumValueKind.ObjectArray or EnumValueKind.ReferenceArray))
                     throw new NotSupportedException("Direct WASM invalidates elements of object arrays only.");
                 s.Write(new byte[] { 0xD0, 0x71 });

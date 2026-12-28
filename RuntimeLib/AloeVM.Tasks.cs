@@ -10,16 +10,35 @@ public sealed partial class AloeVm
     private readonly Dictionary<string, AloeTaskTypeInfo> _taskDefinitions = new(StringComparer.Ordinal);
     private readonly List<VmThreadState> _taskEntryParents = new();
 
+    // A replaced module keeps its Task types (see RequireKeptTaskTypes) but can move their functions, so the bindings
+    // look the function up in the current definition.
     private void RegisterModuleTaskTypes()
     {
         foreach (var type in _module.TaskTypes)
         {
-            _taskDefinitions.Add(type.Name, type);
+            _taskDefinitions[type.Name] = type;
+            if (TaskPool.HasType(type.Name)) continue;
             TaskPool.RegisterType(type.Name, type.Fields.ToArray());
-            foreach (var method in type.Methods)
-                TaskScheduler.Bind(type.Name, method.Name,
-                    (identity, arguments) => InvokeTaskEntry(identity, method.FunctionIndex, arguments),
-                    method.Parameters.ToArray());
+            for (var index = 0; index < type.Methods.Count; index++)
+            {
+                var position = index;
+                TaskScheduler.Bind(type.Name, type.Methods[index].Name,
+                    (identity, arguments) => InvokeTaskEntry(identity, _taskDefinitions[type.Name].Methods[position].FunctionIndex, arguments),
+                    type.Methods[index].Parameters.ToArray());
+            }
+        }
+    }
+
+    // Tasks of the current module can be alive, so a new module may only add Task types.
+    private void RequireKeptTaskTypes(Module module)
+    {
+        foreach (var old in _module.TaskTypes)
+        {
+            var type = module.TaskTypes.FirstOrDefault(candidate => candidate.Name == old.Name);
+            if (type == null || !type.Fields.SequenceEqual(old.Fields) || type.Methods.Count != old.Methods.Count ||
+                type.Methods.Zip(old.Methods).Any(pair => pair.First.Name != pair.Second.Name ||
+                    !pair.First.Parameters.SequenceEqual(pair.Second.Parameters)))
+                throw new InvalidOperationException($"Module replacement cannot remove or change the Task type '{old.Name}'.");
         }
     }
 

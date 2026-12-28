@@ -49,6 +49,8 @@ public sealed partial class AloeWasmCompiler
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateObjectArrayHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesReferenceArrays(module)) // decision 0097 item 5
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateReferenceArrayHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
+            if (UsesLiveArrayChecks(module, layout.Exceptions))
+                layout = layout with { Helpers = layout.Helpers.Concat(CreateLiveArrayHelpers(layout.Exceptions!, layout.Helpers.Length)).ToArray() };
             if (UsesBoxes(module)) // decision 0091: boxes use the object layout
                 layout = layout with { Helpers = layout.Helpers.Concat(CreateBoxHelpers(layout.Exceptions!, layout.Helpers.Length, UsesDecimals(module))).ToArray() };
             if (UsesCollections(module)) // decision 0091 (13c-2): collections use the exception layout
@@ -135,6 +137,12 @@ public sealed partial class AloeWasmCompiler
         /// <summary>Set once the print imports are known.</summary>
         public int FirstHelper { get; set; }
 
+        /// <summary>The first helper that checks that an array is valid (one per array GC type), relative to the first helper, or -1.</summary>
+        public int LiveArrays { get; set; } = -1;
+
+        /// <summary>1 while the handler of set_error_handler runs, or -1.</summary>
+        public int ReportActive { get; set; } = -1;
+
         /// <summary>The first collection helper (decision 0091, 13c-2), relative to the first helper, or -1.</summary>
         public int Collections { get; set; } = -1;
 
@@ -180,16 +188,21 @@ public sealed partial class AloeWasmCompiler
         /// <summary>The anyref scratch local of PipeTryRead (decision 0093), or -1.</summary>
         public int PipeScratch { get; set; } = -1;
 
+        /// <summary>The local with the pending cleanup exception at the function's entry (see TaskContext.Pending), or -1.</summary>
+        public int PendingScratch { get; set; } = -1;
+
         /// <summary>An empty stream with the same context and scratch locals.</summary>
-        public CodeStream Fork() => new(Exceptions) { CollectionScratch = CollectionScratch, DecimalScratch = DecimalScratch, PipeScratch = PipeScratch };
+        public CodeStream Fork() => new(Exceptions) { CollectionScratch = CollectionScratch, DecimalScratch = DecimalScratch, PipeScratch = PipeScratch, PendingScratch = PendingScratch };
     }
 
-    /// <summary>An open WASM block. Synthetic frames do not exist in AloeBC, so branches skip them.</summary>
-    /// <summary>Kind (pipe modules, decision 0093): 1 for an IF, 2 for an IF after its ELSE.</summary>
-    private readonly record struct ControlFrame(int Height, bool Synthetic = false, int CaughtLocal = -1, int Kind = 0);
+    /// <summary>
+    /// An open WASM block. Synthetic frames do not exist in AloeBC, so branches skip them. Kind (pipe modules, decision
+    /// 0093): 1 for an IF, 2 for an IF after its ELSE. IsCleanup: the body of a finally that runs for the caught exception.
+    /// </summary>
+    private readonly record struct ControlFrame(int Height, bool Synthetic = false, int CaughtLocal = -1, int Kind = 0, bool IsCleanup = false);
 
-    /// <summary>IsCleanup: a finally handler of a Task module; Stamp: the clock local of its try (decision 0090).</summary>
-    private sealed record CatchClause(int Local, string? Descriptor, bool IsFirst, bool IsCleanup = false, int Stamp = 0);
+    /// <summary>IsCleanup: a finally handler; Stamp: the clock local of its try (decision 0090); Depth: its call depth local (0093).</summary>
+    private sealed record CatchClause(int Local, string? Descriptor, bool IsFirst, bool IsCleanup = false, int Stamp = 0, int Depth = 0);
 
     private static bool UsesExceptions(Module module)
         => module.Code.Any(i => i.Opcode is EnumOpcode.TryBegin or EnumOpcode.StructCreate || IsSyscall(i, EnumSyscall.ExceptionThrow)) ||
@@ -266,8 +279,11 @@ public sealed partial class AloeWasmCompiler
         s.WriteByte(0x00); // unreachable
     }
 
-    private static Dictionary<int, CatchClause> FindCatchClauses(Module module, int start, int end, int firstLocal, int firstStamp = 0)
+    private static Dictionary<int, CatchClause> FindCatchClauses(Module module, int start, int end, int firstLocal, int firstStamp,
+        bool tasks, out int firstDepth)
     {
+        firstDepth = firstStamp + (tasks ? Enumerable.Range(start, end - start).Count(ip => module.Code[ip].Opcode == EnumOpcode.TryBegin) : 0);
+        var depth = firstDepth;
         var clauses = new Dictionary<int, CatchClause>();
         for (var ip = start; ip < end; ip++)
         {
@@ -278,8 +294,9 @@ public sealed partial class AloeWasmCompiler
             for (var entry = table; entry < end && module.Code[entry].Opcode == EnumOpcode.TryCatch; entry++)
                 clauses.Add(module.Code[entry].Operand0, new CatchClause(firstLocal,
                     module.Code[entry].Operand1 is 0 or AloeCatchDescriptor.Cleanup ? null : module.Constants[module.Code[entry].Operand1 - 1].AsString,
-                    entry == table, module.Code[entry].Operand1 == AloeCatchDescriptor.Cleanup, firstStamp));
+                    entry == table, module.Code[entry].Operand1 == AloeCatchDescriptor.Cleanup, firstStamp, depth));
             firstLocal++;
+            depth++;
             firstStamp++;
         }
         return clauses;
@@ -308,8 +325,9 @@ public sealed partial class AloeWasmCompiler
         if (clause.IsFirst) EmitLocal(s, 0x21, clause.Local);
         if (clause.IsFirst && Exceptions(s)?.Pipes is { } pipes) // decision 0093: the depth at the try
         {
-            EmitLocal(s, 0x20, clause.Stamp); EmitGlobal(s, 0x24, pipes.SyncDepth);
+            EmitLocal(s, 0x20, clause.Depth); EmitGlobal(s, 0x24, pipes.SyncDepth);
         }
+        if (clause.IsFirst) EmitPending(s, controls); // the exception may come out of an inner finally
         var tasks = Exceptions(s)?.Tasks;
         if (clause.Descriptor == null && (tasks == null || clause.IsCleanup)) s.WriteByte(0x02);
         else
@@ -320,7 +338,22 @@ public sealed partial class AloeWasmCompiler
             s.WriteByte(0x04);
         }
         s.WriteByte(0x40);
-        controls.Push(new ControlFrame(stack.Count, Synthetic: true, CaughtLocal: clause.Local));
+        controls.Push(new ControlFrame(stack.Count, Synthetic: true, CaughtLocal: clause.Local, IsCleanup: clause.IsCleanup));
+        if (clause.IsCleanup) EmitPending(s, controls);
+    }
+
+    private static int PendingScratch(Stream s) => (s as CodeStream)?.PendingScratch ?? -1;
+
+    /// <summary>
+    /// Sets TaskContext.Pending for code inside the open blocks: the exception of the innermost finally that runs for an
+    /// exception, or the value at the function's entry. Only an exception leaves such a finally (the compiler rejects
+    /// return, break and continue there), so the handlers are the only places that restore it.
+    /// </summary>
+    private static void EmitPending(Stream s, IEnumerable<ControlFrame> controls)
+    {
+        if (PendingScratch(s) < 0) return;
+        EmitLocal(s, 0x20, controls.Where(frame => frame.IsCleanup).Select(frame => frame.CaughtLocal).DefaultIfEmpty(PendingScratch(s)).First());
+        EmitGlobal(s, 0x24, Exceptions(s)!.Tasks!.Pending);
     }
 
     /// <summary>At the catch table: closes the last clause and passes an exception that no clause handles on.</summary>

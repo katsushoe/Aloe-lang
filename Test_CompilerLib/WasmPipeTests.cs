@@ -447,6 +447,22 @@ function main(args: string[]): int {
         Assert.That(Output(actual), Is.EqualTo(expected));
     }
 
+    // Decision 0125: the Task clock and the call depth of pipes need separate locals, and exit() fails outside main.
+    [TestCase("task W { method run(): void { try { delete this; } finally { try { throw Exception { Message: \"inside\" }; } catch (e: Exception) { print(e.Message); } print(\"after\"); } } }",
+        "var w = new W(); w.start(); tick();", TestName = "WasmPipe_CatchDuringATaskDeletion")]
+    [TestCase("function quit(): void { exit(3); } filter leave { in: pipe<int>; out: pipe<int>; bound(input, output) { foreach (v in input) { try { quit(); } catch (e: Exception) { print(e.TypeName); print(e.Message); } output.write(v); } output.close(); } }",
+        "a.write(1); a.close(); a |: leave | b; foreach (v in b) { print(v); }", TestName = "WasmPipe_ExitInAFilterThrows")]
+    public void PipeModulesFollowTheVm(string declaration, string body)
+    {
+        var source = declaration + " function main(args: string[]): int { let a: pipe<int> = pipe<int>.create(); let b: pipe<int> = pipe<int>.create(); " + body + " print(\"end\"); return 0; }";
+        var (expected, failure) = RunVm(source);
+        Assert.That(failure, Is.Null);
+        Assert.That(expected, Has.Count.GreaterThan(2));
+        using var actual = RunNode(new AloeCompiler().CompileForWasm(source));
+        Assert.That(actual.RootElement.GetProperty("value").GetString(), Is.EqualTo("0"));
+        Assert.That(Output(actual), Is.EqualTo(expected));
+    }
+
     [TestCase("let a: pipe<byte> = pipe<byte>.create(); let b: pipe<byte> = pipe<byte>.create(); a |: shuffle | b;", TestName = "WasmPipe_ShuffleStaysACompileError")]
     public void UnsupportedPipeUsesAreCompileErrors(string body)
     {
@@ -488,6 +504,7 @@ instance = new WebAssembly.Instance(new WebAssembly.Module(Buffer.from(require('
  print_bool(value) { output.push(value ? 'true' : 'false'); },
  print_char(value) { output.push(String.fromCharCode(value)); },
  print_string(value) { output.push(read(value)); },
+ exit(code) { throw new Error('exit ' + code); },
  ...pipes.imports
 } });
 pipes.run(instance).then(
