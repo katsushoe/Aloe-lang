@@ -25,6 +25,9 @@ public sealed partial class AloeWasmCompiler
         _ => throw new InvalidOperationException("Unsupported print import type.")
     };
 
+    private static readonly Failure ExitOutsideMain = new("VmException",
+        "exit() can be called only from main and functions it calls synchronously, not from Object, Task, filter or error handler code.");
+
     private static readonly HostImport LogImport = new("aloe", "log", new[] { I32, ExternRef }, null, TakesStrings: true);
     private static readonly HostImport ExitImport = new("aloe", "exit", new[] { I32 }, null);
     private static readonly HostImport ErrorMessageImport = new("aloe", "error_message", new[] { ExternRef }, ExternRef);
@@ -178,9 +181,35 @@ public sealed partial class AloeWasmCompiler
     private static void EmitProcessExit(Stream s, Stack<EnumValueKind> stack, List<HostImport> imports, bool collect)
     {
         RequirePop(stack, EnumValueKind.Int, "exit");
+        EmitExitCheck(s);
         s.WriteByte(0xA7); // i32.wrap_i64: int values are within int32
         s.WriteByte(0x10); WriteU32(s, (uint)ImportIndex(imports, ExitImport, collect));
         s.WriteByte(0x00); // unreachable
+    }
+
+    /// <summary>Decision 0076: exit() fails in a Task entry, in a filter context and in the handler of set_error_handler.</summary>
+    private static void EmitExitCheck(Stream s)
+    {
+        if (Exceptions(s) is not { } context) return;
+        if (context.Tasks is { } tasks)
+        {
+            EmitGlobal(s, 0x23, tasks.Current); s.WriteByte(0xD1); s.WriteByte(0x45); // ref.is_null, i32.eqz
+            EmitTrapIf(s, ExitOutsideMain);
+        }
+        if (context.Pipes is { } pipes)
+        {
+            EmitGlobal(s, 0x23, pipes.Running); s.WriteByte(0xD1);
+            s.Write(new byte[] { 0x04, I32 }); EmitI32(s, 0); s.WriteByte(0x05); // if (result i32) 0 else the id; main is 0
+            EmitGlobal(s, 0x23, pipes.Running); EmitI32(s, CtxId); EmitGc(s, 0x0B, RecordType);
+            s.Write(new byte[] { 0xFB, 0x16, I31 }); EmitGc(s, 0x1D); // ref.cast i31, i31.get_s
+            s.WriteByte(0x0B);
+            EmitTrapIf(s, ExitOutsideMain);
+        }
+        if (context.ReportActive >= 0)
+        {
+            EmitGlobal(s, 0x23, context.ReportActive); s.WriteByte(0xA7); // i32.wrap_i64
+            EmitTrapIf(s, ExitOutsideMain);
+        }
     }
 
     /// <summary>
@@ -281,6 +310,7 @@ public sealed partial class AloeWasmCompiler
         context.ReportHandler = objects.AddGlobal(I64, -1);
         context.ReportLevels = objects.AddGlobal(I64, 0);
         context.ReportUserThrow = objects.AddGlobal(I64, 0);
+        context.ReportActive = objects.AddGlobal(I64, 0);
         context.ReportHelper = firstHelper;
         if (UsesTasks(module)) context.ReportTickActive = objects.AddGlobal(I64, 0); // like the VM, not while tick() runs
         var handlers = Enumerable.Range(0, module.Functions.Count).Where(i => IsReportHandlerShape(module.Functions[i])).ToArray();
@@ -293,6 +323,7 @@ public sealed partial class AloeWasmCompiler
                 EmitGlobal(s, 0x23, context.ReportLevels); EmitI64(s, 1); s.WriteByte(0x83); s.WriteByte(0x50); // Fatal not in the mask
                 s.WriteByte(0x72); // i32.or
                 s.Write(new byte[] { 0x04, 0x40, 0x0F, 0x0B }); // if return end
+                EmitI64(s, 1); EmitGlobal(s, 0x24, context.ReportActive);
                 s.Write(new byte[] { 0x02, 0x40, 0x1F, 0x40, 0x01, 0x02, 0x00 }); // block, try_table (catch_all -> block)
                 foreach (var handler in handlers)
                 {
@@ -314,6 +345,7 @@ public sealed partial class AloeWasmCompiler
                     s.WriteByte(0x0B);
                 }
                 s.Write(new byte[] { 0x0B, 0x0B }); // try_table end, block end
+                EmitI64(s, 0); EmitGlobal(s, 0x24, context.ReportActive);
             })
         };
     }

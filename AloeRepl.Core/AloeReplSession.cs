@@ -69,6 +69,14 @@ public sealed class AloeReplSession
             return SubmitStandaloneProgram(source);
 
 
+        // The previous input is complete and has run, so nothing can continue it. The compiler would join them.
+        var start = AloeReplInput.SkipTrivia(source, 0);
+        foreach (var keyword in new[] { "else", "catch", "finally" })
+            if (AloeReplInput.WordAt(source, start) == keyword)
+                return new AloeReplResult(false, string.Empty,
+                    $"{keyword} must be entered together with the statement it belongs to.");
+
+
         // Decision 0058: REPL inputs belong to the default namespace; imports are module declarations.
         if (StartsWithKeyword(source, "namespace"))
             return new AloeReplResult(false, string.Empty,
@@ -542,14 +550,26 @@ public sealed class AloeReplSession
 
     private static bool IsModuleDeclaration(string source)
     {
-        var trimmed = source.TrimStart();
-        return IsImport(trimmed) ||
-               StartsWithKeyword(trimmed, "function") ||
-               StartsWithKeyword(trimmed, "class");
+        var start = AloeReplInput.SkipTrivia(source, 0);
+        var word = AloeReplInput.WordAt(source, start);
+        if (word == "import")
+            return true;
+        var next = AloeReplInput.SkipTrivia(source, start + word.Length);
+        return word switch
+        {
+            // task, filter and the others are also valid variable names, so a declaration needs its name here.
+            "function" or "class" or "struct" or "enum" or "interface" or "trait" or "task" or "exception" or "filter"
+                => AloeReplInput.WordAt(source, next).Length > 0,
+            "sealed" => AloeReplInput.WordAt(source, next) is "class" or "struct",
+            "bitfield" => AloeReplInput.WordAt(source, next) == "enum",
+            "internal" => IsModuleDeclaration(source[next..]),
+            _ => false
+        };
     }
 
 
-    private static bool IsImport(string source) => StartsWithKeyword(source.TrimStart(), "import");
+    private static bool IsImport(string source)
+        => AloeReplInput.WordAt(source, AloeReplInput.SkipTrivia(source, 0)) == "import";
 
 
     private static bool ContainsMainFunctionDeclaration(string source)
@@ -602,9 +622,7 @@ public sealed class AloeReplSession
 
     private static bool LooksLikeStatement(string source)
     {
-        if (StartsWithKeyword(source, "function") ||
-            StartsWithKeyword(source, "class") ||
-            StartsWithKeyword(source, "import") ||
+        if (IsModuleDeclaration(source) ||
             StartsWithKeyword(source, "var") ||
             StartsWithKeyword(source, "let") ||
             StartsWithKeyword(source, "if") ||
@@ -655,6 +673,37 @@ public sealed class AloeReplSession
 
 public static class AloeReplInput
 {
+    /// <summary>The first position from start that is not white space or a comment.</summary>
+    internal static int SkipTrivia(string source, int start)
+    {
+        while (start < source.Length)
+        {
+            if (char.IsWhiteSpace(source[start]))
+            {
+                start++;
+                continue;
+            }
+            var rest = source.AsSpan(start);
+            var line = rest.StartsWith("//");
+            if (!line && !rest.StartsWith("/*"))
+                break;
+            var end = line ? source.IndexOf('\n', start) : source.IndexOf("*/", start + 2, StringComparison.Ordinal);
+            start = end < 0 ? source.Length : end + (line ? 1 : 2);
+        }
+        return start;
+    }
+
+
+    /// <summary>The identifier or keyword at the position, or an empty string.</summary>
+    internal static string WordAt(string source, int start)
+    {
+        var end = start;
+        while (end < source.Length && (char.IsLetter(source[end]) || source[end] == '_' || end > start && char.IsDigit(source[end])))
+            end++;
+        return source[start..end];
+    }
+
+
     /// <summary>
     /// Returns false while braces/parentheses/brackets remain open.
     /// String literals and // comments are ignored for balancing purposes.

@@ -34,3 +34,7 @@ A program initializes the static state of its classes (decision 0069) at the sta
 
 - Reject such a class and ask for `:reset`: rejected because the feature would stay missing.
 - Run the whole history again: rejected for the same reason as in Alternatives above.
+
+## Declarations and continued statements (2026-12-28, decision 0125)
+
+Every top-level declaration except `const` can be an input. An input that starts with `else`, `catch` or `finally` is rejected before it is compiled: the compiler would join it to the previous input, whose instructions have already run. A `task` declaration needs `AloeVm.ReplaceModule` to accept Task types, which it now does when the new module keeps every Task type of the old one unchanged.

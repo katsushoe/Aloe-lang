@@ -246,6 +246,7 @@ public sealed partial class AloeCompiler
                     return ExprType.Struct;
                 }
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayGet, WasmElementOperand(arrayName));
+                _referenceTargetArrayName = arrayName;
                 _lastExpressionClassName = elementName;
                 if (elementType == ExprType.Object && Current.Kind is TokenKind.LBracket or TokenKind.Dot &&
                     TryGetArrayElementType(elementName, out var childType)) return ParseArrayResultRead(childType);

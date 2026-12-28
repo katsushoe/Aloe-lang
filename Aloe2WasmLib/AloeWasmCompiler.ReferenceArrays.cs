@@ -81,15 +81,26 @@ public sealed partial class AloeWasmCompiler
                 EmitFailure(s, ArrayElement);
                 s.WriteByte(0x0B);
                 Get(s, 0);
-            }),
-            (new[] { AnyRef }, AnyRef, s => // ReferenceRequireLive of an array
-            {
-                s.WriteByte(0);
-                Get(s, 0); s.WriteByte(0xD1);
-                s.Write(new byte[] { 0x04, 0x40 }); EmitFailure(s, InvalidReference); s.WriteByte(0x0B);
-                Get(s, 0);
             })
         };
+    }
+
+    /// <summary>delete, invalid and unassigned fields make null arrays only in modules with the exception layout.</summary>
+    private static bool UsesLiveArrayChecks(Module module, ExceptionContext? context)
+        => context != null && module.Code.Any(i => IsSyscall(i, EnumSyscall.ReferenceRequireLive));
+
+    /// <summary>ReferenceRequireLive of an array: one helper for each array GC type, in type order.</summary>
+    private static (int[] Parameters, int? Result, Action<Stream> Body)[] CreateLiveArrayHelpers(ExceptionContext context, int firstHelper)
+    {
+        context.LiveArrays = firstHelper;
+        return Enumerable.Range(Int64ArrayType, RecordType - Int64ArrayType + 1).Select(NullableReference)
+            .Select(type => (new[] { type }, (int?)type, (Action<Stream>)(s =>
+            {
+                s.WriteByte(0);
+                Get(s, 0); s.WriteByte(0xD1); // ref.is_null
+                s.Write(new byte[] { 0x04, 0x40 }); EmitFailure(s, InvalidReference); s.WriteByte(0x0B);
+                Get(s, 0);
+            }))).ToArray();
     }
 
     private static void EmitLiveElement(Stream s, bool inCollection)
@@ -108,7 +119,6 @@ public sealed partial class AloeWasmCompiler
     /// <summary>Fails when the array on the stack is the invalid reference; leaves the array.</summary>
     private static void EmitLiveArrayCheck(Stream s, EnumValueKind array)
     {
-        EmitCallHelper(s, RequireExceptions(s).ReferenceArrays + 4);
-        EmitGc(s, 0x16, ArrayType(array)); // ref.cast
+        EmitCallHelper(s, RequireExceptions(s).LiveArrays + ArrayType(array) - Int64ArrayType);
     }
 }

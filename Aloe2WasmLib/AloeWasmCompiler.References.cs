@@ -294,11 +294,10 @@ public sealed partial class AloeWasmCompiler
         switch (syscall)
         {
             case EnumSyscall.ReferenceRequireLive:
-                // Arrays cannot be deleted or left uninitialized in direct WASM, so they are always live.
                 if (stack.Count != 0 && stack.Peek() == EnumValueKind.Object) return false; // objects (decision 0089)
                 if (stack.Count == 0 || !IsArray(stack.Peek()))
                     throw new NotSupportedException("Direct WASM supports reference checks only for arrays.");
-                if (Exceptions(s)?.ReferenceArrays >= 0) EmitLiveArrayCheck(s, stack.Peek()); // an element array may be deleted
+                if (Exceptions(s)?.LiveArrays >= 0) EmitLiveArrayCheck(s, stack.Peek()); // it may be deleted or unassigned
                 return true;
             case EnumSyscall.ArrayLength:
                 PopArray(stack, syscall);

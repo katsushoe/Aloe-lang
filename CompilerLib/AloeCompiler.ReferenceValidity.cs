@@ -9,6 +9,7 @@ public sealed partial class AloeCompiler
     private sealed partial class Parser
     {
         private ExprType? _expectedUnboxPrimitive;
+        private string? _referenceTargetArrayName; // the array of the last element read
 
         private ExprType ParseExpectedExpression(ExprType expected, string? name = null)
         {
@@ -32,13 +33,14 @@ public sealed partial class AloeCompiler
             }
         }
 
-        private sealed record ReferenceTarget(LocalInfo? Local, LocalInfo? Owner, LocalInfo? Index, EnumSyscall Read, EnumSyscall Clear);
+        private sealed record ReferenceTarget(LocalInfo? Local, LocalInfo? Owner, LocalInfo? Index, EnumSyscall Read, EnumSyscall Clear, int ReadOperand = 0);
 
         private ReferenceTarget ParseReferenceTarget(AloeToken operation)
         {
             AnswerCompletion();
             var start = _code.Count;
             _referenceTargetFieldRead = null;
+            _referenceTargetArrayName = null;
             var type = ParsePrimary();
             if (type != ExprType.Object || IsPipeTypeName(_lastExpressionClassName) || _code.Count == start)
                 throw Error(operation, "Invalidation requires a heap-reference local, field or array element.");
@@ -61,11 +63,13 @@ public sealed partial class AloeCompiler
             }
             _code.RemoveAt(_code.Count - 1);
             var index = DeclareImplicitLocal($"$invalidateIndex${_nextLocalSlot}", ExprType.Int);
-            var owner = DeclareImplicitLocal($"$invalidateOwner${_nextLocalSlot}", ExprType.Object);
+            var owner = DeclareImplicitLocal($"$invalidateOwner${_nextLocalSlot}", ExprType.Object,
+                last.Operand0 == (int)EnumSyscall.ArrayGet ? _referenceTargetArrayName : null);
             Emit(EnumOpcode.StoreLocal, index.Slot);
             Emit(EnumOpcode.StoreLocal, owner.Slot);
             var read = (EnumSyscall)last.Operand0;
-            return new ReferenceTarget(null, owner, index, read, read == EnumSyscall.ArrayGet ? EnumSyscall.ReferenceArrayInvalidate : EnumSyscall.ReferenceFieldInvalidate);
+            return new ReferenceTarget(null, owner, index, read, read == EnumSyscall.ArrayGet ? EnumSyscall.ReferenceArrayInvalidate : EnumSyscall.ReferenceFieldInvalidate,
+                last.Operand1);
         }
 
         private void EmitReferenceTargetOwner(ReferenceTarget target)
@@ -77,7 +81,7 @@ public sealed partial class AloeCompiler
         private void EmitReferenceTargetRead(ReferenceTarget target)
         {
             if (target.Local != null) Emit(EnumOpcode.LoadLocal, target.Local.Slot);
-            else { EmitReferenceTargetOwner(target); Emit(EnumOpcode.Syscall, (int)target.Read); }
+            else { EmitReferenceTargetOwner(target); Emit(EnumOpcode.Syscall, (int)target.Read, target.ReadOperand); }
         }
 
         private void EmitReferenceTargetClear(ReferenceTarget target)

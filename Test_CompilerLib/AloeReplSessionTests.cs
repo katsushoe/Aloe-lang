@@ -564,6 +564,65 @@ class Holder {
     }
 
 
+    [TestCase("if (false) { print(1); }", "else { print(2); }", "else")]
+    [TestCase("if (true) { print(1); }", "else if (true) { print(2); }", "else")]
+    [TestCase("if (true) { print(1); }", "// note\n/* more */ else { print(2); }", "else")]
+    [TestCase("try { print(1); } catch (e: Exception) { print(3); }", "finally { print(2); }", "finally")]
+    [TestCase("try { print(1); } finally { print(3); }", "catch (e: Exception) { print(2); }", "catch")]
+    public void Input_CannotContinueTheStatementOfAnEarlierInput(string first, string second, string keyword)
+    {
+        var repl = new AloeReplSession();
+        Assert.That(repl.Submit(first).Success, Is.True);
+        var result = repl.Submit(second);
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Output, Is.Empty);
+        Assert.That(result.Error, Does.StartWith(keyword + " must be entered together"));
+        Assert.That(repl.Submit("1 + 2").Output, Is.EqualTo("3\n"));
+        Assert.That(repl.Submit("if (false) { print(1); } else { print(4); }").Output, Is.EqualTo("4\n"));
+    }
+
+
+    [TestCase("struct P { field x: int; }", "let p: P = P { x: 3 };", "p.x", "3\n")]
+    [TestCase("enum Color { Red, Green }", "let c: Color = Color.Green;", "c == Color.Green", "true\n")]
+    [TestCase("bitfield enum F { A, B }", "let f: F = F.A | F.B;", "f == F.A", "false\n")]
+    [TestCase("exception Bad { field code: int; }", "try { throw Bad { Message: \"m\", code: 4 }; } catch (e: Bad) { print(e.code); }", "1", "4\n1\n")]
+    [TestCase("sealed class S { public property V: int { get { return 5; } } }", "let s: S = new S();", "s.V", "5\n")]
+    [TestCase("sealed struct P { field x: int; }", "let p: P = P { x: 3 };", "p.x", "3\n")]
+    [TestCase("// a note\nclass S { public property V: int { get { return 5; } } }", "let s: S = new S();", "s.V", "5\n")]
+    [TestCase("/* a note */ function five(): int { return 5; }", "var x = five();", "x", "5\n")]
+    [TestCase("interface I { property V: int { get; } }", "class C implements I { public property V: int { get { return 6; } } }", "new C().V", "6\n")]
+    public void Declarations_OfEveryKindAreAccepted(string declaration, string second, string expression, string expected)
+        => Assert.That(SubmitAll("var before = 1;", declaration, second, expression), Is.EqualTo(expected));
+
+
+    [Test]
+    public void Filter_DeclaredInAnInputIsUsedByALaterOne()
+        => Assert.That(SubmitAll(
+            "filter twice { in: pipe<int>; out: pipe<int>; bound(input, output) { foreach (x in input) { output.write(x * 2); } output.close(); } }",
+            "let a: pipe<int> = pipe<int>.create(); let b: pipe<int> = pipe<int>.create(); a |: twice | b; a.write(4); a.close(); foreach (x in b) { print(x); }"),
+            Is.EqualTo("8\n"));
+
+
+    [Test]
+    public void DeclarationWords_AreStillVariableNames()
+        => Assert.That(SubmitAll("var filter = 1; var internal = 2;", "filter = filter + 4;", "filter + internal"), Is.EqualTo("7\n"));
+
+
+    [Test]
+    public void Task_KeepsItsStateWhenLaterInputsMoveItsFunctions()
+        => Assert.That(SubmitAll(
+            "task W { field n: int; construct(n: int) { this.n = n; } method add(k: int): void { this.n = this.n + k; } method run(): void { this.n = this.n + 1; print(this.n); } }",
+            "var w = new W(10); w.start();",
+            "tick();",
+            "function helper(): int { return 7; }",
+            "class K { public property V: int { get { return 1; } } }",
+            "w.add(helper());",
+            "task V { method run(): void { print(\"v\"); } }",
+            "var v = new V(); v.start();",
+            "tick();",
+            "delete w; tick();"), Is.EqualTo("11\n19\nv\nv\n"));
+
+
     [Test]
     public void MultilineInput_WaitsForClosingBrace()
     {

@@ -252,20 +252,29 @@ public sealed partial class AloeWasmCompiler
             var records = layout.Exceptions == null ? 0 // one for type tests and casts, and one per try
                 : 1 + Enumerable.Range(function.EntryIp, functionEnd - function.EntryIp).Count(ip => module.Code[ip].Opcode == EnumOpcode.TryBegin);
             var usesLog = Enumerable.Range(function.EntryIp, functionEnd - function.EntryIp).Any(ip => IsSyscall(module.Code[ip], EnumSyscall.LogWrite));
-            var stamps = layout.Exceptions?.Tasks == null && layout.Exceptions?.Pipes == null ? 0 : records - 1; // decisions 0090 and 0093: one per try
+            var tries = Math.Max(0, records - 1);
+            // Decisions 0090 and 0093: one i64 per try for the Task clock, and one for the synchronous call depth of pipes.
+            var stamps = (layout.Exceptions?.Tasks == null ? 0 : tries) + (layout.Exceptions?.Pipes == null ? 0 : tries);
+            var pendingScratch = layout.Exceptions?.Tasks != null && tries > 0; // the pending cleanup exception at the entry
             var collectionScratch = NeedsCollectionScratch(module, function.EntryIp, functionEnd);
             var decimalScratch = UsesDecimals(module);
             var pipeScratch = layout.Exceptions?.Pipes != null; // decision 0093
-            WriteLocals(body, function, usesScratch, usesFloat, records, usesLog, stamps, collectionScratch, decimalScratch, pipeScratch);
+            WriteLocals(body, function, usesScratch, usesFloat, records, usesLog, stamps, collectionScratch, decimalScratch, pipeScratch, pendingScratch);
             var firstRecord = function.LocalCount + (usesScratch ? 2 : 0) + (usesFloat ? 7 : 0);
             if (collectionScratch) body.CollectionScratch = firstRecord + records + (usesLog ? 1 : 0) + stamps;
             if (decimalScratch)
                 body.DecimalScratch = firstRecord + records + (usesLog ? 1 : 0) + stamps + (collectionScratch ? CollectionScratchTypes.Length : 0);
             if (pipeScratch)
                 body.PipeScratch = firstRecord + records + (usesLog ? 1 : 0) + stamps + (collectionScratch ? CollectionScratchTypes.Length : 0) + (decimalScratch ? 1 : 0);
+            if (pendingScratch)
+                body.PendingScratch = firstRecord + records + (usesLog ? 1 : 0) + stamps + (collectionScratch ? CollectionScratchTypes.Length : 0) +
+                    (decimalScratch ? 1 : 0) + (pipeScratch ? 1 : 0);
             EmitFunctionBody(body, module, functionIndex, printImports, firstRecord: firstRecord, textScratch: firstRecord + records,
                 firstStamp: firstRecord + records + (usesLog ? 1 : 0));
-            if (layout.Exceptions != null) body.WriteByte(0x00); // unreachable: every path has returned or thrown
+            // unreachable: every path has returned or thrown. WASM validation does not see that after an if whose branches
+            // both return, or after an endless loop.
+            if (layout.Exceptions != null || function.ReturnType != null && module.Code[functionEnd - 1].Opcode != EnumOpcode.Return)
+                body.WriteByte(0x00);
             body.WriteByte(0x0B); // function end
 
             WriteU32(s, (uint)body.Length);
@@ -327,7 +336,7 @@ public sealed partial class AloeWasmCompiler
     private static bool IsBitwise(EnumOpcode opcode) => opcode is EnumOpcode.BitAnd or EnumOpcode.BitOr
         or EnumOpcode.BitXor or EnumOpcode.BitNot or EnumOpcode.BitShiftLeft or EnumOpcode.BitShiftRight;
 
-    private static void WriteLocals(Stream s, FunctionInfo f, bool usesScratch, bool usesFloat, int records, bool usesText = false, int stamps = 0, bool collectionScratch = false, bool decimalScratch = false, bool pipeScratch = false)
+    private static void WriteLocals(Stream s, FunctionInfo f, bool usesScratch, bool usesFloat, int records, bool usesText = false, int stamps = 0, bool collectionScratch = false, bool decimalScratch = false, bool pipeScratch = false, bool pendingScratch = false)
     {
         var nonParameters = f.LocalTypes.Skip(f.ParameterCount).ToArray();
         var groups = new List<(uint Count, int Type)>();
@@ -350,6 +359,7 @@ public sealed partial class AloeWasmCompiler
         if (collectionScratch) groups.AddRange(CollectionScratchTypes.Select(type => (1u, type))); // decision 0091 (13c-2)
         if (decimalScratch) groups.Add((1, NullableReference(DecimalType))); // decision 0091 (13c-3)
         if (pipeScratch) groups.Add((1, EqRef)); // decision 0093: eqref, so it compares with the sentinel
+        if (pendingScratch) groups.Add((1, NullableReference(RecordType)));
         WriteU32(s, (uint)groups.Count);
         foreach (var g in groups)
         {
@@ -375,8 +385,9 @@ public sealed partial class AloeWasmCompiler
         EmitScalarParameterGuards(s, function);
         var stack = new Stack<EnumValueKind>();
         var controls = new Stack<ControlFrame>();
-        var catches = FindCatchClauses(module, start, end, firstRecord + 1, firstStamp);
+        var catches = FindCatchClauses(module, start, end, firstRecord + 1, firstStamp, Exceptions(s)?.Tasks != null, out var firstDepth);
         var tries = 0;
+        if (PendingScratch(s) >= 0) { EmitGlobal(s, 0x23, Exceptions(s)!.Tasks!.Pending); EmitLocal(s, 0x21, PendingScratch(s)); }
         var firstHelper = printImports.Count + module.Functions.Count;
         var output = s;
         var pipes = Exceptions(s)?.Pipes; // decision 0093: every instruction counts toward the scheduler quantum
@@ -486,7 +497,7 @@ public sealed partial class AloeWasmCompiler
                     s.WriteByte(0x0D); WriteU32(s, BranchLabel(controls, ins.Operand0)); break;
                 case EnumOpcode.TryBegin:
                     if (Exceptions(s)?.Tasks is { } tasks) EmitTryStamp(s, tasks, firstStamp + tries);
-                    if (pipes != null) { EmitGlobal(s, 0x23, pipes.SyncDepth); EmitLocal(s, 0x21, firstStamp + tries); } // decision 0093
+                    if (pipes != null) { EmitGlobal(s, 0x23, pipes.SyncDepth); EmitLocal(s, 0x21, firstDepth + tries); } // decision 0093
                     tries++;
                     EmitTryBegin(s, controls, stack.Count); break;
                 case EnumOpcode.TryEnd:

@@ -39,6 +39,12 @@ public sealed partial class AloeWasmCompiler
         public Dictionary<string, int> Invokers { get; } = new(StringComparer.Ordinal);
         public int Next, Current, Clock, DelStart;
 
+        /// <summary>
+        /// The exception for which a finally of the current Task entry (or a function it calls) runs, or null. A Task that
+        /// deletes itself there keeps unwinding with that exception, as in the VM.
+        /// </summary>
+        public int Pending;
+
         /// <summary>Decision 0101: the failure global and its host accessors (id, text).</summary>
         public int Failure, FailureId, FailureText;
 
@@ -86,6 +92,7 @@ public sealed partial class AloeWasmCompiler
         tasks.Clock = objects.AddGlobal(I64, 0);
         tasks.DelStart = objects.AddGlobal(I64, 0);
         tasks.Failure = objects.AddGlobal(record, 0);
+        tasks.Pending = objects.AddGlobal(record, 0);
         tasks.FirstTypeGlobal = objects.GlobalCount;
         foreach (var _ in module.TaskTypes)
         {
@@ -277,6 +284,7 @@ public sealed partial class AloeWasmCompiler
             s.Write(new byte[] { 0x04, 0x40 });
             EmitGlobal(s, 0x23, tasks.Clock); EmitI64(s, 1); s.WriteByte(0x7C); EmitGlobal(s, 0x24, tasks.Clock);
             EmitGlobal(s, 0x23, tasks.Clock); EmitGlobal(s, 0x24, tasks.DelStart);
+            EmitThrowPending(s, tasks);
             EmitFailure(s, TaskDeletion);
             s.WriteByte(0x0B);
             s.WriteByte(0x0F);
@@ -447,28 +455,32 @@ public sealed partial class AloeWasmCompiler
     {
         var record = NullableReference(RecordType);
         var parameters = target.ParameterTypes.Count;
-        int saved = parameters, savedDel = parameters + 1, caught = parameters + 2;
+        int saved = parameters, savedDel = parameters + 1, caught = parameters + 2, pending = parameters + 3;
         WriteU32(s, 3);
         WriteU32(s, 1); WriteValueType(s, record);
         WriteU32(s, 1); WriteValueType(s, I64);
-        WriteU32(s, 1); WriteValueType(s, record);
+        WriteU32(s, 2); WriteValueType(s, record);
         EmitLocal(s, 0x20, 0); EmitCallHelper(s, tasks.Begin);
         EmitSyncDepth(s, 1); // decision 0093: a Task entry is a synchronous call, where pipes cannot block
         EmitGlobal(s, 0x23, tasks.Current); EmitLocal(s, 0x21, saved);
         EmitLocal(s, 0x20, 0); EmitGlobal(s, 0x24, tasks.Current);
         EmitGlobal(s, 0x23, tasks.DelStart); EmitLocal(s, 0x21, savedDel);
+        EmitGlobal(s, 0x23, tasks.Pending); EmitLocal(s, 0x21, pending);
+        s.Write(new byte[] { 0xD0, RecordType }); EmitGlobal(s, 0x24, tasks.Pending); // ref.null
         s.WriteByte(0x02); WriteValueType(s, record);
         s.Write(new byte[] { 0x1F, 0x40, 0x01, 0x00 }); WriteU32(s, (uint)RequireExceptions(s).AloeTag); s.WriteByte(0x00);
         for (var p = 0; p < parameters; p++) EmitLocal(s, 0x20, p);
         s.WriteByte(0x10); WriteU32(s, (uint)(RequireExceptions(s).FirstHelper - module.Functions.Count + function));
         s.WriteByte(0x0B);
         EmitLocal(s, 0x20, saved); EmitGlobal(s, 0x24, tasks.Current);
+        EmitLocal(s, 0x20, pending); EmitGlobal(s, 0x24, tasks.Pending);
         EmitLocal(s, 0x20, 0); EmitCallHelper(s, tasks.End);
         EmitSyncDepth(s, -1);
         s.WriteByte(0x0F);
         s.WriteByte(0x0B);
         EmitLocal(s, 0x21, caught);
         EmitLocal(s, 0x20, saved); EmitGlobal(s, 0x24, tasks.Current);
+        EmitLocal(s, 0x20, pending); EmitGlobal(s, 0x24, tasks.Pending);
         EmitLocal(s, 0x20, 0); EmitCallHelper(s, tasks.End);
         EmitSyncDepth(s, -1);
         EmitGlobal(s, 0x23, tasks.DelStart); EmitLocal(s, 0x20, savedDel); s.WriteByte(0x52); // a deletion began inside
@@ -479,7 +491,15 @@ public sealed partial class AloeWasmCompiler
         EmitTypeNameTest(s, caught, new[] { TaskDeletionName });
         s.Write(new byte[] { 0x04, 0x40, 0x0F, 0x0B }); // the deletion ends here
         s.WriteByte(0x0B);
+        EmitTypeNameTest(s, caught, new[] { TaskDeletionName }); // the deletion goes on in the caller, with its pending exception
+        s.Write(new byte[] { 0x04, 0x40 }); EmitThrowPending(s, tasks); s.WriteByte(0x0B);
         EmitLocal(s, 0x20, caught); EmitThrow(s);
+    }
+
+    private static void EmitThrowPending(Stream s, TaskContext tasks)
+    {
+        EmitGlobal(s, 0x23, tasks.Pending); s.WriteByte(0xD1); s.WriteByte(0x45); // ref.is_null, i32.eqz
+        s.Write(new byte[] { 0x04, 0x40 }); EmitGlobal(s, 0x23, tasks.Pending); EmitThrow(s); s.WriteByte(0x0B);
     }
 
     /// <summary>
