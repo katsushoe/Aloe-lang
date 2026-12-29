@@ -67,7 +67,9 @@ public sealed partial class AloeCompiler
         // Runs before the first statement of main: every type with static fields, in declaration order.
         private void EmitStaticInitialization()
         {
-            var classes = _classes.Values.Where(classInfo => classInfo.StaticFields.Count > 0).ToList();
+            // A base class may have been collected before an earlier declaration (decision 0129).
+            var classes = _classes.Values.Where(classInfo => classInfo.StaticFields.Count > 0)
+                .OrderBy(classInfo => classInfo.StaticFields[0].InitializerStart).ToList();
             if (StaticPlacesValue.Count == 0)
             {
                 EmitStaticInitialization(classes);

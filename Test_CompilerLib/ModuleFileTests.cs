@@ -79,6 +79,61 @@ function main(args: string[]): int {
         Assert.That(Run(entry), Is.EqualTo("10\n1\n30\n25\n40\n8\n22\n6\n"));
     }
 
+    [Test] // decision 0129
+    public void TypesOfOtherFiles_AreBasesFieldsAndParameters()
+    {
+        using var project = new Project();
+        project.Write("one/a.aloe", """
+namespace one;
+import two.Base;
+import main_types.Shared;
+class Middle extends Base implements two.Named with Same {
+    static field s: int = two.note("Middle");
+    public method name(): string { return "middle"; }
+    public method share(x: Shared): int { return x.n(); }
+}
+""");
+        project.Write("one/b.aloe", "namespace one;\ntrait Same { public method same(): int { return 5; } }\n");
+        project.Write("two/a.aloe", """
+namespace two;
+interface Named { method name(): string; }
+exception Problem { field code: int; }
+class Base { static field s: int = note("Base"); public virtual method v(): int { return 1; } }
+function note(name: string): int { print(name); return 1; }
+""");
+        project.Write("main_types/a.aloe", "namespace main_types;\nclass Shared { public method n(): int { return 9; } }\n");
+        var entry = project.Write("main.aloe", """
+import one.Middle;
+import two.Named;
+import two.Problem;
+import main_types.Shared;
+class C extends Middle {
+    static field s: int = two.note("C");
+    field shared: Shared = new Shared();
+    public override method v(): int { return 2; }
+    public method all(): int { return this.share(this.shared) + this.same(); }
+}
+exception Mine : Problem { }
+function show(n: Named): void { print(n.name()); }
+function main(args: string[]): int {
+    let c: C = new C(); print(c.v()); print(c.all()); show(c);
+    try { throw Mine { Message: "m", code: 4 }; } catch (e: Problem) { print(e.code); }
+    return 0;
+}
+""");
+        Assert.That(Run(entry), Is.EqualTo("C\nMiddle\nBase\n2\n14\nmiddle\n4\n"));
+    }
+
+    [Test]
+    public void InheritanceCycleAcrossFiles_IsRejected()
+    {
+        using var project = new Project();
+        project.Write("one/a.aloe", "namespace one;\nclass A extends two.B { }\n");
+        project.Write("two/a.aloe", "namespace two;\nclass B extends one.A { }\n");
+        var entry = project.Write("main.aloe", "import one.A;\nfunction main(args: string[]): int { let a: A = new A(); return 0; }\n");
+        Assert.That(() => Run(entry), Throws.TypeOf<AloeCompileException>().With.Message.Contains("cannot inherit from itself"));
+    }
+
     [Test]
     public void ImportedClassesAndTraits_AreAppliedAtCreation()
     {

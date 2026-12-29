@@ -133,7 +133,7 @@ function main(args: string[]): int {
 
     [TestCase("let u: User = new User(\"a\"); var p = u with Loud;", "when an object is created")]
     [TestCase("let u: User = new User(\"a\"); var p = u with (Loud, Printable);", "when an object is created")]
-    [TestCase("var p = new User(\"a\") with Missing;", "previously declared traits")]
+    [TestCase("var p = new User(\"a\") with Missing;", "must be declared traits")]
     [TestCase("var p = new User(\"a\") with HasName;", "implemented with 'implements'")]
     [TestCase("var p = new User(\"a\") with (Loud, Loud);", "listed more than once")]
     [TestCase("var p = new User(\"a\") with Needs;", "must provide method 'missing'")]
