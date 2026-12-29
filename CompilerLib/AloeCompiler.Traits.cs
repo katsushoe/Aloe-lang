@@ -312,6 +312,13 @@ public sealed partial class AloeCompiler
                 trait.Methods.Any(method => method.NameToken.Lexeme == memberName) ||
                 trait.Requirements.Any(requirement => requirement.NameToken.Lexeme == memberName));
 
+        // The method that a trait method calls on this must be known to the trait.
+        private void RequireTraitMember(AloeToken member)
+        {
+            if (_currentFunction?.DeclaringTrait is string trait && !IsTraitMemberVisible(trait, member.Lexeme))
+                throw Error(member, $"Trait '{trait}' methods may call only its own, included or required methods; '{member.Lexeme}' is not one of them.");
+        }
+
         // Copies trait methods into the class (class-defined methods win), then checks requirements.
         private void ApplyTraits(ClassSignature classInfo, AloeToken classToken)
         {

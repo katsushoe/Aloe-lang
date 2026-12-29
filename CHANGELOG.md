@@ -4,6 +4,8 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- **Changed:** a trait method cannot assign a property of the class that applies it (decision 0132). Before, `this.Name = value;` compiled although reading `this.Name` was an error. The same holds for `.Name` in `with (this)`, and `.name()` there calls only methods that the trait declares, includes or requires, like `this.name()`. Declare a method with `require method` and call it instead.
+- A string or character literal that is not closed on its line, such as a string with a line break inside, is reported where the literal starts (decision 0132). Before, the error could be about a `{` that is not closed.
 - **Added:** `this.Name` reads a property of the own class or a base class (decision 0131). Before, only `this.Name = value;` compiled, and reading it was the error "Unknown field".
 - **Added:** a statement can call or assign the last member of a chain, such as `this.list.Add(x);`, `this.point.x = 1;`, `this.items[0].Name = v;` and `make().run();`, and values can continue after any member, such as `this.point.x` and `this.item.next().Name` (decision 0130). Before, most of these were compile errors and needed a local variable.
 - **Added:** classes, interfaces, traits and exceptions can be used before their declaration and from any file (decision 0129). An imported class can now be a base class and the type of a field, a parameter or a result, and two classes can refer to each other. An inheritance cycle is a compile error.

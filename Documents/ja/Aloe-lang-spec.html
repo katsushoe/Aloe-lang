@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="255">
-  <meta name="edit-date" content="2026-12-29T11:52:57+09:00">
+  <meta name="edit-version" content="256">
+  <meta name="edit-date" content="2026-12-29T20:06:18+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 255)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 256)</div>
 
 
 
@@ -155,8 +155,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 255<br>
-      edit-date: 2026-12-29T18:01:36+09:00</p>
+      edit-version: 256<br>
+      edit-date: 2026-12-29T20:06:18+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -308,7 +308,7 @@ Result  set  unbox  virtual
       <li>真偽値：<code>true</code>, <code>false</code></li>
       <li>文字列：<code>"Hello, World!"</code></li>
       <li>文字：<code>'A'</code>, <code>'z'</code> など</li>
-      <li>エスケープ：文字列では <code>\\</code>、<code>\"</code>、<code>\n</code>、<code>\r</code>、<code>\t</code>、文字では <code>\\</code>、<code>\'</code>、<code>\n</code>、<code>\r</code>、<code>\t</code>、<code>\0</code> を使える。ほかのエスケープと、文字列リテラルの途中の改行はコンパイルエラーとする（決定0124）。</li>
+      <li>エスケープ：文字列では <code>\\</code>、<code>\"</code>、<code>\n</code>、<code>\r</code>、<code>\t</code>、文字では <code>\\</code>、<code>\'</code>、<code>\n</code>、<code>\r</code>、<code>\t</code>、<code>\0</code> を使える。ほかのエスケープと、文字列リテラルの途中の改行はコンパイルエラーとする（決定0124）。同じ行で閉じていない文字列リテラルと文字リテラルは、リテラルの開始位置を示すエラーにする（<a href="../decisions/0132-trait-property-assignment-and-unclosed-literals.md">決定0132</a>）。</li>
       <li>配列リテラル：<code>[1, 2, 3]</code></li>
       <li>リストリテラル：<code>(1, 2, 3)</code></li>
       <li>セットリテラル：<code>{1, 2, 3}</code></li>
@@ -1512,7 +1512,7 @@ function main(args: string[]): int {
 
 
     <h3>7.5 trait</h3>
-<div class="note" id="trait-status">trait（決定0062、2026-11-24）: traitは、状態を持たないメソッドの集まりで、コンパイラが適用先のクラスへ複製します。<code>trait 名前 [with A, B] { ... }</code> には、クラスのメソッドと同じ規則に従う本体付きのメソッド（public・private/protected、または修飾子なし）、および <code>require method 名前(引数): 型;</code> の取り決めを書けます。フィールド、コンストラクター、プロパティ、static・virtual・overrideのメンバーはコンパイルエラーです。クラスは、省略可能な <code>extends</code> と <code>implements</code> の後にtraitを適用します: <code>class 名前 [extends 基底] [implements I] with T1, T2 { ... }</code>。traitを適用できるのはクラスだけで、structやenumには適用できません。traitは、ほかのtraitを <code>with</code> で含められます。含める関係が循環すると、コンパイルエラーです。コンパイル時に、クラスが適用したtraitと、それらが含むtraitのメソッドが、すべてクラスのメソッドになります。VM・AloeBC・syscallは変わりません。クラス自身が定義したメソッドが優先されます。異なるtraitの同名メソッド同士、およびtraitのメソッドと継承したメソッドが同名の場合は、クラスがそのメソッドを定義しない限りコンパイルエラーです。複数の経路で含まれた同じtraitのメソッドは1回だけ取り込みます。各 <code>require</code> は、クラス・基底クラス・適用した別のtraitにある、名前・引数の型・戻り値の型が一致するstaticでないメソッドで満たす必要があります。traitのメソッド本体から <code>this.</code> で呼べるのは、そのtraitと含むtraitのメソッド、および <code>require</code> したメソッドだけで、クラスのフィールドにはアクセスできません。本体は適用先のクラスごとにコンパイルされるため、どのクラスにも適用されないtraitはコンパイルされません。trait名はinterfaceと同じく型として使えます。traitを適用したクラスとその派生クラスの値はtrait型へ代入でき、ローカル変数・引数・戻り値・配列の要素・<code>is</code>・<code>as</code> に使えます。trait型の値から呼べるのはtraitのpublicメソッドだけで、実体のクラスによって呼び先が決まり、呼んだ場所ですぐ実行します。traitのメソッドで、クラスが実装するinterfaceの取り決めを満たせます（決定0063）。traitのメソッド内の <code>__TRAIT__</code> は本体を宣言したtraitの名前、<code>__CLASS__</code> は適用先のクラスの名前です。interfaceは実装を持たない取り決め、traitは実装を持ち込める部品で型としても使える、という役割分担です。traitの状態、structへの適用、別名・除外による衝突の解決、traitのstaticメンバーはこの範囲に含みません。直接WASMはクラスのtraitに対応しています（決定0089）。</div>
+<div class="note" id="trait-status">trait（決定0062、2026-11-24）: traitは、状態を持たないメソッドの集まりで、コンパイラが適用先のクラスへ複製します。<code>trait 名前 [with A, B] { ... }</code> には、クラスのメソッドと同じ規則に従う本体付きのメソッド（public・private/protected、または修飾子なし）、および <code>require method 名前(引数): 型;</code> の取り決めを書けます。フィールド、コンストラクター、プロパティ、static・virtual・overrideのメンバーはコンパイルエラーです。クラスは、省略可能な <code>extends</code> と <code>implements</code> の後にtraitを適用します: <code>class 名前 [extends 基底] [implements I] with T1, T2 { ... }</code>。traitを適用できるのはクラスだけで、structやenumには適用できません。traitは、ほかのtraitを <code>with</code> で含められます。含める関係が循環すると、コンパイルエラーです。コンパイル時に、クラスが適用したtraitと、それらが含むtraitのメソッドが、すべてクラスのメソッドになります。VM・AloeBC・syscallは変わりません。クラス自身が定義したメソッドが優先されます。異なるtraitの同名メソッド同士、およびtraitのメソッドと継承したメソッドが同名の場合は、クラスがそのメソッドを定義しない限りコンパイルエラーです。複数の経路で含まれた同じtraitのメソッドは1回だけ取り込みます。各 <code>require</code> は、クラス・基底クラス・適用した別のtraitにある、名前・引数の型・戻り値の型が一致するstaticでないメソッドで満たす必要があります。traitのメソッド本体から <code>this.</code> や <code>with (this)</code> の中で呼べるのは、そのtraitと含むtraitのメソッド、および <code>require</code> したメソッドだけです。クラスのフィールドとプロパティには、<code>this.名前</code> でも <code>with (this)</code> の中でもアクセスできません（<a href="../decisions/0132-trait-property-assignment-and-unclosed-literals.md">決定0132</a>）。本体は適用先のクラスごとにコンパイルされるため、どのクラスにも適用されないtraitはコンパイルされません。trait名はinterfaceと同じく型として使えます。traitを適用したクラスとその派生クラスの値はtrait型へ代入でき、ローカル変数・引数・戻り値・配列の要素・<code>is</code>・<code>as</code> に使えます。trait型の値から呼べるのはtraitのpublicメソッドだけで、実体のクラスによって呼び先が決まり、呼んだ場所ですぐ実行します。traitのメソッドで、クラスが実装するinterfaceの取り決めを満たせます（決定0063）。traitのメソッド内の <code>__TRAIT__</code> は本体を宣言したtraitの名前、<code>__CLASS__</code> は適用先のクラスの名前です。interfaceは実装を持たない取り決め、traitは実装を持ち込める部品で型としても使える、という役割分担です。traitの状態、structへの適用、別名・除外による衝突の解決、traitのstaticメンバーはこの範囲に含みません。直接WASMはクラスのtraitに対応しています（決定0089）。</div>
 <pre><code>trait Named {
     require method name(): string;
     method label(): string { return this.name(); }

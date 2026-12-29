@@ -91,7 +91,7 @@ namespace Aloe.CompilerLib
 
 
         private sealed record LocalInfo(int Slot, ExprType Type, string? ClassName = null);
-        private sealed record WithContext(string TypeName, int? InstanceSlot = null);
+        private sealed record WithContext(string TypeName, int? InstanceSlot = null, bool IsThis = false);
 
 
         private sealed record ParameterSignature(AloeToken Name, ExprType Type, string? ClassName = null);
@@ -2079,7 +2079,8 @@ namespace Aloe.CompilerLib
                 {
                     ExprType type;
                     string? className;
-                    if (Current.Lexeme == "this" && IsWithTargetDelimiter(1))
+                    var isThis = Current.Lexeme == "this" && IsWithTargetDelimiter(1);
+                    if (isThis)
                     {
                         Advance();
                         className = _currentFunction?.IsStaticMethod == false ? _currentFunction.DeclaringClass : null;
@@ -2099,7 +2100,7 @@ namespace Aloe.CompilerLib
                     var slot = _nextLocalSlot++;
                     if (_forWasm) DeclareWasmTemp(slot, ExprType.Object, className); // decision 0106
                     Emit(EnumOpcode.StoreLocal, slot);
-                    context = new WithContext(className, slot);
+                    context = new WithContext(className, slot, isThis);
                 }
                 return context;
             }
@@ -2206,7 +2207,7 @@ namespace Aloe.CompilerLib
             {
                 RecordMember(className, fieldToken);
                 if (_currentFunction?.DeclaringTrait is string trait)
-                    throw Error(fieldToken, $"Trait '{trait}' methods cannot access class fields; call a required method instead.");
+                    throw Error(fieldToken, $"Trait '{trait}' methods cannot access class fields or properties; call a required method instead.");
                 if (!_classes.TryGetValue(className, out var classInfo))
                     throw Error(fieldToken, $"Unknown class '{className}'.");
                 var field = classInfo.Fields.FirstOrDefault(x => x.Name == fieldToken.Lexeme)
@@ -3930,7 +3931,7 @@ namespace Aloe.CompilerLib
                         throw Error(memberToken, $"Unknown type-based with member '{memberToken.Lexeme}'.");
                     RecordMember(dotEnumName.TypeName, memberToken);
                     if (dotEnumName.InstanceSlot is int instanceSlot)
-                        return ParseWithInstanceRead(dotEnumName.TypeName, instanceSlot, memberToken);
+                        return ParseWithInstanceRead(dotEnumName, instanceSlot, memberToken);
                     if (FindWithStaticProperty(dotEnumName, memberToken) is { } staticProperty)
                         return EmitStaticPropertyRead(_classes[dotEnumName.TypeName], staticProperty);
                     if (!_enumMembers.TryGetValue(dotEnumName.TypeName, out var members))
@@ -4324,8 +4325,9 @@ namespace Aloe.CompilerLib
                 return field;
             }
 
-            private ExprType ParseWithInstanceRead(string className, int slot, AloeToken member)
+            private ExprType ParseWithInstanceRead(WithContext context, int slot, AloeToken member)
             {
+                var className = context.TypeName;
                 if (TryGetNamedBoxType(className, out _))
                 {
                     Emit(EnumOpcode.LoadLocal, slot);
@@ -4342,7 +4344,7 @@ namespace Aloe.CompilerLib
                         : ParseInterfacePropertyRead(className, member);
                 }
 
-                var property = FindProperty(className, member.Lexeme);
+                var property = IsThisInTrait(context) ? null : FindProperty(className, member.Lexeme); // decision 0132
                 Emit(EnumOpcode.LoadLocal, slot);
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                 if (property == null && Check(TokenKind.LParen) && _classes.TryGetValue(className, out var withClass) && !withClass.IsTask)
@@ -4477,7 +4479,12 @@ namespace Aloe.CompilerLib
 
 
             private bool TryResolveTypeWithMember(string memberName, out WithContext typeName)
-                => TryResolveWithContext(memberName, enumOnly: false, out typeName);
+            {
+                if (!TryResolveWithContext(memberName, enumOnly: false, out typeName)) return false;
+                if (IsThisInTrait(typeName) && FindMethod(typeName.TypeName, memberName) != null)
+                    RequireTraitMember(Previous.Lexeme == memberName ? Previous : Peek(1)); // decision 0132
+                return true;
+            }
 
             private bool TryResolveWithContext(string memberName, bool enumOnly, out WithContext context)
             {

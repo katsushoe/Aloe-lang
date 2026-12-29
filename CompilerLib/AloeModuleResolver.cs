@@ -112,6 +112,9 @@ internal static partial class AloeModuleResolver
     private static FileHeader ReadHeader(SourceFile file)
     {
         var tokens = file.Tokens;
+        // Decision 0132: the rest of the line is part of an unclosed literal, so later errors would name the wrong place.
+        if (tokens.Find(token => token.Kind is TokenKind.StringLiteral or TokenKind.CharLiteral && !AloeFormatter.IsClosed(token)) is { } unclosed)
+            throw Error(unclosed, AloeFormatter.UnclosedLiteral);
         var position = 0;
         string? currentNamespace = null;
         if (IsKeyword(tokens, 0, "namespace"))
