@@ -62,7 +62,5 @@ dotnet run --project AloeSample -- AloeSample/functions.aloe
 - `for / do / switch`
 - discarding a non-void function result as an expression statement
 - function overloading
-- classes / structs / properties
-- Object / CallBuffer / Tick
-- pipes / filters
-- AloeBC binary serialization
+
+The sample uses the same compiler and VM as `aloec run`, so classes, structs, Tasks, pipes and filters work too. "Supported source subset" lists only what the sample programs use.

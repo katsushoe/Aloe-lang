@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Standard Library Specification (Draft, English Version)</title>
-  <meta name="edit-version" content="9">
-  <meta name="edit-date" content="2026-12-28T06:40:43+09:00">
+  <meta name="edit-version" content="10">
+  <meta name="edit-date" content="2026-12-30T05:00:36+09:00">
   <style>
     :root {
       color-scheme: light dark;
@@ -537,7 +537,7 @@ function main(args: string[]): int {
     <ul>
       <li>Callable only from <code>main</code> and free functions it calls synchronously, outside Tick processing. In class methods it is a compile error; from Object or Task code, filters, Tick processing or the error handler it is a VM error.</li>
       <li><code>exit</code> is not an exception: no <code>catch</code> catches it and no <code>finally</code> runs. The VM stops immediately.</li>
-      <li>Pending CallBuffer entries and waiting pipe/filter contexts are discarded; this is not a deadlock. Standard output and standard error are flushed. <code>set_error_handler</code> is not called.</li>
+      <li>Waiting pipe/filter contexts are discarded; this is not a deadlock. Standard output and standard error are flushed. <code>set_error_handler</code> is not called.</li>
       <li>The code is used as is (int32, no range check). <code>aloec run</code> and <code>aloevm</code> return the <code>exit</code> code, otherwise the return value of <code>main</code>; runtime errors return 1.</li>
       <li>In the REPL, the input stops, <code>exit code N</code> is shown and the session is reset as with <code>:reset</code>; the REPL itself keeps running.</li>
       <li>No import is needed. A user-declared function named <code>exit</code> takes precedence; <code>aloe.system.exit</code> is then a compile error (hidden by the declaration), as for other <code>aloe.system</code> names. Direct WASM calls the host import <code>aloe.exit</code> (decision 0086).</li>
@@ -685,16 +685,16 @@ function main(args: string[]): int {
 
     <h2 id="ch7">7. Aloe Runtime Object / Tick Integration</h2>
     <p>
-      This chapter defines the boundary between the standard library and Aloe Runtime's Object / Tick / CallBuffer execution model.
-      The semantics of Object ownership, CallBuffer, Volatile / Committed State, and Reference Groups are defined by the language and VM specifications.
+      This chapter defines the boundary between the standard library and Aloe Runtime's Object / Tick execution model.
+      The semantics of Object ownership, <code>lock</code>, <code>tick()</code> and Reference Groups are defined by the language and VM specifications.
     </p>
-    <div class="note" id="stdlib-step5b">Decision 0088 step 5b (2026-12-08) removed <code>async</code>, the CallBuffer and Tick Quiescence. Methods, including Host APIs, run at the call site; <code>tick()</code> calls <code>run()</code> of each running Task once. Statements in this chapter about async methods, CallBuffer entries and Static CallBuffers (7.1, 7.4) describe the earlier model. Step 5c (2026-12-08) removed Volatile / Committed State and the Tick Commit; statements about them (7.2, 7.5) also describe the earlier model.</div>
+    <div class="note" id="stdlib-step5b">Decision 0088 step 5b (2026-12-08) removed <code>async</code>, the CallBuffer and Tick Quiescence. Methods, including Host APIs, run at the call site; <code>tick()</code> calls <code>run()</code> of each running Task once. Step 5c (2026-12-08) removed Volatile / Committed State and the Tick Commit. This chapter describes the current behavior.</div>
 
 
     <h3>7.1 Object state access</h3>
     <ul>
       <li>When a standard-library or Host API exposes class Object state, synchronous external reads use public properties.</li>
-      <li>External state-change requests use public async methods and are enqueued in the target Object / type CallBuffer.</li>
+      <li>External state-change requests use public methods, which run at the call site.</li>
       <li>Standard APIs do not use public property setters or direct external writes to class member variables.</li>
     </ul>
 
@@ -703,25 +703,23 @@ function main(args: string[]): int {
     <ul>
       <li><code>tick()</code> is a Runtime intrinsic or dedicated statement that synchronously executes a VM Tick from main.</li>
       <li><code>tick()</code> is not fixed as an ordinary <code>aloe.system</code> library function.</li>
-      <li>When it returns, async Calls for the current Tick, Volatile Commit, runtime-root refresh, and Reference Graph updates have completed. It does not run physical GC Plan / Sweep / Move / FreeBlock work.</li>
+      <li>When it returns, <code>run()</code> of each running Task has been called once, the runtime roots have been refreshed, unreachable Objects have been freed, and the Reference Graph has been updated. It does not run physical GC Plan / Sweep / Move / FreeBlock work.</li>
     </ul>
 
 
     <h3>7.3 Host synchronous Queries</h3>
-      <p>Decision 0067 resolves 7.3–7.5: Host APIs are static synchronous methods executed at the call site, not via the CallBuffer. Called from async code they run inside the Tick; called from main they run outside it. Their exceptions are ordinary synchronous exceptions catchable at the call site; uncaught ones follow decision 0065 in async code or leave main. Host side effects are not rolled back when a Tick fails (like <code>print</code>); to avoid them, change Object state inside the Tick and call the Host API from main after <code>tick()</code> returns. Thread safety under concurrent calls is a property of each Host API implementation and is documented per API, outside the language specification. The former 7.4 statement that Host commands are public static async methods is withdrawn.</p>
+      <p>Decision 0067 resolves 7.3–7.5: Host APIs are static synchronous methods executed at the call site. Called from a Task's <code>run()</code> they run inside the Tick; called from main they run outside it. Their exceptions are ordinary synchronous exceptions catchable at the call site; an uncaught one propagates to the caller: from a Task's <code>run()</code> it fails the <code>tick()</code>, and from main it leaves main (decision 0088). Host side effects are not rolled back when a Tick fails (like <code>print</code>); to avoid them, change Object state inside the Tick and call the Host API from main after <code>tick()</code> returns. Thread safety under concurrent calls is a property of each Host API implementation and is documented per API, outside the language specification. The former 7.4 statement that Host commands are public static async methods is withdrawn.</p>
     <p>
-      Static methods such as Keyboard.isDown / isPressed may synchronously query Host state and return a value immediately on the calling VMThread.
+      Static methods such as Keyboard.isDown / isPressed may synchronously query Host state and return a value immediately on the calling thread.
     </p>
     <ul>
-      <li>Multiple VMThreads may call them concurrently. Each API documents its safety under concurrent calls (decision 0067).</li>
+      <li>A Host may run several VMs on different threads. Each API documents its safety under concurrent calls (decision 0067).</li>
     </ul>
 
 
-    <h3>7.4 Host async Commands</h3>
+    <h3>7.4 Host commands</h3>
     <ul>
-      <li>Operations such as Audio.play, Network.send, or Renderer commands may be represented as public static async methods.</li>
-      <li>An async command without an instance uses a per-type Static CallBuffer.</li>
-      <li>This section describes the earlier model. There is no Static CallBuffer any more (decision 0088).</li>
+      <li>Operations such as Audio.play, Network.send, or Renderer commands may be provided as static synchronous methods, which run at the call site (decision 0067).</li>
     </ul>
 
 
@@ -734,7 +732,7 @@ function main(args: string[]): int {
 
     <h3>7.6 Outside the Standard Library responsibility</h3>
     <ul>
-      <li>CallBuffer locking / scheduling / Tick Quiescence are AloeVM / Runtime responsibilities.</li>
+      <li><code>lock</code>, the Task scheduler and <code>tick()</code> are AloeVM / Runtime responsibilities.</li>
       <li>Reference Counting, Reference Groups, Destruction Candidates, and Runtime Temporary References are VM lifetime-management mechanisms.</li>
       <li>The standard library does not expose these internal structures as public APIs.</li>
     </ul>
