@@ -1589,6 +1589,7 @@ namespace Aloe.CompilerLib
                     ParseArrayAssignment();
                     return true;
                 }
+                if (TryParseChainStatement()) return true; // decision 0130
                 if (IsStructFieldAssignment())
                 {
                     ParseStructFieldAssignment();
@@ -2951,14 +2952,18 @@ namespace Aloe.CompilerLib
             private void ParsePipeMemberStatement()
             {
                 var targetToken = Expect(TokenKind.Identifier);
-                var target = ResolveLocal(targetToken);
+                ParsePipeMember(ResolveLocal(targetToken), targetToken);
+            }
+
+            private void ParsePipeMember(LocalInfo target, AloeToken targetToken)
+            {
                 if (!TryGetPipeElementType(target.ClassName, out var elementType))
                     throw Error(targetToken, $"'{targetToken.Lexeme}' is not pipe<T>.");
 
                 Expect(TokenKind.Dot);
                 var member = Expect(TokenKind.Identifier);
                 Expect(TokenKind.LParen);
-                Emit(EnumOpcode.LoadLocal, target.Slot);
+                EmitReceiver(target);
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
 
                 if (string.Equals(member.Lexeme, "write", StringComparison.Ordinal) && IsResultPipeName(target.ClassName))
@@ -3708,7 +3713,7 @@ namespace Aloe.CompilerLib
                 RecordMember(declaredTypeName, member);
                 if (method == null || !IsPublicInstanceMethod(method.Function))
                     throw Error(member, NotPublicInstanceMethodMessage(declaredTypeName, member));
-                Emit(EnumOpcode.LoadLocal, target.Slot);
+                EmitReceiver(target);
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                 ParsePublicMethodStatementTail(declaredTypeName, method.Function, member);
             }
@@ -3859,19 +3864,7 @@ namespace Aloe.CompilerLib
             private ExprType ParsePrimary()
             {
                 AnswerCompletion();
-                if (InTask && Current.Lexeme == "this") return ParseTaskThisRead();
-                var type = ParsePrimaryValue();
-                if (type == ExprType.Object && IsMapType(_lastExpressionClassName) && Current.Kind is TokenKind.LBracket or TokenKind.Dot)
-                    return ParseMapResultRead();
-                if (type == ExprType.Object && TryGetNamedBoxType(_lastExpressionClassName, out _) && Check(TokenKind.Dot))
-                    return ParseNamedBoxMember(_lastExpressionClassName!);
-                if (type == ExprType.Object && TryGetArrayElementType(_lastExpressionClassName, out var elementType) &&
-                    Current.Kind is TokenKind.LBracket or TokenKind.Dot)
-                    return ParseArrayResultRead(elementType);
-                if (type == ExprType.Object && _lastExpressionClassName != null &&
-                    IsClassOrInterface(_lastExpressionClassName) && Check(TokenKind.Dot))
-                    return ParseReferenceGetters(_lastExpressionClassName);
-                return type;
+                return ParseMemberSuffixes(InTask && Current.Lexeme == "this" ? ParseTaskThisRead() : ParsePrimaryValue());
             }
 
             private ExprType ParsePrimaryValue()
@@ -4254,26 +4247,9 @@ namespace Aloe.CompilerLib
                 if (function?.DeclaringStruct is not string structName)
                     throw Error(Current, "'this' is only available in struct instance methods.");
                 Advance(); // this
-                Expect(TokenKind.Dot);
-                var member = Expect(TokenKind.Identifier);
-                var field = ResolveStructField(structName, member);
                 Emit(EnumOpcode.LoadLocal, 0);
-                EmitStructGet(field);
-                var type = field.Type;
-                var className = field.ClassName;
-                while (Check(TokenKind.Dot))
-                {
-                    Advance();
-                    var nestedMember = Expect(TokenKind.Identifier);
-                    if (type != ExprType.Struct)
-                        throw Error(nestedMember, "Nested this.field reads require a struct field.");
-                    var nestedField = ResolveStructField(className, nestedMember);
-                    EmitStructGet(nestedField);
-                    type = nestedField.Type;
-                    className = nestedField.ClassName;
-                }
-                _lastExpressionClassName = className;
-                return type;
+                _lastExpressionClassName = structName;
+                return ParseStructResultMembers(ExprType.Struct, structName);
             }
 
 
@@ -5183,7 +5159,7 @@ namespace Aloe.CompilerLib
 
 
             private AloeToken Current
-                => _tokens[Math.Min(_position, _tokens.Count - 1)];
+                => Peek(0);
 
 
             private AloeToken Previous
@@ -5191,7 +5167,7 @@ namespace Aloe.CompilerLib
 
 
             private AloeToken Peek(int offset)
-                => _tokens[Math.Min(_position + offset, _tokens.Count - 1)];
+                => _position + offset >= _chainEnd ? ChainEndToken : _tokens[Math.Min(_position + offset, _tokens.Count - 1)];
 
             private bool Check(TokenKind kind)
                 => Current.Kind == kind;
@@ -5200,7 +5176,7 @@ namespace Aloe.CompilerLib
             private AloeToken Advance()
             {
                 var token = Current;
-                if (_position < _tokens.Count - 1)
+                if (_position < _tokens.Count - 1 && _position < _chainEnd)
                     _position++;
                 return token;
             }

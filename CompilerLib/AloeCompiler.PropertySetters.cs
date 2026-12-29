@@ -93,7 +93,7 @@ public sealed partial class AloeCompiler
                 ?? throw Error(member, $"'{local.ClassName}.{member.Lexeme}' is not a property.");
             var setter = property.Setter ?? throw Error(member, "Cannot assign a getter-only property.");
             Expect(TokenKind.Assign);
-            Emit(EnumOpcode.LoadLocal, local.Slot);
+            EmitReceiver(local);
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
             var expressionStart = _code.Count;
             var actual = ParseExpectedExpression(property.Type, property.ClassName);

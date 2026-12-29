@@ -56,7 +56,7 @@ function value(v: int): int { print("value"); return v; }
     [TestCase("let i: Item = new Node(1); with (i) { .N = true; }", "Type mismatch: expected Int")]
     [TestCase("let i: Item = new Node(1); with (i) { .add(1); }", "Ignoring a non-void method result")]
     [TestCase("let i: Item = new Node(1); with (i) { print(.put); }", "is not a property contract")]
-    [TestCase("let i: Item = new Node(1); with (i) { .N.x = 1; }", "Nested with field assignment is supported only for struct values.")]
+    [TestCase("let i: Item = new Node(1); with (i) { .N.x = 1; }", "'x' cannot be assigned on int.")]
     [TestCase("let i: Item = new Node(1); var a = new Node(2); with (i, a) { .N = 1; }", "Ambiguous with member 'N'")]
     [TestCase("with (Item) { .N = 1; }", "Item")]
     [TestCase("let o: object = new Node(1); with (o) { .N = 1; }", "Instance with requires a statically known class, interface, trait or named box instance.")]

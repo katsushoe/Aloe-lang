@@ -77,6 +77,7 @@ public sealed class AloeCompletionTests
     [TestCase("let d: Dog = new Dog(); own (d) { delete .§ }", "Name run speak weight")]
     [TestCase("print(Animal.§);", "create")]
     [TestCase("Animal.create().§", "Name speak")]
+    [TestCase("let d: Dog() = (new Dog(), new Dog()); d[0].§", "Name run speak")]
     [TestCase("let c: Color = Color.§;", "Green Red")]
     [TestCase("let p: Point = Point { x: 1, y: 2 }; print(p.§);", "sum x y")]
     [TestCase("let p: Point = Point { §", "x y")]

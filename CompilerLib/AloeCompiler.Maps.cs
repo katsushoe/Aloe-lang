@@ -182,7 +182,7 @@ public sealed partial class AloeCompiler
                 _lastExpressionClassName = null;
                 return ExprType.Int;
             }
-            if (member.Lexeme != "ContainsKey") throw Error(member, "Maps expose Count and ContainsKey; use a local for Set/Remove.");
+            if (member.Lexeme != "ContainsKey") throw Error(member, "Maps expose Count and ContainsKey as values; Set and Remove are statements.");
             Expect(TokenKind.LParen);
             var containsKey = Current;
             var containsKeyStart = _code.Count;
@@ -198,8 +198,13 @@ public sealed partial class AloeCompiler
         private void ParseMapMutationStatement(LocalInfo target)
         {
             Advance();
+            ParseMapMutation(target);
+        }
+
+        private void ParseMapMutation(LocalInfo target)
+        {
             TryGetMapTypes(target.ClassName, out var keyType, out var keyName, out var valueType, out var valueName);
-            Emit(EnumOpcode.LoadLocal, target.Slot);
+            EmitReceiver(target);
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
             Expect(TokenKind.Dot);
             var member = Expect(TokenKind.Identifier);
