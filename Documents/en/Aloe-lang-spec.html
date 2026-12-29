@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="254">
+  <meta name="edit-version" content="255">
   <meta name="edit-date" content="2026-12-29T11:52:57+09:00">
   <style>
     :root { color-scheme: light dark; }
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 254)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 255)</div>
 
 
 
@@ -156,8 +156,8 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 254<br>
-      edit-date: 2026-12-29T17:33:05+09:00</p>
+      edit-version: 255<br>
+      edit-date: 2026-12-29T18:01:36+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
       In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
@@ -1139,6 +1139,7 @@ var p = Point { y: 2 };   // x comes from its initializer
       <li>A <code>public property</code> is a synchronous Query for reading the state of an Object instance from another Object.</li>
       <li>A class instance public property may define a synchronous scalar setter after its getter (decision0047). External assignment such as <code>player.HP = 100;</code> requires that setter; getter-only properties remain read-only.</li>
       <li>A getter reads the current state; a write is visible at once (decision 0088).</li>
+      <li>Code of the class reads its own and inherited properties as <code>this.Name</code>. If a field and a property have the same name, <code>this.Name</code> means the field (<a href="../decisions/0131-read-own-properties-through-this.md">decision 0131</a>).</li>
       <li>A getter follows the same rules as a method: it may write fields, array elements, Lists, Sets and Maps, consume references with <code>delete</code> and <code>unbox</code>, and call functions that do (decision 0124). Writing getters that do not change visible state is recommended.</li>
     </ul>
 
