@@ -16,6 +16,10 @@ namespace Aloe.RuntimeLib
         private readonly Dictionary<long, AloeReferenceGroup> _groups = new();
         private long _analyzedGraphVersion = -1;
 
+        // Heap.ObjectTable copies the whole table, so an update takes one copy and uses it throughout.
+        private static readonly IReadOnlyDictionary<long, AloeObjectTableEntry> NoObjects = new Dictionary<long, AloeObjectTableEntry>();
+        private IReadOnlyDictionary<long, AloeObjectTableEntry> _objects = NoObjects;
+
         public AloeReferenceGraph(AloeHeap heap)
         {
             _heap = heap ?? throw new ArgumentNullException(nameof(heap));
@@ -36,9 +40,15 @@ namespace Aloe.RuntimeLib
         public AloeReferenceGraphUpdateResult Update()
         {
             ValidateSettings();
+            _objects = _heap.ObjectTable;
+            try { return UpdateGroups(); }
+            finally { _objects = NoObjects; } // do not keep freed entries alive
+        }
 
+        private AloeReferenceGraphUpdateResult UpdateGroups()
+        {
             var graphChanged = _analyzedGraphVersion != _heap.ReferenceGraphVersion ||
-                               _heap.ObjectTable.Values.Any(x => x.ReferenceGroupId == 0) ||
+                               _objects.Values.Any(x => x.ReferenceGroupId == 0) ||
                                HasStaleGroups();
 
             var groupsRebuilt = false;
@@ -56,7 +66,7 @@ namespace Aloe.RuntimeLib
                 else
                 {
                     var affected = CollectAffectedObjects();
-                    var liveCount = _heap.ObjectTable.Count;
+                    var liveCount = _objects.Count;
                     var fractionLimit = Math.Max(1, (int)Math.Ceiling(liveCount * MaxIncrementalFraction));
                     var incrementalLimit = Math.Min(MaxIncrementalObjects, fractionLimit);
 
@@ -85,12 +95,12 @@ namespace Aloe.RuntimeLib
         }
 
         private bool HasStaleGroups()
-            => _groups.Values.Any(g => g.MemberObjectIds.Any(id => !_heap.ObjectTable.ContainsKey(id)));
+            => _groups.Values.Any(g => g.MemberObjectIds.Any(id => !_objects.ContainsKey(id)));
 
         private int RebuildAllGroups()
         {
             _groups.Clear();
-            var all = _heap.ObjectTable.Keys.ToHashSet();
+            var all = _objects.Keys.ToHashSet();
             RunTarjan(all);
             MarkAnalysisComplete();
             return all.Count;
@@ -104,18 +114,18 @@ namespace Aloe.RuntimeLib
         /// </summary>
         private HashSet<long> CollectAffectedObjects()
         {
-            var seeds = _heap.ObjectTable.Values
+            var seeds = _objects.Values
                 .Where(x => x.ReferenceDirty || x.ReferenceGroupId == 0)
                 .Select(x => x.ObjectId)
                 .ToHashSet();
 
             foreach (var group in _groups.Values)
             {
-                if (group.MemberObjectIds.Any(id => !_heap.ObjectTable.ContainsKey(id)))
+                if (group.MemberObjectIds.Any(id => !_objects.ContainsKey(id)))
                 {
                     foreach (var memberId in group.MemberObjectIds)
                     {
-                        if (_heap.ObjectTable.ContainsKey(memberId))
+                        if (_objects.ContainsKey(memberId))
                             seeds.Add(memberId);
                     }
                 }
@@ -125,10 +135,10 @@ namespace Aloe.RuntimeLib
                 return seeds;
 
             var incoming = new Dictionary<long, List<long>>();
-            foreach (var id in _heap.ObjectTable.Keys)
+            foreach (var id in _objects.Keys)
                 incoming[id] = new List<long>();
 
-            foreach (var source in _heap.ObjectTable.Values)
+            foreach (var source in _objects.Values)
             {
                 foreach (var targetId in source.OutgoingReferences.Keys)
                 {
@@ -146,7 +156,7 @@ namespace Aloe.RuntimeLib
 
                 foreach (var targetId in entry.OutgoingReferences.Keys)
                 {
-                    if (_heap.ObjectTable.ContainsKey(targetId) && affected.Add(targetId))
+                    if (_objects.ContainsKey(targetId) && affected.Add(targetId))
                         queue.Enqueue(targetId);
                 }
 
@@ -163,7 +173,7 @@ namespace Aloe.RuntimeLib
         private void RebuildAffectedGroups(HashSet<long> affected)
         {
             var groupIdsToRemove = _groups.Values
-                .Where(g => g.MemberObjectIds.Any(id => affected.Contains(id) || !_heap.ObjectTable.ContainsKey(id)))
+                .Where(g => g.MemberObjectIds.Any(id => affected.Contains(id) || !_objects.ContainsKey(id)))
                 .Select(g => g.GroupId)
                 .ToArray();
 
@@ -248,14 +258,14 @@ namespace Aloe.RuntimeLib
 
         private void MarkAnalysisComplete()
         {
-            foreach (var entry in _heap.ObjectTable.Values)
+            foreach (var entry in _objects.Values)
                 entry.ReferenceDirty = false;
             _analyzedGraphVersion = _heap.ReferenceGraphVersion;
         }
 
         private void RefreshLifetimeMetadata()
         {
-            foreach (var entry in _heap.ObjectTable.Values)
+            foreach (var entry in _objects.Values)
             {
                 entry.ReferenceCount = entry.ExternalReferenceCount;
                 entry.GroupExternalReferenceCount = 0;
@@ -267,18 +277,18 @@ namespace Aloe.RuntimeLib
             var temporaryByGroup = _groups.Values.ToDictionary(g => g.GroupId, _ => 0);
             var callBufferByGroup = _groups.Values.ToDictionary(g => g.GroupId, _ => 0);
 
-            foreach (var entry in _heap.ObjectTable.Values)
+            foreach (var entry in _objects.Values)
             {
                 externalByGroup[entry.ReferenceGroupId] += entry.ExternalReferenceCount;
                 temporaryByGroup[entry.ReferenceGroupId] += entry.RuntimeTemporaryReferenceCount;
                 callBufferByGroup[entry.ReferenceGroupId] += entry.CallBufferStrongReferenceCount;
             }
 
-            foreach (var source in _heap.ObjectTable.Values)
+            foreach (var source in _objects.Values)
             {
                 foreach (var pair in source.OutgoingReferences)
                 {
-                    if (!_heap.ObjectTable.TryGetValue(pair.Key, out var target))
+                    if (!_objects.TryGetValue(pair.Key, out var target))
                         continue;
 
                     target.ReferenceCount += pair.Value;
@@ -300,7 +310,7 @@ namespace Aloe.RuntimeLib
 
                 foreach (var memberId in group.MemberObjectIds)
                 {
-                    if (!_heap.ObjectTable.TryGetValue(memberId, out var member))
+                    if (!_objects.TryGetValue(memberId, out var member))
                         continue;
                     member.GroupExternalReferenceCount = external;
                     member.GroupRuntimeTemporaryReferenceCount = temporary;

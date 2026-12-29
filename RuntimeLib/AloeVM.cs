@@ -3366,7 +3366,7 @@ namespace Aloe.RuntimeLib
             int functionIndex,
             IReadOnlyList<AloeValue> arguments)
         {
-            if (!Heap.ObjectTable.ContainsKey(targetObjectId))
+            if (!Heap.ContainsObject(targetObjectId))
                 throw new VmException($"Instance call target Object {targetObjectId} no longer exists.");
             if ((uint)functionIndex >= (uint)_module.Functions.Count)
                 throw new VmException($"Instance call function index is out of range: {functionIndex}.");
