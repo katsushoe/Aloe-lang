@@ -395,6 +395,7 @@ internal static partial class AloeModuleResolver
         var parameterListNext = false;    // the next '(' opens a parameter list
         var enumBodyNext = false;         // the next '{' opens an enum body
         var enumBodyDepth = 0;            // scope depth of the enum body being read, 0 outside
+        var ownMethods = new HashSet<string>(StringComparer.Ordinal); // methods that the type being read declares (decision 0127)
         for (var index = header.BodyStart; index < tokens.Count; index++)
         {
             var token = tokens[index];
@@ -407,6 +408,7 @@ internal static partial class AloeModuleResolver
             switch (token.Kind)
             {
                 case TokenKind.LBrace:
+                    if (scopes.Count == 1) CollectMethodNames(tokens, index, ownMethods);
                     scopes.Add(new HashSet<string>(pendingParameters, StringComparer.Ordinal));
                     pendingParameters.Clear();
                     if (enumBodyNext) { enumBodyDepth = scopes.Count; enumBodyNext = false; }
@@ -482,7 +484,8 @@ internal static partial class AloeModuleResolver
                 if (ImplicitNamespaces.Contains(qualified.Namespace) && current.ContainsKey(qualified.Name))
                     throw Error(token, $"'{qualified.Namespace}.{qualified.Name}' is hidden by a declaration of '{qualified.Name}' in this namespace.");
                 RequireAccessible(qualified, symbolToken);
-                output.Add(Rename(token, InternalName(qualified)));
+                output.Add(new AloeToken(TokenKind.Identifier, InternalName(qualified), token.Position, token.Line, token.Column, token.SourcePath)
+                    { SourceName = $"{qualified.Namespace}.{qualified.Name}" });
                 resolvedNames?.References.Add((symbolToken, output[^1].Lexeme));
                 index += consumed - 1;
                 continue;
@@ -500,6 +503,11 @@ internal static partial class AloeModuleResolver
             if (singles.TryGetValue(name, out var single))
             {
                 output.Add(Rename(token, InternalName(single)));
+                continue;
+            }
+            if (ownMethods.Contains(name) && (next?.Kind == TokenKind.LParen || previous?.Kind == TokenKind.PipeGreater))
+            {
+                output.Add(token); // the parser prefers the method, so the imports need not settle the name
                 continue;
             }
             var fromWildcards = wildcards.Where(ns => SymbolExists(ns, name) && Accessible(ns, name))
@@ -524,6 +532,19 @@ internal static partial class AloeModuleResolver
         if (scopes.Count > 1 && table.MultiFile)
             throw Error(tokens[^1], "Unexpected end of file: a '{' is not closed.");
         return output;
+    }
+
+    private static void CollectMethodNames(List<AloeToken> tokens, int open, HashSet<string> names)
+    {
+        names.Clear();
+        var depth = 0;
+        for (var i = open; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind == TokenKind.LBrace) depth++;
+            else if (tokens[i].Kind == TokenKind.RBrace && --depth == 0) return;
+            else if (depth == 1 && tokens[i].Kind == TokenKind.Identifier && tokens[i - 1] is { Kind: TokenKind.Keyword, Lexeme: "method" })
+                names.Add(tokens[i].Lexeme);
+        }
     }
 
     // [key: value]: a name before the colon is a value, unlike { field: value } and (name: Type).
@@ -601,7 +622,8 @@ internal static partial class AloeModuleResolver
     }
 
     private static AloeToken Rename(AloeToken token, string name)
-        => token.Lexeme == name ? token : new AloeToken(TokenKind.Identifier, name, token.Position, token.Line, token.Column, token.SourcePath);
+        => token.Lexeme == name ? token : new AloeToken(TokenKind.Identifier, name, token.Position, token.Line, token.Column, token.SourcePath)
+            { SourceName = token.SourceName };
 
     private static bool IsKeyword(List<AloeToken> tokens, int index, string lexeme)
         => index < tokens.Count && tokens[index].Lexeme == lexeme &&

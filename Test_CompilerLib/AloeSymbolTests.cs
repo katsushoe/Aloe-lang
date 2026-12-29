@@ -249,6 +249,21 @@ public sealed class AloeSymbolTests
         });
     }
 
+    [Test] // decision 0127
+    public void BareCallsLeadToTheMethodOfTheirType()
+        => Resolve(true,
+            ("main.aloe", """
+                import lib.<libH>h;
+                class C {
+                    public method m(): int { return <h>h() + <s>s() + lib.<libH>h(); }
+                    private method <h:>h(): int { return 6; }
+                    public static method <s:>s(): int { return 7; }
+                }
+                function <outerS:>s(): int { return 1; }
+                function main(args: string[]): int { print(<libH>h() + <outerS>s()); return 0; }
+                """),
+            ("lib/a.aloe", "namespace lib;\nfunction <libH:>h(): int { return 2; }\n"));
+
     [Test]
     public void NamesOfOtherFiles()
     {

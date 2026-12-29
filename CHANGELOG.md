@@ -4,6 +4,7 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- **Changed:** inside a class, struct, trait or Task, `name(...)` calls the method of that type before a function of the same name (decision 0127). Before, the function was called. Static methods of the same class can now be called by their bare name. In static code, field initializers and lambdas, a name that means an instance method is a compile error.
 - REPL: a `const` input is declared at the top level when its value is known at compile time, so functions, classes and other constants can use it (decision 0126). Before, it was visible only to later statements.
 - REPL: an expression may contain braces, such as `"{x}"` or `P { x: 1 } == p`, and a statement or an expression may end with a comment. Entering `'{'` or `'"'` no longer waits for more input (decision 0126).
 - Direct WASM: `object` holds function values and pipes, `cause: e` in an `Error` compiles for an exception value in an `on error` block, and `as` and `is` between array or collection types that never match give the VM's result instead of a compile error (decision 0126).
@@ -30,6 +31,7 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 - A class constructor must assign every field of a value, pipe or function type that has no initializer (decision 0115). A missing assignment was accepted before and failed when the field was read. Unassigned reference fields stay invalid references.
 - `aloec`, `aloevm` and `aloe2wasm` no longer stop when another process is using the log file. They wait up to about one second, then go on without the log file and say so.
 - Operators with a non-numeric operand report the operand types instead of an unrelated decimal/float message.
+- Language specification: the English version has the sections that only the Japanese version had (2.3.1, 2.4.0, 2.4.1, 4.2.1, 4.3, 5.2.3, 16.2, 18.1.1), type-based `with` is section 4.2.2 in both, and the notes no longer describe the removed Volatile / Committed State or the write ban in getters.
 
 ## 0.1.0
 

@@ -20,7 +20,7 @@ public sealed partial class AloeCompiler
 
         private bool IsNumericConversionCall()
             => Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.LParen &&
-               NumericConversions.ContainsKey(Current.Lexeme) && !_functionByName.ContainsKey(Current.Lexeme) &&
+               NumericConversions.ContainsKey(Current.Lexeme) && !IsProgramCallee(Current) &&
                !TryResolveLocal(Current.Lexeme, out _);
 
         private ExprType ParseNumericConversion()

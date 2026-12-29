@@ -1971,7 +1971,7 @@ public sealed partial class AloeCompiler
             else if (TokenAt(start).Kind == TokenKind.Identifier && TokenAt(start + 1).Kind == TokenKind.LParen &&
                 FindInterfaceFlowGroupEnd(start + 1, TokenKind.LParen, TokenKind.RParen) == end &&
                 !HostIntrinsicCatalog.TryGet(TokenAt(start).Lexeme, out _) &&
-                _functionByName.TryGetValue(TokenAt(start).Lexeme, out var function) && function.ReturnType == ExprType.Object)
+                FindUnqualifiedCallee(TokenAt(start))?.Function is { ReturnType: ExprType.Object } function)
                 resultClassName = function.ReturnClassName;
             return resultClassName;
         }

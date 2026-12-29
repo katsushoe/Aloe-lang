@@ -18,7 +18,7 @@ public sealed partial class AloeCompiler
 
         private bool IsErrorReportingStatement()
             => Current.Lexeme is "set_error_handler" or "clear_error_handler" &&
-               Peek(1).Kind == TokenKind.LParen && !_functionByName.ContainsKey(Current.Lexeme);
+               Peek(1).Kind == TokenKind.LParen && !IsProgramCallee(Current);
 
         // Decision 0066: set_error_handler(handler[, levels]);  clear_error_handler();
         private void ParseErrorReportingStatement()
