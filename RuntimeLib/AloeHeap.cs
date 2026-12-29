@@ -14,7 +14,7 @@ namespace Aloe.RuntimeLib
         public const int HeapSlotSize = 8;
 
         private readonly Dictionary<long, AloeObjectTableEntry> _objects = new();
-        private readonly List<AloeHeapBank> _banks = new();
+        private readonly List<AloeHeapBank> _banks = new(); // in BankId order
         private readonly object _gate = new();
         private long _nextObjectId = 1;
         private int _nextBankId = 1;
@@ -28,6 +28,7 @@ namespace Aloe.RuntimeLib
                 throw new ArgumentOutOfRangeException(nameof(bankSlotCapacity));
 
             BankSlotCapacity = bankSlotCapacity;
+            _firstBanks = new int[bankSlotCapacity + 1];
         }
 
         public int BankSlotCapacity { get; }
@@ -247,11 +248,11 @@ namespace Aloe.RuntimeLib
                         var newBank = AcquireBank(requiredSlots);
                         var newStart = newBank.Allocate(requiredSlots);
                         newBank.Write(newStart, requiredSlots, data);
-                        oldBank.Release(entry.StartSlot, entry.SlotCount);
+                        ReleaseSlots(oldBank, entry.StartSlot, entry.SlotCount);
                         entry.BankId = newBank.BankId;
                         entry.StartSlot = newStart;
                         if (IsDedicatedBank(oldBank) && oldBank.UsedSlotCount == 0)
-                            _banks.Remove(oldBank);
+                            RemoveBank(oldBank);
                     }
                     entry.SlotCount = requiredSlots;
                 }
@@ -404,8 +405,25 @@ namespace Aloe.RuntimeLib
         internal AloeHeapBank GetBank(int bankId)
         {
             lock (_gate)
-                return _banks.FirstOrDefault(x => x.BankId == bankId)
-                    ?? throw new KeyNotFoundException($"Unknown BankId: {bankId}.");
+            {
+                var index = IndexOfBank(bankId);
+                return index >= 0 ? _banks[index] : throw new KeyNotFoundException($"Unknown BankId: {bankId}.");
+            }
+        }
+
+        // New Banks get the next id and go to the end, so the list stays sorted.
+        private int IndexOfBank(int bankId)
+        {
+            int low = 0, high = _banks.Count - 1;
+            while (low <= high)
+            {
+                var middle = low + (high - low) / 2;
+                var id = _banks[middle].BankId;
+                if (id == bankId) return middle;
+                if (id < bankId) low = middle + 1;
+                else high = middle - 1;
+            }
+            return -1;
         }
 
         internal AloeHeapBank CreateBank() => CreateBank(BankSlotCapacity);
@@ -425,7 +443,7 @@ namespace Aloe.RuntimeLib
             lock (_gate)
             {
             var entry = GetEntry(objectId);
-            GetBank(entry.BankId).Release(entry.StartSlot, entry.SlotCount);
+            ReleaseSlots(GetBank(entry.BankId), entry.StartSlot, entry.SlotCount);
             _objects.Remove(objectId);
             if (_lastElementsId == objectId) (_lastElementsId, _lastElements) = (0, null);
             _referenceGraphVersion++;
@@ -448,7 +466,7 @@ namespace Aloe.RuntimeLib
             var bytes = source.ReadRaw(entry.StartSlot, entry.SlotCount);
             target.Reserve(targetStartSlot, entry.SlotCount);
             target.WriteRaw(targetStartSlot, entry.SlotCount, bytes);
-            source.Release(entry.StartSlot, entry.SlotCount);
+            ReleaseSlots(source, entry.StartSlot, entry.SlotCount);
 
             entry.BankId = targetBankId;
             entry.StartSlot = targetStartSlot;
@@ -463,13 +481,43 @@ namespace Aloe.RuntimeLib
             if (bank.UsedSlotCount != 0)
                 return false;
 
-            _banks.Remove(bank);
+            RemoveBank(bank);
             return true;
             }
         }
 
+        // By slot count: no ordinary Bank before this index has room for it. Without this, every allocation
+        // examined all full Banks again, and creating many objects took quadratic time.
+        private readonly int[] _firstBanks;
+
+        /// <summary>The first ordinary Bank with a free range of this size.</summary>
         private AloeHeapBank? FindBankWithCapacity(int slotCount)
-            => _banks.FirstOrDefault(x => !IsDedicatedBank(x) && x.TryFindFreeRange(slotCount, out _));
+        {
+            var index = _firstBanks[slotCount];
+            while (index < _banks.Count &&
+                   (IsDedicatedBank(_banks[index]) || !_banks[index].TryFindFreeRange(slotCount, out _)))
+                index++;
+            _firstBanks[slotCount] = index;
+            return index < _banks.Count ? _banks[index] : null;
+        }
+
+        /// <summary>Frees slots of a Bank; every release that can make room for another object goes through here.</summary>
+        private void ReleaseSlots(AloeHeapBank bank, int startSlot, int slotCount)
+        {
+            bank.Release(startSlot, slotCount);
+            if (IsDedicatedBank(bank)) return;
+            var index = IndexOfBank(bank.BankId);
+            for (var size = 0; size < _firstBanks.Length; size++)
+                if (_firstBanks[size] > index) _firstBanks[size] = index;
+        }
+
+        private void RemoveBank(AloeHeapBank bank)
+        {
+            var index = IndexOfBank(bank.BankId);
+            _banks.RemoveAt(index);
+            for (var size = 0; size < _firstBanks.Length; size++)
+                if (_firstBanks[size] > index) _firstBanks[size]--;
+        }
 
         /// <summary>
         /// CR-2026-12-08: an object that fits in BankSlotCapacity slots uses the ordinary Banks as before. A larger
@@ -498,7 +546,10 @@ namespace Aloe.RuntimeLib
             {
                 var removed = _banks.RemoveAll(x => IsDedicatedBank(x) && x.UsedSlotCount == 0);
                 if (removed > 0)
+                {
+                    Array.Clear(_firstBanks); // the indexes of the remaining Banks changed
                     _allocationVersion++;
+                }
                 return removed;
             }
         }

@@ -4,6 +4,7 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- The VM no longer slows down with the square of the number of objects when a program creates many objects, when `tick()` frees many, or when `tick()` runs while many are alive. Reading a property no longer takes longer when more objects are alive. Behavior does not change.
 - Direct WASM follows the VM in six more cases (decision 0125): a function whose end cannot be reached, such as `if`/`else` that both return, no longer makes a module that engines reject; using a deleted array throws `InvalidReferenceException`; `delete` works on array elements in fields and `unbox` on fields and array elements; an exception is kept when a Task deletes itself in `finally`; `exit()` in a Task, a filter or the error handler fails instead of ending the program.
 - REPL: every top-level declaration except `const` can be an input, also after a comment (decision 0125). Before, only `function`, `class` and `import` worked.
 - REPL: an input that starts with `else`, `catch` or `finally` is rejected with a message (decision 0125). Before, it ran without looking at the condition and broke the session.
