@@ -2,7 +2,7 @@
 
 Changes that users of Aloe see in each release. Design decisions are recorded in `Documents/decisions/`.
 
-## Unreleased
+## 0.2.0
 
 - **Changed:** a trait method cannot assign a property of the class that applies it (decision 0132). Before, `this.Name = value;` compiled although reading `this.Name` was an error. The same holds for `.Name` in `with (this)`, and `.name()` there calls only methods that the trait declares, includes or requires, like `this.name()`. Declare a method with `require method` and call it instead.
 - A string or character literal that is not closed on its line, such as a string with a line break inside, is reported where the literal starts (decision 0132). Before, the error could be about a `{` that is not closed.

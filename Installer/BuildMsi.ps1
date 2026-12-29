@@ -1,5 +1,5 @@
 param(
-    [string]$ProductVersion = '0.1.0',
+    [string]$ProductVersion = '0.2.0',
     [string]$ProductCode = '',
     [string]$RuntimeFrameworkVersion = '10.0.16',
     [switch]$FrameworkDependent,
@@ -18,10 +18,14 @@ if ($ProductVersion -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 if ([string]::IsNullOrWhiteSpace($ProductCode)) {
-    if ($ProductVersion -ne '0.1.0') {
-        throw 'A new ProductCode is required for each major-upgrade package after version 0.1.0.'
+    # The released versions and their ProductCodes (decision 0020).
+    $ProductCode = @{
+        '0.1.0' = '{0FDC5E40-27FB-4891-997D-255CA29F47E6}'
+        '0.2.0' = '{18533CB9-F301-40DA-9E76-9E9F2F142622}'
+    }[$ProductVersion]
+    if (-not $ProductCode) {
+        throw 'ProductCode is required for a version without a recorded one; every major upgrade needs a new ProductCode.'
     }
-    $ProductCode = '{0FDC5E40-27FB-4891-997D-255CA29F47E6}'
 }
 
 $parsedProductCode = [Guid]::Empty
