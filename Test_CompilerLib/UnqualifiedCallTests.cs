@@ -43,4 +43,55 @@ public sealed partial class WasmPrintTests
     public void BareCallOfAnInstanceMethodNeedsThis(string types)
         => Assert.That(() => new AloeCompiler().Compile(CallProgram(types, "")),
             Throws.TypeOf<AloeCompileException>().With.Message.Contains("'h' is an instance method of"));
+
+    private const string VirtualTypes = """
+        class B {
+            public virtual method v(): int { return 1; }
+            public virtual method add(a: int, b: int): int { return a + b; }
+            public virtual method show(): void { print("B"); }
+            public method all(): void {
+                print(v()); print(this.v()); show(); print(2 |> add(3)); print(add(1, v()));
+                let f: () -> int = twice; print(f());
+            }
+            public property P: int { get { return v() * 10; } }
+        }
+        class D extends B {
+            public override method v(): int { return 2; }
+            public override method add(a: int, b: int): int { return a * b * 100; }
+            public override method show(): void { print("D"); }
+        }
+        class E extends D { public override method v(): int { return 3; } public method mine(): int { return v(); } }
+        class M { construct() { print(name()); } public virtual method name(): string { return "base"; } }
+        class N extends M { construct() { super(); } public override method name(): string { return "derived"; } }
+        class Down { public virtual method count(n: int): int { if (n == 0) { return 0; } else { return count(n - 1) + 1; } } }
+        class Half extends Down { public override method count(n: int): int { if (n == 0) { return 50; } else { return n; } } }
+        class Pipe1 { public virtual method one(a: int): int { return a; } public method run(): int { return 7 |> one; } }
+        class Pipe2 extends Pipe1 { public override method one(a: int): int { return a + 1; } }
+        function twice(): int { return 8; }
+
+        """;
+
+    [TestCase("let b: B = new B(); b.all(); print(b.P);", "1|1|B|5|2|8|10")]
+    [TestCase("let b: B = new D(); b.all(); print(b.P);", "2|2|D|600|200|8|20")]
+    [TestCase("let e: E = new E(); print(e.mine()); let b: B = e; print(b.P); b.show();", "3|30|D")]
+    [TestCase("let m: M = new N(); m = new M(); print(m.name());", "derived|base|base")]
+    [TestCase("let d: Down = new Down(); print(d.count(3)); d = new Half(); print(d.count(3));", "3|3")]
+    [TestCase("let p: Pipe1 = new Pipe1(); print(p.run()); p = new Pipe2(); print(p.run());", "7|8")]
+    public void BareCallRunsTheOverrideLikeAThisCall(string body, string expected) // decision 0128
+        => AssertVmAndWasm(VirtualTypes + "function main(args: string[]): int { " + body + " return 0; }", expected);
+
+    [TestCase("public method m(): void { lock (this) { g(); } }", "1")]
+    [TestCase("public method m(): void { lock (this) { outer(); } } guarded method outer(): void { g(); }", "1")]
+    [TestCase("public method m(): void { g(); }", null)]
+    [TestCase("public method m(): void { lock (this) { } g(); }", null)]
+    [TestCase("construct() { g(); } public method m(): void { }", null)]
+    public void BareCallOfAGuardedMethodNeedsTheLock(string members, string? expected) // decision 0128
+    {
+        string Source(string text) => "class G { guarded method g(): void { print(1); } " + text +
+            " } function main(args: string[]): int { let x: G = new G(); x.m(); return 0; }";
+        if (expected != null) { AssertVmAndWasm(Source(members), expected); return; }
+        foreach (var text in new[] { members, members.Replace("g()", "this.g()") })
+            Assert.That(() => new AloeCompiler().Compile(Source(text)), Throws.TypeOf<AloeCompileException>()
+                .With.Message.Contains("guarded method 'g' can be called only inside lock (this)"));
+    }
 }

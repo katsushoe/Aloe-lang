@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="251">
+  <meta name="edit-version" content="252">
   <meta name="edit-date" content="2026-12-29T11:52:57+09:00">
   <style>
     :root { color-scheme: light dark; }
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 251)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 252)</div>
 
 
 
@@ -155,8 +155,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 251<br>
-      edit-date: 2026-12-29T16:03:30+09:00</p>
+      edit-version: 252<br>
+      edit-date: 2026-12-29T16:13:11+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -899,6 +899,7 @@ print(f(21));                               // 42</code></pre>
     <ul>
       <li>インスタンスフィールドは探索しない。<code>this.名前</code> と書く。</li>
       <li>メソッドを探すのは、<code>名前(...)</code> と <code>値 |&gt; 名前</code> の呼び出しだけである。関数の値（2.5参照）として書いた名前は、メソッドを指さない。</li>
+      <li>class のインスタンスメソッドに決まった <code>h()</code> は、<code>this.h()</code> と同じ動作をする。<code>virtual</code> メソッドは、実体のクラスの <code>override</code> が動く（<a href="../decisions/0128-bare-calls-act-like-this-calls.md">決定0128</a>）。</li>
       <li>static なコード、フィールドの初期化子、ラムダの中で、名前がインスタンスメソッドに決まると <strong>コンパイルエラー</strong>（<code>this</code> がないため）。同じ名前の関数があっても、そちらは呼ばない。</li>
       <li>基底クラスの static メソッドは探索しない。</li>
       <li>trait のメソッドの中では、その trait が宣言・取り込み・<code>require</code> するメソッドを先に探し、次に関数を探す。適用先のクラスだけにあるメソッドは、その後になる。</li>
@@ -2312,7 +2313,7 @@ function shown(): int { return secret() + 1; }
       <li>別のパッケージから1記号のimport、別名、完全修飾名で <code>internal</code> の宣言を使うとコンパイルエラーとする。一括importでは導入されない。</li>
       <li>単一のソースでは <code>internal</code> を受け付け、効果はない。</li>
     </ul>
-    <div class="note" id="explicit-this-instance-calls">thisを明示するmethod呼び出し（2026-11-04）: classのインスタンスコードで<code>this.method(arguments)</code>を使える。現在のclassと既存の継承規則でインスタンスmethodを解決し、同名のグローバル関数には代替しない。同期private/protected methodは既存の型付き引数・戻り値の規則を使い、voidは文、非voidは値として利用する。publicメソッドの呼び出しは呼んだ場所でvirtual dispatchを使って実行し、値にもできる（決定0088）。グローバル/staticのコード、staticの呼び出し先、存在しないmethodは拒否する。既存の裸の呼び出し、structのthis構文、field・readonly・getter/Tickの制限は維持する。thisを一般の参照値として使う機能やruntime・バイトコードの変更は追加しない。<a href="../decisions/0043-explicit-this-instance-calls.md">実装判断</a>を参照。</div>
+    <div class="note" id="explicit-this-instance-calls">thisを明示するmethod呼び出し（2026-11-04）: classのインスタンスコードで<code>this.method(arguments)</code>を使える。現在のclassと既存の継承規則でインスタンスmethodを解決し、同名のグローバル関数には代替しない。同期private/protected methodは既存の型付き引数・戻り値の規則を使い、voidは文、非voidは値として利用する。publicメソッドの呼び出しは呼んだ場所でvirtual dispatchを使って実行し、値にもできる（決定0088）。グローバル/staticのコード、staticの呼び出し先、存在しないmethodは拒否する。<code>this.</code> を省いた呼び出しも同じ動作をする（決定0127・0128、4.3.1参照）。structのthis構文、field・readonly・getter/Tickの制限は維持する。thisを一般の参照値として使う機能やruntime・バイトコードの変更は追加しない。<a href="../decisions/0043-explicit-this-instance-calls.md">実装判断</a>を参照。</div>
 <h3>17.3 アクセス修飾と公開範囲</h3>
     <ul>
       <li>トップレベル宣言は既定で公開とする。<code>internal</code> を付けた宣言はそのパッケージに限定する（17.2.2）。</li>
@@ -2755,7 +2756,7 @@ account.withdraw(10);                 // コンパイルエラー：lock(account
       <li><code>guarded</code> は配列フィールドの要素への書き込み（<code>this.items[0] = 1</code>）を対象にしません。</li>
       <li><code>guarded readonly field</code> はコンパイルエラーです。readonly はコンストラクタ以外で書けず、guarded が意味を持たないためです。</li>
       <li><code>guarded method</code> は、呼び出し側が <code>lock(this)</code> を持つことを表します。中では <code>this</code> の guarded フィールドをlock文なしで書けます。</li>
-      <li>guarded メソッド <code>x.m()</code> は、<code>lock(x)</code> の中か、別の guarded メソッドの中の <code>this.m()</code> だけで呼べます。それ以外はコンパイルエラーです。</li>
+      <li>guarded メソッド <code>x.m()</code> は、<code>lock(x)</code> の中か、別の guarded メソッドの中の <code>this.m()</code> だけで呼べます。それ以外はコンパイルエラーです。<code>this.</code> を省いた <code>m()</code> も同じです（決定0128）。</li>
       <li>guarded メソッドの中で <code>lock(this)</code> を取り直すのは再入で、警告です。</li>
       <li>override と interface の実装では、guarded の有無を元のメンバーと一致させます。</li>
     </ul>

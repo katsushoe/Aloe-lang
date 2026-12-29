@@ -4,6 +4,7 @@ Changes that users of Aloe see in each release. Design decisions are recorded in
 
 ## Unreleased
 
+- **Changed:** in a class, `h()` now acts like `this.h()` (decision 0128). For a `virtual` method it runs the `override` of the runtime class; before, it ran the method of the base class. A `guarded` method called as `h()` outside `lock (this)` is a compile error; before, it compiled.
 - **Changed:** inside a class, struct, trait or Task, `name(...)` calls the method of that type before a function of the same name (decision 0127). Before, the function was called. Static methods of the same class can now be called by their bare name. In static code, field initializers and lambdas, a name that means an instance method is a compile error.
 - REPL: a `const` input is declared at the top level when its value is known at compile time, so functions, classes and other constants can use it (decision 0126). Before, it was visible only to later statements.
 - REPL: an expression may contain braces, such as `"{x}"` or `P { x: 1 } == p`, and a statement or an expression may end with a comment. Entering `'{'` or `'"'` no longer waits for more input (decision 0126).

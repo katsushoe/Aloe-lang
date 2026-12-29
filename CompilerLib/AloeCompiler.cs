@@ -3767,6 +3767,16 @@ namespace Aloe.CompilerLib
                 }
                 var name = Expect(TokenKind.Identifier);
                 var callee = ResolveUnqualifiedCallee(name);
+                if (callee is { NeedsThis: true, Function.DeclaringClass: not null })
+                {
+                    // decision 0128: h() is the call this.h()
+                    RequireGuardedCall(name, callee.Function);
+                    if (callee.Function is { IsPublicSync: true, IsVirtual: true })
+                    {
+                        Emit(EnumOpcode.LoadLocal, 0);
+                        return ParsePublicMethodCall(callee.MemberOwner!, callee.Function, name, requireValue);
+                    }
+                }
                 return ParseResolvedFunctionCall(name, callee.Function!, requireValue, isInstanceSelfCall: callee.NeedsThis);
             }
 

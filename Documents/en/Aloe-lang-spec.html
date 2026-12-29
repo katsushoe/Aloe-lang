@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="251">
+  <meta name="edit-version" content="252">
   <meta name="edit-date" content="2026-12-29T11:52:57+09:00">
   <style>
     :root { color-scheme: light dark; }
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 251)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 252)</div>
 
 
 
@@ -156,8 +156,8 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 251<br>
-      edit-date: 2026-12-29T16:03:30+09:00</p>
+      edit-version: 252<br>
+      edit-date: 2026-12-29T16:13:11+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
       In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
@@ -836,6 +836,7 @@ print(f(21));                               // 42</code></pre>
     <ul>
       <li>Instance fields are not searched. Write <code>this.name</code>.</li>
       <li>Methods are searched only for the calls <code>name(...)</code> and <code>value |&gt; name</code>. A name written as a function value (see 2.5) does not mean a method.</li>
+      <li>A call <code>h()</code> that means an instance method of a class acts like <code>this.h()</code>. For a <code>virtual</code> method, the <code>override</code> of the runtime class runs (<a href="../decisions/0128-bare-calls-act-like-this-calls.md">decision 0128</a>).</li>
       <li>If the name of a call means an instance method in static code, a field initializer or a lambda, it is a <strong>compile error</strong>, because there is no <code>this</code>. A function of the same name is not called instead.</li>
       <li>Static methods of a base class are not searched.</li>
       <li>In a method of a trait, the methods that the trait declares, includes or requires come first, then functions. A method that only the class has comes after them.</li>
@@ -2273,7 +2274,7 @@ function shown(): int { return secret() + 1; }
       <li>Using an <code>internal</code> declaration from another package through a one-symbol import, an alias or a fully qualified name is a compile error; a wildcard import does not bring it in.</li>
       <li>In a single source, <code>internal</code> is accepted and has no effect.</li>
     </ul>
-<div class="note" id="explicit-this-instance-calls">Explicit this method calls (2026-11-04): class instance code supports <code>this.method(arguments)</code>. Resolve an instance method in the current class with existing inheritance rules; a same-name global function cannot supply the target. Synchronous private/protected methods retain typed arguments/returns, with void statements and consumed non-void results. Public method calls run at the call site with virtual dispatch and may be values (decision 0088). Global/static code, static targets and missing instance methods reject. Existing bare calls, struct-this syntax, field access, readonly and getter/Tick restrictions remain. No general this reference value or runtime/bytecode change is added. See <a href="../decisions/0043-explicit-this-instance-calls.md">the implementation decision</a>.</div>
+<div class="note" id="explicit-this-instance-calls">Explicit this method calls (2026-11-04): class instance code supports <code>this.method(arguments)</code>. Resolve an instance method in the current class with existing inheritance rules; a same-name global function cannot supply the target. Synchronous private/protected methods retain typed arguments/returns, with void statements and consumed non-void results. Public method calls run at the call site with virtual dispatch and may be values (decision 0088). Global/static code, static targets and missing instance methods reject. Calls without <code>this.</code> act the same way (decisions 0127 and 0128, see 4.3.1). Struct-this syntax, field access, readonly and getter/Tick restrictions remain. No general this reference value or runtime/bytecode change is added. See <a href="../decisions/0043-explicit-this-instance-calls.md">the implementation decision</a>.</div>
 <h3>17.3 Access modifiers and visibility</h3>
     <ul>
       <li>Top-level declarations are public by default; <code>internal</code> limits one to its package (17.2.2).</li>
@@ -2721,7 +2722,7 @@ account.withdraw(10);                 // compile error: no lock(account)
       <li><code>guarded</code> does not cover writes to elements of an array field (<code>this.items[0] = 1</code>).</li>
       <li><code>guarded readonly field</code> is a compile error: a readonly field can only be written in the constructor, so guarded has no meaning there.</li>
       <li>A <code>guarded method</code> states that its caller holds <code>lock(this)</code>. Inside it, guarded fields of <code>this</code> can be written without a lock statement.</li>
-      <li><code>x.m()</code> for a guarded method can be called only inside <code>lock(x)</code>, or as <code>this.m()</code> inside another guarded method. Other calls are compile errors.</li>
+      <li><code>x.m()</code> for a guarded method can be called only inside <code>lock(x)</code>, or as <code>this.m()</code> inside another guarded method. Other calls are compile errors. The same applies to <code>m()</code> without <code>this.</code> (decision 0128).</li>
       <li>Taking <code>lock(this)</code> again inside a guarded method is re-entry and produces a warning.</li>
       <li>An override and an interface implementation must match the base member in whether it is guarded.</li>
     </ul>
