@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe Language Spec (Draft, English)</title>
-  <meta name="edit-version" content="255">
-  <meta name="edit-date" content="2026-12-29T11:52:57+09:00">
+  <meta name="edit-version" content="256">
+  <meta name="edit-date" content="2026-12-29T20:06:18+09:00">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -94,7 +94,7 @@
   <!-- Left menu -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - English + validity model (edit-version 255)</div>
+    <div class="subtitle">Draft - English + validity model (edit-version 256)</div>
 
 
 
@@ -156,8 +156,8 @@
   <main class="content">
     <h1 id="top">Aloe Language Spec (Draft, English)</h1>
     <p class="note">
-      edit-version: 255<br>
-      edit-date: 2026-12-29T18:01:36+09:00</p>
+      edit-version: 256<br>
+      edit-date: 2026-12-29T20:06:18+09:00</p>
     <p class="note">
       This document is an English draft based on the upstream specification.<br>
       In addition, it introduces a reference validity model using <strong>delete / invalid</strong> (chapter 8, decision 0116) and
@@ -297,7 +297,7 @@ Result  set  unbox  virtual
       <li>Booleans: <code>true</code>, <code>false</code></li>
       <li>Strings: <code>"Hello, World!"</code></li>
       <li>Characters: <code>'A'</code>, <code>'z'</code></li>
-      <li>Escape sequences: strings accept <code>\\</code>, <code>\"</code>, <code>\n</code>, <code>\r</code> and <code>\t</code>; characters accept <code>\\</code>, <code>\'</code>, <code>\n</code>, <code>\r</code>, <code>\t</code> and <code>\0</code>. Any other escape sequence and a line break inside a string literal are compile errors (decision 0124).</li>
+      <li>Escape sequences: strings accept <code>\\</code>, <code>\"</code>, <code>\n</code>, <code>\r</code> and <code>\t</code>; characters accept <code>\\</code>, <code>\'</code>, <code>\n</code>, <code>\r</code>, <code>\t</code> and <code>\0</code>. Any other escape sequence and a line break inside a string literal are compile errors (decision 0124). A string or character literal without its closing quote on the same line is reported where the literal starts (<a href="../decisions/0132-trait-property-assignment-and-unclosed-literals.md">decision 0132</a>).</li>
       <li>Reference validity: <code>valid</code>, <code>invalid</code> (checks only; not assignable)</li>
       <li>Array literals: <code>[1, 2, 3]</code></li>
       <li>List literals: <code>(1, 2, 3)</code></li>
@@ -1456,7 +1456,7 @@ function main(args: string[]): int {
 
 
     <h3>7.5 trait</h3>
-<div class="note" id="trait-status">Traits (decision 0062, 2026-11-24): a trait is a stateless set of methods that the compiler copies into classes. <code>trait Name [with A, B] { ... }</code> may contain methods (public, private/protected, or unmodified) with bodies, following the class method rules, plus <code>require method name(parameters): Type;</code> contracts. Fields, constructors, properties, static, virtual and override members are compile errors. A class applies traits after its optional <code>extends</code> and <code>implements</code> clauses: <code>class Name [extends Base] [implements I] with T1, T2 { ... }</code>. Only classes apply traits; structs and enums cannot. A trait may include other traits with <code>with</code>; a cycle is a compile error. At compile time every trait method of the class's trait closure becomes a method of the class; the VM, AloeBC and syscalls are unchanged. A method defined by the class itself wins. Two different trait methods with the same name, or a trait method with the same name as an inherited method, are compile errors unless the class defines that method. A trait included through several paths contributes its methods once. Each requirement must be met by a non-static method of the class, its base classes or another applied trait, with the same name, parameter types and return type. Trait method bodies may call, through <code>this.</code>, only methods of the trait closure and its requirements, and cannot access class fields. Bodies are compiled once per applying class, so a trait that no class applies is not compiled. A trait name is a type, like an interface: classes applying the trait (and their subclasses) are assignable to it, and it can be used for locals, parameters, results, array elements, <code>is</code> and <code>as</code>. Through a trait-typed value only the trait's public methods can be called; they are dispatched by runtime class and run at the call site. Trait methods can satisfy interface contracts of the class (decision 0063). Inside a trait method, <code>__TRAIT__</code> is the name of the trait that declared the body, and <code>__CLASS__</code> is the applying class. Interfaces describe contracts without implementations; traits bring implementations and are also types. Trait state, structs applying traits, aliasing or excluding methods to resolve conflicts, and static trait members are outside this subset. Direct WASM supports traits of classes (decision 0089).</div>
+<div class="note" id="trait-status">Traits (decision 0062, 2026-11-24): a trait is a stateless set of methods that the compiler copies into classes. <code>trait Name [with A, B] { ... }</code> may contain methods (public, private/protected, or unmodified) with bodies, following the class method rules, plus <code>require method name(parameters): Type;</code> contracts. Fields, constructors, properties, static, virtual and override members are compile errors. A class applies traits after its optional <code>extends</code> and <code>implements</code> clauses: <code>class Name [extends Base] [implements I] with T1, T2 { ... }</code>. Only classes apply traits; structs and enums cannot. A trait may include other traits with <code>with</code>; a cycle is a compile error. At compile time every trait method of the class's trait closure becomes a method of the class; the VM, AloeBC and syscalls are unchanged. A method defined by the class itself wins. Two different trait methods with the same name, or a trait method with the same name as an inherited method, are compile errors unless the class defines that method. A trait included through several paths contributes its methods once. Each requirement must be met by a non-static method of the class, its base classes or another applied trait, with the same name, parameter types and return type. Trait method bodies may call, through <code>this.</code> or in <code>with (this)</code>, only methods of the trait closure and its requirements, and cannot access class fields or properties, neither as <code>this.Name</code> nor in <code>with (this)</code> (<a href="../decisions/0132-trait-property-assignment-and-unclosed-literals.md">decision 0132</a>). Bodies are compiled once per applying class, so a trait that no class applies is not compiled. A trait name is a type, like an interface: classes applying the trait (and their subclasses) are assignable to it, and it can be used for locals, parameters, results, array elements, <code>is</code> and <code>as</code>. Through a trait-typed value only the trait's public methods can be called; they are dispatched by runtime class and run at the call site. Trait methods can satisfy interface contracts of the class (decision 0063). Inside a trait method, <code>__TRAIT__</code> is the name of the trait that declared the body, and <code>__CLASS__</code> is the applying class. Interfaces describe contracts without implementations; traits bring implementations and are also types. Trait state, structs applying traits, aliasing or excluding methods to resolve conflicts, and static trait members are outside this subset. Direct WASM supports traits of classes (decision 0089).</div>
 <pre><code>trait Named {
     require method name(): string;
     method label(): string { return this.name(); }

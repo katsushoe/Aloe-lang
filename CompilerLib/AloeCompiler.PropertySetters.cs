@@ -40,8 +40,8 @@ public sealed partial class AloeCompiler
         {
             if (Peek(1).Kind != TokenKind.Dot || Peek(2).Kind != TokenKind.Identifier ||
                 Peek(3).Kind != TokenKind.Assign) return false;
-            if (Current.Lexeme == "this")
-                return _currentFunction?.DeclaringClass is string owner &&
+            if (Current.Lexeme == "this") // a trait method gets the error of a field (decision 0132)
+                return _currentFunction is { DeclaringClass: { } owner, DeclaringTrait: null } &&
                     FindField(owner, Peek(2).Lexeme) == null && FindProperty(owner, Peek(2).Lexeme) != null;
             return Current.Kind == TokenKind.Identifier && TryResolveLocal(Current.Lexeme, out var local) &&
                 local.Type == ExprType.Object && (FindProperty(local.ClassName, Peek(2).Lexeme) != null ||
@@ -63,13 +63,16 @@ public sealed partial class AloeCompiler
             ParsePropertyAssignment(local, Expect(TokenKind.Identifier));
         }
 
+        /// <summary>Decision 0132: in a trait method, with (this) reaches the same members as this.Name.</summary>
+        private bool IsThisInTrait(WithContext context) => context.IsThis && _currentFunction?.DeclaringTrait != null;
+
         // Decision 0108: `.Name = value;` in a with block is `(target).Name = value;`. A field that the current code
         // may assign keeps precedence over a property of the same name.
         private bool IsWithPropertyAssignment(WithContext context, AloeToken member)
         {
             if (_interfaces.ContainsKey(context.TypeName))
                 return true;
-            if (FindProperty(context.TypeName, member.Lexeme) == null)
+            if (IsThisInTrait(context) || FindProperty(context.TypeName, member.Lexeme) == null)
                 return false;
             var field = FindField(context.TypeName, member.Lexeme);
             if (field == null)

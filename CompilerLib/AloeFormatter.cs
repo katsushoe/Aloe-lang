@@ -113,12 +113,14 @@ public static class AloeFormatter
         gap = text[gapStart..next.Position];
     }
 
+    internal const string UnclosedLiteral = "A string or character literal is not closed.";
+
     private static void RequireValid(AloeToken token, Stack<AloeToken> brackets)
     {
         switch (token.Kind)
         {
             case TokenKind.StringLiteral or TokenKind.CharLiteral when !IsClosed(token):
-                throw new AloeFormatException("A string or character literal is not closed.", token);
+                throw new AloeFormatException(UnclosedLiteral, token);
             case TokenKind.Identifier when !char.IsAsciiLetter(token.Lexeme[0]) && token.Lexeme[0] != '_':
                 throw new AloeFormatException($"Unexpected character '{token.Lexeme}'.", token);
             case TokenKind.LParen or TokenKind.LBrace or TokenKind.LBracket:
@@ -131,7 +133,7 @@ public static class AloeFormatter
         }
     }
 
-    private static bool IsClosed(AloeToken token)
+    internal static bool IsClosed(AloeToken token)
     {
         var text = token.Lexeme;
         if (token.Kind == TokenKind.CharLiteral)
