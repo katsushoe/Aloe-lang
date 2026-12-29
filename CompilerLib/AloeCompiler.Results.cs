@@ -178,11 +178,25 @@ public sealed partial class AloeCompiler
                 return actualName;
             var temp = DeclareImplicitLocal($"$cause${_nextLocalSlot}", ExprType.Struct, actualName);
             Emit(EnumOpcode.StoreLocal, temp.Slot);
+            if (_forWasm) // decision 0126: direct WASM reads the fields of StructCreate from locals, as in a struct literal
+            {
+                Emit(EnumOpcode.LoadLocal, temp.Slot);
+                _code.Add(new Instruction(EnumOpcode.StructGet, 0, (int)EnumValueKind.String));
+                var message = StoreLiteralTemp(ExprType.String, null);
+                Emit(EnumOpcode.LoadLocal, temp.Slot);
+                _code.Add(new Instruction(EnumOpcode.StructGet, 1, (int)EnumValueKind.String));
+                var typeName = StoreLiteralTemp(ExprType.String, null);
+                Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString("ExceptionInfo")));
+                Emit(EnumOpcode.LoadLocal, message);
+                Emit(EnumOpcode.LoadLocal, typeName);
+                Emit(EnumOpcode.StructCreate, 2);
+                return "ExceptionInfo";
+            }
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString("ExceptionInfo")));
             Emit(EnumOpcode.LoadLocal, temp.Slot);
-            _code.Add(new Instruction(EnumOpcode.StructGet, 0, _forWasm ? (int)EnumValueKind.String : 0)); // Message / TypeName
+            _code.Add(new Instruction(EnumOpcode.StructGet, 0, 0)); // Message
             Emit(EnumOpcode.LoadLocal, temp.Slot);
-            _code.Add(new Instruction(EnumOpcode.StructGet, 1, _forWasm ? (int)EnumValueKind.String : 0)); // Message / TypeName
+            _code.Add(new Instruction(EnumOpcode.StructGet, 1, 0)); // TypeName
             Emit(EnumOpcode.StructCreate, 2);
             return "ExceptionInfo";
         }

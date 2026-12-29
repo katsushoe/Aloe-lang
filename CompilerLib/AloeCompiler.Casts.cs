@@ -18,7 +18,7 @@ public sealed partial class AloeCompiler
                 var targetType = ParseTypeName(out var targetName);
                 // Decision 0091 (13c-1): casts from object and boxes, and boxing casts, take the VM's path.
                 if (_forWasm && !(type == ExprType.Struct && targetType == ExprType.Struct) &&
-                    !(type == ExprType.Object && IsWasmRecordType(sourceName)) &&
+                    !(type == ExprType.Object && CanWasmObjectHold(sourceName)) &&
                     !(targetType == ExprType.Object && IsPrimitiveCastType(type) && IsWasmRecordType(targetName)))
                 {
                     // An identity cast of a scalar cannot fail; other casts and ifnot take the VM's path (decision 0097).
@@ -52,7 +52,7 @@ public sealed partial class AloeCompiler
                 }
                 if (type != ExprType.Object) throw Error(token, "Reference casts require a class/object/array operand or a primitive boxed to object.");
                 if (targetType != ExprType.Object) throw Error(token, "This cast subset supports class/object/array targets only.");
-                if (_forWasm) RequireWasmObjectCast(token, type, sourceName, targetName);
+                if (_forWasm) PrepareWasmObjectCast(token, type, sourceName, targetName);
                 var descriptor = ReferenceCastDescriptor(token, targetName);
                 Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(descriptor)));
                 if (Current.Lexeme == "ifnot")

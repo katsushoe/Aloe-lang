@@ -623,6 +623,123 @@ class Holder {
             "delete w; tick();"), Is.EqualTo("11\n19\nv\nv\n"));
 
 
+    [Test] // decision 0126
+    public void Constant_IsUsedByFunctionsClassesAndOtherConstants()
+        => Assert.That(SubmitAll(
+            "const N: int = 3;",
+            "function twice(): int { return N * 2; }",
+            "class C { public static property V: int { get { return N + N; } } }",
+            "const M: int = N + 1; // a note",
+            "/* a note */ const K: int = 1; const L: int = 2;",
+            "N", "twice()", "C.V", "M", "K + L"), Is.EqualTo("3\n6\n6\n4\n3\n"));
+
+
+    [Test]
+    public void Constant_WithARunTimeValueStaysLocal()
+    {
+        var repl = new AloeReplSession();
+        Assert.That(repl.Submit("var x = 4;").Success, Is.True);
+        Assert.That(repl.Submit("const a: int = x + 1;").Error, Is.Null);
+        Assert.That(repl.Submit("a").Output, Is.EqualTo("5\n"));
+        Assert.That(repl.Submit("function f(): int { return a; }").Success, Is.False);
+        Assert.That(repl.Submit("a = 1;").Success, Is.False);
+    }
+
+
+    [TestCase("const N: int = 1;", "const N: int = 2;")]
+    [TestCase("const N: int = 1;", "const N: int = 1;")]
+    [TestCase("let N: int = 1;", "const N: int = 2;")]
+    public void Constant_CannotBeDeclaredAgain(string first, string second)
+    {
+        var repl = new AloeReplSession();
+        Assert.That(repl.Submit(first).Success, Is.True);
+        var result = repl.Submit(second);
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Error, Does.Contain("already declared"));
+        Assert.That(repl.Submit("N").Output, Is.EqualTo("1\n"));
+    }
+
+
+    [Test]
+    public void Constant_WithARunTimeValueDoesNotHideATopLevelConstant()
+    {
+        var repl = new AloeReplSession();
+        Assert.That(repl.Submit("var x = 4;").Success, Is.True);
+        Assert.That(repl.Submit("const N: int = 1;").Success, Is.True);
+        Assert.That(repl.Submit("const N: int = x;").Error, Does.Contain("already declared"));
+        Assert.That(repl.Submit("N").Output, Is.EqualTo("1\n"));
+    }
+
+
+    [Test]
+    public void Constant_IsForgottenByResetAndUsedByACompleteProgram()
+    {
+        var repl = new AloeReplSession();
+        Assert.That(repl.Submit("const N: int = 1;").Success, Is.True);
+        Assert.That(repl.Submit("function main(args: string[]): int { print(N); return 0; }").Output, Is.EqualTo("1\n"));
+        repl.Submit(":reset");
+        Assert.That(repl.Submit("const N: int = 2;").Error, Is.Null);
+        Assert.That(repl.Submit("N").Output, Is.EqualTo("2\n"));
+    }
+
+
+    [TestCase("\"{x}\"", "{x}\n")]
+    [TestCase("\"a;\"", "a;\n")]
+    [TestCase("\"}\"", "}\n")]
+    [TestCase("'{'", "{\n")]
+    [TestCase("'\"'", "\"\n")]
+    [TestCase("P { x: 1 } == P { x: 1 }", "true\n")]
+    [TestCase("read(P { x: x }) + 1", "6\n")]
+    [TestCase("apply((n: int) => { return n + 1; })", "6\n")]
+    [TestCase("x // a note", "5\n")]
+    [TestCase("print(x); // a note", "5\n")]
+    [TestCase("foreach (y in [1, 2]) { print(y); }", "1\n2\n")]
+    [TestCase("{ let y: int = 3; print(y); }", "3\n")]
+    [TestCase("// only a note", "")]
+    public void Expression_IsFoundByTokens(string input, string expected)
+    {
+        var repl = new AloeReplSession();
+        Assert.That(repl.Submit("struct P { field x: int; }").Success, Is.True);
+        Assert.That(repl.Submit("function apply(f: (int) -> int): int { return f(5); }").Success, Is.True);
+        Assert.That(repl.Submit("function read(p: P): int { return p.x; }").Success, Is.True);
+        Assert.That(repl.Submit("var x = 5;").Success, Is.True);
+        Assert.That(AloeReplInput.IsComplete(input), Is.True);
+        var result = repl.Submit(input);
+        Assert.That(result.Error, Is.Null);
+        Assert.That(result.Output, Is.EqualTo(expected));
+        Assert.That(repl.Submit("x").Output, Is.EqualTo("5\n"));
+    }
+
+
+    [Test] // the limits that the specification states
+    public void Input_IsCompiledAndRunOnItsOwn()
+    {
+        const string even = "function even(n: int): bool { if (n == 0) { return true; } return odd(n - 1); }";
+        const string odd = "function odd(n: int): bool { if (n == 0) { return false; } return even(n - 1); }";
+        var repl = new AloeReplSession();
+        Assert.That(repl.Submit(even).Success, Is.False);
+        Assert.That(repl.Submit(even + "\n" + odd).Error, Is.Null);
+        Assert.That(repl.Submit("even(4)").Output, Is.EqualTo("true\n"));
+        Assert.That(repl.Submit("filter twice { in: pipe<int>; out: pipe<int>; bound(input, output) { foreach (x in input) { output.write(x * 2); } output.close(); } }").Error, Is.Null);
+        Assert.That(repl.Submit("let a: pipe<int> = pipe<int>.create(); let b: pipe<int> = pipe<int>.create(); a |: twice | b; a.write(1);").Error, Does.Contain("deadlock").IgnoreCase);
+        Assert.That(repl.Submit("1").Error, Does.Contain(":reset"));
+    }
+
+
+    [TestCase("'{'", true)]
+    [TestCase("'\"'", true)]
+    [TestCase("'\\''", true)]
+    [TestCase("'\\\\'", true)]
+    [TestCase("let c: char = '(", true)] // the compiler reports the missing quote
+    [TestCase("if (c == '}') {", false)]
+    [TestCase("/* { */ 1", true)]
+    [TestCase("/* a note", false)]
+    [TestCase("\"'\" + (", false)]
+    [TestCase("// it's {\n1", true)]
+    public void IsComplete_SkipsCharactersAndComments(string input, bool expected)
+        => Assert.That(AloeReplInput.IsComplete(input), Is.EqualTo(expected));
+
+
     [Test]
     public void MultilineInput_WaitsForClosingBrace()
     {

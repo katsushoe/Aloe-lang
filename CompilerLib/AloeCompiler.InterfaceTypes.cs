@@ -74,13 +74,15 @@ public sealed partial class AloeCompiler
             if (targetType != ExprType.Object)
                 throw Error(operatorToken, "The 'is' operator supports reference-type targets only.");
 
-            if (_forWasm) RequireWasmObjectCast(operatorToken, operandType, operandClassName, targetName);
+            if (_forWasm) PrepareWasmObjectCast(operatorToken, operandType, operandClassName, targetName);
             var descriptor = ReferenceCastDescriptor(operatorToken, targetName);
             Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString(descriptor)));
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ObjectTryCast);
 
-            // Decision 0104: in direct WASM a successful array test yields the array, not its record in object.
-            var resultName = _forWasm && targetName?.EndsWith("[]", StringComparison.Ordinal) == true ? targetName : operandClassName;
+            // In direct WASM a successful test yields an array, List, Set or Map as its own type (decision 0104), and any
+            // other target as a record (decision 0126).
+            var resultName = !_forWasm ? operandClassName
+                : IsWasmArray(targetName) || WasmCollectionName(ExprType.Object, targetName) != null ? targetName : null;
             var result = DeclareImplicitLocal($"$typeTestValue${_nextLocalSlot}", ExprType.Object, resultName);
             var success = DeclareImplicitLocal($"$typeTestSuccess${_nextLocalSlot}", ExprType.Bool);
             Emit(EnumOpcode.StoreLocal, success.Slot);
