@@ -54,8 +54,9 @@ public sealed partial class AloeCompiler
                 }
                 if (depth == 0 && TokenAt(position).Lexeme == "exception")
                 {
-                    var exceptionName = CollectExceptionHeader(ref position);
-                    starts.Add((start, position, exceptionName));
+                    var collected = starts.FindIndex(declaration => declaration.Start == start);
+                    if (collected >= 0) position = starts[collected].Body;
+                    else CollectExceptionHeader(ref position, starts);
                     depth++;
                     continue;
                 }

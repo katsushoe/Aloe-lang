@@ -9,7 +9,7 @@ public sealed partial class AloeCompiler
     private sealed partial class Parser
     {
         private bool IsClassOrInterface(string? name)
-            => name != null && (_classes.ContainsKey(name) || _interfaces.ContainsKey(name));
+            => name != null && (_classes.ContainsKey(name) || _interfaces.ContainsKey(name) || _typeDeclarations.ContainsKey(name));
 
         private void CollectInterfaceParents(InterfaceSignature target, ref int position)
         {
@@ -19,11 +19,12 @@ public sealed partial class AloeCompiler
             while (true)
             {
                 var parentToken = TokenAt(position++);
+                RequireTypeDeclaration(parentToken);
                 if (_traits.ContainsKey(parentToken.Lexeme))
                     throw Error(parentToken, $"Interfaces cannot extend trait '{parentToken.Lexeme}'.");
-                if (parentToken.Kind != TokenKind.Identifier || parentToken.Lexeme == target.Name ||
+                if (parentToken.Kind != TokenKind.Identifier ||
                     !_interfaces.TryGetValue(parentToken.Lexeme, out var parent))
-                    throw Error(parentToken, "Interface parents must be previously declared interfaces other than itself.");
+                    throw Error(parentToken, "Interface parents must be declared interfaces.");
                 if (target.Parents.Contains(parent.Name, StringComparer.Ordinal))
                     throw Error(parentToken, $"Interface parent '{parent.Name}' is listed more than once.");
                 target.Parents.Add(parent.Name);

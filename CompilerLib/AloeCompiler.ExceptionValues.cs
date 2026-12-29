@@ -36,9 +36,11 @@ public sealed partial class AloeCompiler
         }
 
         // exception Name [: Base] {  -- called with position at "exception"; leaves position after "{".
-        private string CollectExceptionHeader(ref int position)
+        // The base is added to the declarations first, also when it is declared later (decision 0129).
+        private void CollectExceptionHeader(ref int position, List<(int Start, int Body, string Name)> declarations)
         {
-            position++; // exception
+            var start = position++; // exception
+            _collectingTypes.Add(start);
             var name = TokenAt(position++);
             if (name.Kind != TokenKind.Identifier || TryGetNamedBoxType(name.Lexeme, out _) ||
                 _enumMembers.ContainsKey(name.Lexeme) || _structs.ContainsKey(name.Lexeme))
@@ -48,8 +50,15 @@ public sealed partial class AloeCompiler
             {
                 position++;
                 var baseToken = TokenAt(position++);
+                if (!_exceptionTypes.ContainsKey(baseToken.Lexeme) &&
+                    _exceptionDeclarations.TryGetValue(baseToken.Lexeme, out var basePosition))
+                {
+                    if (_collectingTypes.Contains(basePosition))
+                        throw Error(baseToken, InheritanceCycleMessage(baseToken));
+                    CollectExceptionHeader(ref basePosition, declarations);
+                }
                 if (baseToken.Kind != TokenKind.Identifier || !_exceptionTypes.ContainsKey(baseToken.Lexeme))
-                    throw Error(baseToken, "An exception base must be a built-in or previously declared exception type.");
+                    throw Error(baseToken, "An exception base must be a built-in or declared exception type.");
                 baseName = baseToken.Lexeme;
             }
             ExpectAt(ref position, TokenKind.LBrace);
@@ -57,10 +66,11 @@ public sealed partial class AloeCompiler
             _exceptionTypes.Add(name.Lexeme, new ExceptionTypeInfo(name.Lexeme,
                 new[] { name.Lexeme }.Concat(_exceptionTypes[baseName].Chain).ToArray(), IsBuiltin: false));
             _exceptionDeclarationsPendingBase.Add(name.Lexeme);
-            return name.Lexeme;
+            declarations.Add((start, position, name.Lexeme));
+            _collectingTypes.Remove(start);
         }
 
-        // Derived exceptions start with every field of their base, in order (bases are declared earlier).
+        // Derived exceptions start with every field of their base, in order (bases are collected earlier).
         private void InheritExceptionFields(StructSignature signature)
         {
             if (!_exceptionDeclarationsPendingBase.Remove(signature.Name))

@@ -48,7 +48,7 @@ public sealed partial class AloeCompiler
             if (TokenAt(position).Lexeme == "with")
             {
                 _traitHeaderPositions.Add(position++);
-                foreach (var included in ScanTraitList(ref position, trait.Name))
+                foreach (var included in ScanTraitList(ref position))
                 {
                     trait.Includes.Add(included.Name);
                     view.Parents.Add(included.Name);
@@ -77,13 +77,13 @@ public sealed partial class AloeCompiler
             position++; // trait }
         }
 
-        private List<TraitSignature> ScanTraitList(ref int position, string? owner)
+        private List<TraitSignature> ScanTraitList(ref int position)
         {
             var traits = new List<TraitSignature>();
             while (true)
             {
                 var token = TokenAt(position);
-                var trait = ScanTrait(ref position, owner);
+                var trait = ScanTrait(ref position);
                 if (traits.Contains(trait))
                     throw Error(token, $"Trait '{trait.Name}' is listed more than once.");
                 traits.Add(trait);
@@ -93,13 +93,14 @@ public sealed partial class AloeCompiler
             }
         }
 
-        private TraitSignature ScanTrait(ref int position, string? owner)
+        private TraitSignature ScanTrait(ref int position)
         {
             var token = TokenAt(position++);
-            if (token.Kind != TokenKind.Identifier || token.Lexeme == owner || !_traits.TryGetValue(token.Lexeme, out var trait))
+            RequireTypeDeclaration(token);
+            if (token.Kind != TokenKind.Identifier || !_traits.TryGetValue(token.Lexeme, out var trait))
                 throw Error(token, _interfaces.ContainsKey(token.Lexeme)
                     ? $"Interface '{token.Lexeme}' is implemented with 'implements', not applied with 'with'."
-                    : "Applied traits must be previously declared traits other than the trait itself.");
+                    : "Applied traits must be declared traits.");
             return trait;
         }
 
@@ -211,7 +212,7 @@ public sealed partial class AloeCompiler
             if (TokenAt(position).Lexeme != "with")
                 return;
             _traitHeaderPositions.Add(position++);
-            classInfo.Traits.AddRange(ScanTraitList(ref position, owner: null).Select(trait => trait.Name));
+            classInfo.Traits.AddRange(ScanTraitList(ref position).Select(trait => trait.Name));
         }
 
         // Decision 0105: `new C(...) with T` or `with (T1, T2)` creates an object of a class that extends C and applies the
@@ -261,13 +262,13 @@ public sealed partial class AloeCompiler
             if (TokenAt(position).Kind == TokenKind.LParen)
             {
                 position++;
-                traits = ScanTraitList(ref position, owner: null);
+                traits = ScanTraitList(ref position);
                 ExpectAt(ref position, TokenKind.RParen);
             }
             else
             {
                 // Without parentheses a comma belongs to the enclosing argument list.
-                traits = new List<TraitSignature> { ScanTrait(ref position, owner: null) };
+                traits = new List<TraitSignature> { ScanTrait(ref position) };
             }
 
             var key = $"{baseClass.Name} {string.Join(" ", traits.Select(trait => trait.Name))}";

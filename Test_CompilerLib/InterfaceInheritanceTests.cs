@@ -73,7 +73,7 @@ function main(args: string[]): int {
     [TestCase("interface A extends Missing { }")]
     [TestCase("interface A extends A { }")]
     [TestCase("interface A { } interface B extends A, A { }")]
-    [TestCase("interface A extends B { } interface B { }")]
+    [TestCase("interface A extends B { } interface B extends A { }")]
     [TestCase("class A { } interface B extends A { }")]
     [TestCase("interface A { method run(value: int): void; } interface B { method run(value: string): void; } interface C extends A, B { }")]
     [TestCase("interface A { method run(): void; } interface B extends A { method run(): void; }")]

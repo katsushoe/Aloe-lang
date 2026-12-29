@@ -492,6 +492,7 @@ namespace Aloe.CompilerLib
                 _filterByName.Add("AESdecrypt", new FilterSignature("AESdecrypt", "pipe<byte>", "pipe<byte>", null, -50));
 
                 CollectEnumSignatures();
+                FindTypeDeclarations();
                 CollectStructSignatures();
 
 
@@ -537,31 +538,8 @@ namespace Aloe.CompilerLib
                         continue;
                     }
 
-                    if (string.Equals(topLevelToken.Lexeme, "interface", StringComparison.Ordinal))
-                    {
-                        CollectInterfaceSignature(ref position);
+                    if (CollectTypeDeclaration(ref position))
                         continue;
-                    }
-
-                    if (string.Equals(topLevelToken.Lexeme, "trait", StringComparison.Ordinal))
-                    {
-                        CollectTraitSignature(ref position);
-                        continue;
-                    }
-
-                    if (string.Equals(topLevelToken.Lexeme, "class", StringComparison.Ordinal))
-                    {
-                        CollectClassSignature(ref position, isSealed: false);
-                        continue;
-                    }
-
-                    if (string.Equals(topLevelToken.Lexeme, "sealed", StringComparison.Ordinal) &&
-                        string.Equals(TokenAt(position + 1).Lexeme, "class", StringComparison.Ordinal))
-                    {
-                        position++; // sealed
-                        CollectClassSignature(ref position, isSealed: true);
-                        continue;
-                    }
 
                     if (topLevelToken is { Kind: TokenKind.Keyword, Lexeme: "const" })
                     {
@@ -1068,8 +1046,9 @@ namespace Aloe.CompilerLib
                 {
                     position++;
                     var baseClassToken = TokenAt(position++);
+                    RequireTypeDeclaration(baseClassToken);
                     if (baseClassToken.Kind != TokenKind.Identifier || !_classes.TryGetValue(baseClassToken.Lexeme, out var baseClass))
-                        throw Error(baseClassToken, "Base class must be a previously declared class.");
+                        throw Error(baseClassToken, "Base class must be a declared class.");
                     if (baseClass.IsSealed)
                         throw Error(baseClassToken, $"Sealed class '{baseClass.Name}' cannot be extended.");
                     baseClassName = baseClass.Name;
@@ -1082,10 +1061,11 @@ namespace Aloe.CompilerLib
                     while (true)
                     {
                         var interfaceName = TokenAt(position++);
+                        RequireTypeDeclaration(interfaceName);
                         if (_traits.ContainsKey(interfaceName.Lexeme))
                             throw Error(interfaceName, $"Trait '{interfaceName.Lexeme}' is applied with 'with', not 'implements'.");
                         if (interfaceName.Kind != TokenKind.Identifier || !_interfaces.ContainsKey(interfaceName.Lexeme))
-                            throw Error(interfaceName, "Implemented interfaces must be declared before the class.");
+                            throw Error(interfaceName, "Implemented types must be declared interfaces.");
                         if (classInfo.Interfaces.Contains(interfaceName.Lexeme, StringComparer.Ordinal))
                             throw Error(interfaceName, $"Interface '{interfaceName.Lexeme}' is listed more than once.");
                         classInfo.Interfaces.Add(interfaceName.Lexeme);
@@ -1552,7 +1532,8 @@ namespace Aloe.CompilerLib
                             className = token.Lexeme;
                             return ExprType.Enum;
                         }
-                        if ((_classNames.Contains(token.Lexeme) || _interfaceNames.Contains(token.Lexeme) || TryGetNamedBoxType(token.Lexeme, out _)))
+                        if (_classNames.Contains(token.Lexeme) || _interfaceNames.Contains(token.Lexeme) ||
+                            _typeDeclarations.ContainsKey(token.Lexeme) || TryGetNamedBoxType(token.Lexeme, out _))
                         {
                             className = token.Lexeme;
                             return ExprType.Object;
