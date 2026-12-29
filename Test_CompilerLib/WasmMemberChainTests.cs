@@ -57,6 +57,24 @@ public sealed partial class WasmPrintTests
         """, "2|4|5|6|make|make|make|8");
 
     [Test]
+    public void OwnAndInheritedPropertiesAreReadThroughThis() => AssertVmAndWasm(ChainTypes + """
+        class C extends B {
+            field x: int = 1; field b: B = new B();
+            public property x2: int { get { return this.x * 2; } }
+            public property Twice: int { get { return this.x2 * 2; } }
+            public property Item: B { get { return this.b; } }
+            public method run(): void {
+                this.N = 6; print(this.N + this.x2); print(this.Twice);
+                this.L.Add(3); print(this.L.Length); print(this.Pt.dbl());
+                this.Item.set(8); this.Item.N = this.Item.N + 1; print(this.Item.N);
+                if (this.N == 6) { print("yes"); }
+            }
+        }
+        class Same { field V: int = 1; public property V: int { get { return 2; } } public method run(): void { print(this.V); } }
+        function main(args: string[]): int { let c: C = new C(); c.run(); let s: Same = new Same(); s.run(); return 0; }
+        """, "8|4|1|2|9|yes|1");
+
+    [Test]
     public void ChainsInATaskWork() => AssertVmAndWasm(ChainTypes + """
         task Worker {
             field b: B;

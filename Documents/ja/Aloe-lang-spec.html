@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Aloe 言語仕様書（ドラフト、日本語版）</title>
-  <meta name="edit-version" content="254">
+  <meta name="edit-version" content="255">
   <meta name="edit-date" content="2026-12-29T11:52:57+09:00">
   <style>
     :root { color-scheme: light dark; }
@@ -94,7 +94,7 @@
   <!-- 左側メニュー -->
   <aside class="sidebar">
     <h1>Aloe Language Spec</h1>
-    <div class="subtitle">Draft - Japanese translation (edit-version 254)</div>
+    <div class="subtitle">Draft - Japanese translation (edit-version 255)</div>
 
 
 
@@ -155,8 +155,8 @@
   <main class="content">
     <h1 id="top">Aloe 言語仕様書（ドラフト、日本語版）</h1>
     <p class="note">
-      edit-version: 254<br>
-      edit-date: 2026-12-29T17:33:05+09:00</p>
+      edit-version: 255<br>
+      edit-date: 2026-12-29T18:01:36+09:00</p>
     <p class="note">
       この文書は、英語版仕様をベースにした日本語ドラフトです。<br>
       <strong>null / capture</strong> は仕様から排除します。参照には「有効」と「無効」の状態があり、<code>delete</code> と <code>invalid</code> で扱います（8章、決定0116）。<br>
@@ -1195,6 +1195,7 @@ var p = Point { y: 2 };   // xは初期化子の値
       <li><code>public property</code> は Object instance の状態を外部 Object から同期的に取得するための Query とする。</li>
       <li>classのinstance public propertyは、getterの後に決定0047の同期scalar setterを宣言できる。<code>player.HP = 100;</code> のような外部代入にはsetterが必要で、getterのみのpropertyへの代入はコンパイルエラーとする。</li>
       <li>getter は今の状態を読む。書き込みはすぐに見える（決定0088）。</li>
+      <li>クラスの中のコードは、自分のクラスと基底クラスのプロパティを <code>this.Name</code> で読める。フィールドとプロパティが同じ名前のとき、<code>this.Name</code> はフィールドを指す（<a href="../decisions/0131-read-own-properties-through-this.md">決定0131</a>）。</li>
       <li>getter の規則はメソッドと同じである。フィールド、配列の要素、List、Set、Map に書き込め、<code>delete</code> と <code>unbox</code> で参照を消費でき、それらをする関数も呼べる（決定0124）。外から見える状態を変えないように書くことを勧める。</li>
     </ul>
 

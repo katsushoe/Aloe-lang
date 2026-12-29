@@ -4231,6 +4231,16 @@ namespace Aloe.CompilerLib
 
                 Expect(TokenKind.Dot);
                 var fieldToken = Expect(TokenKind.Identifier);
+                if (function.DeclaringTrait == null && FindField(function.DeclaringClass, fieldToken.Lexeme) == null &&
+                    FindProperty(function.DeclaringClass, fieldToken.Lexeme) is { } property) // decision 0131
+                {
+                    RecordMember(function.DeclaringClass, fieldToken);
+                    Emit(EnumOpcode.LoadLocal, 0);
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
+                    EmitResolvedPropertyGetter(property.Getter, fieldToken);
+                    _lastExpressionClassName = property.ClassName;
+                    return property.Type;
+                }
                 var field = ResolveField(function.DeclaringClass, fieldToken);
                 WarnGuardedTornRead(fieldToken, field, 0);
                 Emit(EnumOpcode.LoadLocal, 0);
