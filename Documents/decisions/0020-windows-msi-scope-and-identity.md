@@ -14,6 +14,7 @@ At decision time, Windows x64 MSI was the project's distribution standard, but n
 - Preserve `logs` and `data` on uninstall. Remove installer-owned files and empty directories; do not recursively delete user data.
 - Use one stable UpgradeCode for the Aloe product family: `{60A2445F-3183-4842-9170-3C9E72A75C93}`.
 - Use ProductCode `{0FDC5E40-27FB-4891-997D-255CA29F47E6}` for the initial MSI version `0.1.0`. Every major upgrade increments the three-field Windows Installer ProductVersion and receives a new ProductCode while keeping the UpgradeCode. Downgrades are rejected; minor/small updates are not the distribution path.
+- Version `0.2.0` uses ProductCode `{18533CB9-F301-40DA-9E76-9E9F2F142622}`.
 - Give each built MSI a unique PackageCode. Preserve component identity across upgrades for unchanged resources, and author components according to Windows Installer component rules.
 
 ## Alternatives

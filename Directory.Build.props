@@ -2,7 +2,7 @@
   <!-- The version of the executables, the DLLs and ALOE_VERSION. Installer/BuildMsi.ps1 passes the MSI version here.
        Version itself stays unset: packages.lock.json files record it for project references. -->
   <PropertyGroup>
-    <AloeVersion Condition="'$(AloeVersion)' == ''">0.1.0</AloeVersion>
+    <AloeVersion Condition="'$(AloeVersion)' == ''">0.2.0</AloeVersion>
     <AssemblyVersion>$(AloeVersion).0</AssemblyVersion>
     <FileVersion>$(AloeVersion).0</FileVersion>
     <InformationalVersion>$(AloeVersion)</InformationalVersion>
