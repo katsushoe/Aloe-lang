@@ -38,3 +38,7 @@ A program initializes the static state of its classes (decision 0069) at the sta
 ## Declarations and continued statements (2026-12-28, decision 0125)
 
 Every top-level declaration except `const` can be an input. An input that starts with `else`, `catch` or `finally` is rejected before it is compiled: the compiler would join it to the previous input, whose instructions have already run. A `task` declaration needs `AloeVm.ReplaceModule` to accept Task types, which it now does when the new module keeps every Task type of the old one unchanged.
+
+## Constants, expressions and input ends (2026-12-29, decision 0126)
+
+A `const` input becomes a top-level constant when the program compiles that way, and stays a local of `main` otherwise. An input is an expression or a statement by its last token, not by the braces in its text; only for an input that ends with `}` does the REPL compile it as an expression first. `AloeReplInput.IsComplete` skips character literals and block comments. Two limits stay: an unfinished pipe context cannot wait for the next input, and every input is compiled without the later ones.

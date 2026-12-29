@@ -31,13 +31,31 @@ public sealed partial class AloeCompiler
             _declaredLocals[slot] = new LocalInfo(slot, type, className);
         }
 
-        /// <summary>Direct WASM type tests and casts support class, interface, object, box and List, Set and Map targets.</summary>
-        private void RequireWasmObjectCast(AloeToken token, ExprType operandType, string? operandName, string? targetName)
+        /// <summary>
+        /// Direct WASM type tests and casts support class, interface, object, box, array, List, Set and Map targets. Decision
+        /// 0126: the operand may have any type that object can hold; an array is stored in object first.
+        /// </summary>
+        private void PrepareWasmObjectCast(AloeToken token, ExprType operandType, string? operandName, string? targetName)
         {
-            if (operandType != ExprType.Object || !IsWasmRecordType(operandName) ||
-                !IsWasmRecordType(targetName) && WasmCollectionName(ExprType.Object, targetName) == null &&
-                !(targetName?.EndsWith("[]", StringComparison.Ordinal) == true && IsWasmElementArray(targetName))) // decision 0104
+            if (operandType != ExprType.Object || !CanWasmObjectHold(operandName) ||
+                !IsWasmRecordType(targetName) && WasmCollectionName(ExprType.Object, targetName) == null && !IsWasmArray(targetName)) // decision 0104
                 throw Error(token, "Direct WASM supports reference type tests and casts only between class, interface, object, box, array, List, Set and Map types.");
+            if (IsWasmArray(operandName)) EmitArrayToObject(operandName!);
+        }
+
+        private bool IsWasmArray(string? name)
+            => name?.EndsWith("[]", StringComparison.Ordinal) == true && IsWasmElementArray(name);
+
+        /// <summary>The types whose values direct WASM can store in object. All but arrays are records already.</summary>
+        private bool CanWasmObjectHold(string? name)
+            => IsWasmRecordType(name) || IsWasmArray(name) || WasmCollectionName(ExprType.Object, name) != null ||
+                IsPipeTypeName(name) || IsFunctionTypeName(name); // decision 0126
+
+        /// <summary>Decision 0104: an array stored in object is wrapped in a record named by its runtime type.</summary>
+        private void EmitArrayToObject(string arrayName)
+        {
+            Emit(EnumOpcode.PushConst, AddConstant(AloeValue.FromString("array:" + RuntimeArrayName(arrayName))));
+            Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArrayToObject);
         }
 
         /// <summary>

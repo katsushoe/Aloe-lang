@@ -34,4 +34,4 @@ Files: `CompilerLib/AloeCompiler.TopLevelConstants.cs`、`CompilerLib/AloeModule
 ## 制限
 
 - enum と struct の `const` はありません。列挙子の値の式で `const` は使えません。
-- REPLに入力した `const` は、これまでどおりローカルの `const` で、REPLで宣言した関数からは見えません。
+- REPLに入力した `const` は、これまでどおりローカルの `const` で、REPLで宣言した関数からは見えません。決定0126（2026-12-29）から、トップレベルにできる `const` はトップレベルとして扱います。

@@ -1,5 +1,6 @@
 ﻿using Aloe.CommonLib;
 using Aloe.CompilerLib;
+using Aloe.CompilerLib.Lexer;
 using Aloe.RuntimeLib;
 using System.Diagnostics;
 using System.Text;
@@ -33,6 +34,9 @@ public sealed class AloeReplSession
     // One key for each function of the VM's current module; see FunctionKeys.
     private string[] _functionKeys = Array.Empty<string>();
     private int _transientCount;
+
+    // Decision 0126: the history snippets that declare top-level constants. The same text cannot be entered twice.
+    private readonly HashSet<string> _topLevelConstants = new(StringComparer.Ordinal);
 
 
     public AloeReplSession(AloeVmSettings? vmSettings = null)
@@ -101,6 +105,7 @@ public sealed class AloeReplSession
     public void Reset()
     {
         _history.Clear();
+        _topLevelConstants.Clear();
         _vm = null;
         _locals = Array.Empty<AloeValue>();
         _executedInstructionCount = 0;
@@ -121,7 +126,7 @@ public sealed class AloeReplSession
             var separator = Environment.NewLine + Environment.NewLine;
             var moduleDeclarations = StartsWithKeyword(source, "namespace")
                 ? Array.Empty<string>()
-                : _history.Where(IsModuleDeclaration).ToArray();
+                : _history.Where(IsAtModuleScope).ToArray();
             var imports = moduleDeclarations.Where(IsImport).ToArray();
             var others = moduleDeclarations.Where(declaration => !IsImport(declaration)).ToArray();
             var program = string.Join(separator, imports.Append(source).Concat(others));
@@ -154,6 +159,8 @@ public sealed class AloeReplSession
         try
         {
             var candidateHistory = _history.Concat(new[] { statement }).ToArray();
+            if (AloeReplInput.WordAt(statement, AloeReplInput.SkipTrivia(statement, 0)) == "const")
+                PlaceConstant(statement, candidateHistory);
             var managedStartBytes = System.GC.GetTotalMemory(false);
             var allocationStart = System.GC.GetTotalAllocatedBytes(false);
             var compileStarted = Stopwatch.GetTimestamp();
@@ -181,11 +188,52 @@ public sealed class AloeReplSession
     }
 
 
+    /// <summary>
+    /// Decision 0126: a constant that can be declared at the top level is declared there, so that functions, classes and
+    /// stage expressions can use it. Any other constant stays a local of main.
+    /// </summary>
+    private void PlaceConstant(string statement, string[] candidateHistory)
+    {
+        // It must also be valid among the variables entered so far: the name of a variable cannot be used again.
+        CheckCompiles(candidateHistory);
+        _topLevelConstants.Add(statement);
+        try
+        {
+            CheckCompiles(candidateHistory);
+        }
+        catch (Exception)
+        {
+            _topLevelConstants.Remove(statement);
+            // A local constant would hide the top-level constant of the same name from main only.
+            var names = ConstantNames(statement);
+            if (_topLevelConstants.SelectMany(ConstantNames).Any(names.Contains))
+                throw;
+        }
+    }
+
+
+    private void CheckCompiles(IEnumerable<string> history, string? transientStatement = null)
+        => Compile(BuildProgram(history, transientStatement, out _, out var staticPlaces), staticPlaces);
+
+
+    private static string[] ConstantNames(string source)
+    {
+        var tokens = AloeLexer.Parse(source);
+        return tokens.Zip(tokens.Skip(1))
+            .Where(pair => pair.First is { Kind: TokenKind.Keyword, Lexeme: "const" })
+            .Select(pair => pair.Second.Lexeme).ToArray();
+    }
+
+
+    // The line end closes a comment at the end of the expression.
+    private static string PrintStatement(string expression) => $"print({expression}\n);";
+
+
     private AloeReplResult SubmitExpression(string expression)
     {
         try
         {
-            var statement = $"print({expression});";
+            var statement = PrintStatement(expression);
             var managedStartBytes = System.GC.GetTotalMemory(false);
             var allocationStart = System.GC.GetTotalAllocatedBytes(false);
             var compileStarted = Stopwatch.GetTimestamp();
@@ -506,7 +554,7 @@ public sealed class AloeReplSession
         // after ordinary REPL statements. Statements remain inside synthesized main.
         // Imports must precede every other declaration (decision 0058).
         var declarations = new List<(int Line, int Index)>();
-        foreach (var declaration in snippets.Where(s => IsModuleDeclaration(s.Text)).OrderBy(s => IsImport(s.Text) ? 0 : 1))
+        foreach (var declaration in snippets.Where(s => IsAtModuleScope(s.Text)).OrderBy(s => IsImport(s.Text) ? 0 : 1))
         {
             declarations.Add((NextLine(), declaration.Index));
             StartSnippet($"{declaration.Index}");
@@ -519,7 +567,7 @@ public sealed class AloeReplSession
 
 
         var statements = new List<(int Line, int Index)>();
-        foreach (var statement in snippets.Where(s => !IsModuleDeclaration(s.Text)))
+        foreach (var statement in snippets.Where(s => !IsAtModuleScope(s.Text)))
         {
             statements.Add((NextLine(), statement.Index));
             StartSnippet($"{statement.Index}");
@@ -546,6 +594,9 @@ public sealed class AloeReplSession
         sb.AppendLine("}");
         return sb.ToString();
     }
+
+
+    private bool IsAtModuleScope(string source) => IsModuleDeclaration(source) || _topLevelConstants.Contains(source);
 
 
     private static bool IsModuleDeclaration(string source)
@@ -620,7 +671,22 @@ public sealed class AloeReplSession
     }
 
 
-    private static bool LooksLikeStatement(string source)
+    /// <summary>An expression can end with '}' too: P { x: 1 } == P { x: 2 }.</summary>
+    private bool IsExpression(string source)
+    {
+        try
+        {
+            CheckCompiles(_history, PrintStatement(source));
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+
+    private bool LooksLikeStatement(string source)
     {
         if (IsModuleDeclaration(source) ||
             StartsWithKeyword(source, "var") ||
@@ -631,13 +697,25 @@ public sealed class AloeReplSession
             return true;
 
 
-        if (source.Contains('{') || source.Contains('}'))
-            return true;
+        List<AloeToken> tokens;
+        try
+        {
+            tokens = AloeLexer.Parse(source);
+        }
+        catch (AloeLexerException)
+        {
+            return source.EndsWith(';'); // the compiler reports the error
+        }
 
 
-        // Aloe statements require ';'. Comparisons such as x == 1
-        // stay expressions when entered without a trailing semicolon.
-        return source.EndsWith(';');
+        // Aloe statements end with ';' or '}'. Comparisons such as x == 1 stay expressions when entered without a
+        // trailing semicolon. Braces in a string or inside an expression do not make a statement (decision 0126).
+        return tokens.Count < 2 || tokens[^2].Kind switch
+        {
+            TokenKind.Semicolon => true,
+            TokenKind.RBrace => !IsExpression(source),
+            _ => false
+        };
     }
 
 
@@ -706,7 +784,7 @@ public static class AloeReplInput
 
     /// <summary>
     /// Returns false while braces/parentheses/brackets remain open.
-    /// String literals and // comments are ignored for balancing purposes.
+    /// String literals, character literals and comments are ignored for balancing purposes.
     /// </summary>
     public static bool IsComplete(string source)
     {
@@ -716,6 +794,7 @@ public static class AloeReplInput
         var inString = false;
         var escape = false;
         var lineComment = false;
+        var inChar = false;
 
 
         for (var i = 0; i < source.Length; i++)
@@ -726,6 +805,15 @@ public static class AloeReplInput
             if (lineComment)
             {
                 if (c == '\n') lineComment = false;
+                continue;
+            }
+
+
+            if (inChar)
+            {
+                // A character literal cannot continue on the next line, so the compiler reports a missing quote.
+                if (c == '\\') i++;
+                else if (c is '\'' or '\n') inChar = false;
                 continue;
             }
 
@@ -757,6 +845,22 @@ public static class AloeReplInput
             if (c == '"')
             {
                 inString = true;
+                continue;
+            }
+
+
+            if (c == '\'')
+            {
+                inChar = true;
+                continue;
+            }
+
+
+            if (c == '/' && i + 1 < source.Length && source[i + 1] == '*')
+            {
+                var end = source.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                if (end < 0) return false;
+                i = end + 1;
                 continue;
             }
 
