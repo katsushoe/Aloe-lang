@@ -50,7 +50,7 @@ On 2026-12-30 the `0.2.0` MSI built from main commit `a0663ae` (SHA-256 `eddc6b1
 - Existing machine `ALOE_INSTALL_ROOT`: the lifecycle from `0.2.0` to a `0.2.1` test build left the value unchanged, and the programs wrote their logs under that root.
 - Standard user: the same access and precedence checks as for `0.1.0`, and the programs append to a log file that an administrator created. The first attempt ended without a result because the sandbox closed for an unknown reason; the second attempt passed.
 
-In each run `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` of `0.2.0` were executed successfully. This MSI is not published yet and not code-signed.
+In each run `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` of `0.2.0` were executed successfully. It was published the same day, not code-signed, as [release `v0.2.0`](https://github.com/katsushoe/Aloe-lang/releases/tag/v0.2.0); the downloaded file has the same SHA-256.
 
 ## Installed configuration (2026-12-27)
 
