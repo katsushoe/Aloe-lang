@@ -141,7 +141,7 @@ public sealed partial class AloeCompiler
             if (!_positions.TryGetValue(key, out var index) || _tokens[index].Kind != TokenKind.Identifier) return null;
 
             var token = _tokens[index];
-            if (_recorder.Owners.TryGetValue(token, out var owner)) return FindMember(owner, token.Lexeme, new HashSet<string>(StringComparer.Ordinal));
+            if (_recorder.Owners.TryGetValue(token, out var owner)) return FindMember(owner, token.SourceName, new HashSet<string>(StringComparer.Ordinal));
             if (index > 0 && _tokens[index - 1].Kind == TokenKind.Dot) return null;
             var local = _locals[token.Lexeme].FirstOrDefault(item => ReferenceEquals(item.Name, token));
             if (local == null && !IsFieldOfLiteral(index))

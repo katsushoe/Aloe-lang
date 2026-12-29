@@ -9,7 +9,7 @@ public sealed partial class AloeCompiler
     {
         private bool IsExitStatement()
             => Current.Kind == TokenKind.Identifier && Current.Lexeme == "exit" &&
-               Peek(1).Kind == TokenKind.LParen && !_functionByName.ContainsKey("exit");
+               Peek(1).Kind == TokenKind.LParen && !IsProgramCallee(Current);
 
         // Decision 0076: exit();  exit(code);
         private void ParseExitStatement()

@@ -154,7 +154,7 @@ function main(args: string[]): int {
 
     [TestCase("class C { field x: int = this.y; field y: int = 1; }", "cannot use this")]
     [TestCase("class C { field x: int = 1; field y: int = x; }", "Unknown local variable 'x'")]
-    [TestCase("class C { field x: int = m(); private method m(): int { return 1; } }", "Unknown function or private instance method 'm'")]
+    [TestCase("class C { field x: int = m(); private method m(): int { return 1; } }", "'m' is an instance method of 'C'")]
     [TestCase("class C { field x: int = n; construct(n: int) { } }", "Unknown local variable 'n'")]
     [TestCase("class C { field x: int = \"text\"; }", "Type mismatch")]
     [TestCase("class C { field x: int = ; }", "needs an initializer value")]

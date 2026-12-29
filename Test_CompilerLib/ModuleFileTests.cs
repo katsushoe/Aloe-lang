@@ -36,6 +36,49 @@ function main(args: string[]): int {
         Assert.That(Run(entry), Is.EqualTo("7\n8\n3\n"));
     }
 
+    [Test] // decision 0127
+    public void BareCalls_FindTheMethodsOfTheirTypeBeforeImportsAndTheNamespace()
+    {
+        using var project = new Project();
+        project.Write("lib/a.aloe", """
+namespace lib;
+function h(): int { return 1; }
+function late(): int { return 2; }
+function third(): int { return 3; }
+class Other {
+    public method viaOther(): int { return late() + lib.late(); }
+    private method late(): int { return 20; }
+}
+""");
+        project.Write("one/a.aloe", "namespace one;\nfunction both(): int { return 3; }\n");
+        project.Write("two/a.aloe", "namespace two;\nfunction both(): int { return 4; }\n");
+        var entry = project.Write("main.aloe", """
+import lib.h;
+import lib.late;
+import lib.third as g;
+import lib.Other;
+import one.*;
+import two.*;
+class Base { protected method late(): int { return 25; } }
+class C extends Base {
+    public method all(): void {
+        print(h()); print(lib.h()); print(g()); print(late()); print(both()); print(7 |> plus);
+    }
+    private method h(): int { return 10; }
+    private method g(): int { return 30; }
+    private method both(): int { return 40; }
+    private method plus(n: int): int { return n + 1; }
+}
+class D { public method m(): int { return h() + g() + late(); } }
+function main(args: string[]): int {
+    var c = new C(); c.all(); var o = new Other(); print(o.viaOther());
+    var d = new D(); print(d.m());
+    return 0;
+}
+""");
+        Assert.That(Run(entry), Is.EqualTo("10\n1\n30\n25\n40\n8\n22\n6\n"));
+    }
+
     [Test]
     public void ImportedClassesAndTraits_AreAppliedAtCreation()
     {

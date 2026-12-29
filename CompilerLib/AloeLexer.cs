@@ -86,6 +86,11 @@ namespace Aloe.CompilerLib.Lexer
         /// <summary>Source file of the token in a multi-file compilation (decision 0058 phase 2); null for a single source.</summary>
         public string? SourcePath { get; }
 
+        /// <summary>The name as the program writes it, when the module resolver has replaced Lexeme by an internal name.
+        /// A name written with its namespace keeps the namespace here ("app.h").</summary>
+        internal string SourceName { get => _sourceName ?? Lexeme; init => _sourceName = value; }
+        private readonly string? _sourceName;
+
         /// <summary>"line L, col C", prefixed with the source file when known.</summary>
         public string Location => SourcePath == null
             ? $"line {Line}, col {Column}"

@@ -286,7 +286,8 @@ public sealed partial class AloeCompiler
                     DeclaringClass: guarded ? owner : null,
                     IsGuarded: guarded,
                     LambdaCaptureCount: captures.Count,
-                    IsExpressionLambda: expressionBody);
+                    IsExpressionLambda: expressionBody,
+                    LambdaOwner: guarded ? null : LambdaCodeOwner);
                 _functions.Add(signature);
                 _lambdas.Add(bodyStart, signature);
             }

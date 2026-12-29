@@ -120,7 +120,8 @@ namespace Aloe.CompilerLib
             int LambdaCaptureCount = 0,
             bool IsExpressionLambda = false,
             bool IsStructSetter = false,
-            bool IsStructEquality = false);
+            bool IsStructEquality = false,
+            CodeOwner? LambdaOwner = null);
 
 
         private sealed record FieldSignature(string Name, int Index, ExprType Type, string? ClassName = null,
@@ -3765,40 +3766,18 @@ namespace Aloe.CompilerLib
                     return ParseFunctionValueCall(valueName, functionValue.ClassName!, requireValue);
                 }
                 var name = Expect(TokenKind.Identifier);
-                var isInstanceSelfCall = false;
-                FunctionSignature? function = null;
-
-                if (!_functionByName.TryGetValue(name.Lexeme, out function))
+                var callee = ResolveUnqualifiedCallee(name);
+                if (callee is { NeedsThis: true, Function.DeclaringClass: not null })
                 {
-                    var declaringStruct = _currentFunction?.DeclaringStruct;
-                    if (declaringStruct != null)
+                    // decision 0128: h() is the call this.h()
+                    RequireGuardedCall(name, callee.Function);
+                    if (callee.Function is { IsPublicSync: true, IsVirtual: true })
                     {
-                        var method = _structs[declaringStruct].Methods.FirstOrDefault(candidate => candidate.Name == name.Lexeme);
-                        if (method != null)
-                        {
-                            function = method.Function;
-                            isInstanceSelfCall = true;
-                            RecordMember(declaringStruct, name);
-                        }
-                    }
-                    var declaringClass = _currentFunction?.DeclaringClass;
-                    if (function == null && _currentFunction?.IsStaticMethod != true &&
-                        declaringClass != null && _classes.TryGetValue(declaringClass, out var classInfo))
-                    {
-                        var method = FindMethod(classInfo.Name, name.Lexeme);
-                        if (method != null)
-                        {
-                            function = method.Function;
-                            isInstanceSelfCall = true;
-                            RecordMember(classInfo.Name, name);
-                        }
+                        Emit(EnumOpcode.LoadLocal, 0);
+                        return ParsePublicMethodCall(callee.MemberOwner!, callee.Function, name, requireValue);
                     }
                 }
-
-                if (function == null)
-                    throw Error(name, $"Unknown function or private instance method '{name.Lexeme}'.");
-
-                return ParseResolvedFunctionCall(name, function, requireValue, isInstanceSelfCall);
+                return ParseResolvedFunctionCall(name, callee.Function!, requireValue, isInstanceSelfCall: callee.NeedsThis);
             }
 
             private ExprType ParseResolvedFunctionCall(AloeToken name, FunctionSignature function,

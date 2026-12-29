@@ -107,6 +107,7 @@ public sealed partial class AloeCompiler
             var resume = _position;
             foreach (var classInfo in classes)
             {
+                _staticInitializerClass = classInfo.Name;
                 foreach (var field in classInfo.StaticFields)
                 {
                     _position = field.InitializerStart;
@@ -122,6 +123,7 @@ public sealed partial class AloeCompiler
                     EmitStaticFieldSet(start);
                 }
             }
+            _staticInitializerClass = null;
             _position = resume;
         }
 

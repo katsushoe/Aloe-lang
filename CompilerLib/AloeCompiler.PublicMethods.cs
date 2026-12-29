@@ -46,7 +46,7 @@ public sealed partial class AloeCompiler
                 return ParseResolvedFunctionCall(member, function, requireValue, isInstanceSelfCall: false);
 
             var argumentCount = ParsePublicMethodArguments(function, member);
-            var candidates = PublicDispatchCandidates(declaredTypeName, member.Lexeme);
+            var candidates = PublicDispatchCandidates(declaredTypeName, member.SourceName);
             var descriptor = string.Join(";", candidates.Select(candidate =>
                 $"{candidate.Class.Name}={candidate.Method.Index.ToString(CultureInfo.InvariantCulture)}"));
             EmitIntConstant(AddConstant(AloeValue.FromString(descriptor)));
@@ -59,9 +59,19 @@ public sealed partial class AloeCompiler
 
         private int ParsePublicMethodArguments(FunctionSignature function, AloeToken member)
         {
-            Expect(TokenKind.LParen);
+            var piped = TakePipeForwardArgument(); // x |> h where h is a virtual method of this class
+            var hasParentheses = piped == null || Check(TokenKind.LParen);
+            if (hasParentheses)
+                Expect(TokenKind.LParen);
             var argumentIndex = 0;
-            if (!Check(TokenKind.RParen))
+            if (piped is { } pipedArgument)
+            {
+                if (function.Parameters.Count == 0)
+                    throw Error(pipedArgument.Token, $"Function '{function.Name}' takes no arguments, so it cannot be the right side of |>.");
+                EmitPipeForwardArgument(pipedArgument, function.Parameters[0].Type, function.Parameters[0].ClassName);
+                argumentIndex = 1;
+            }
+            if (hasParentheses && !Check(TokenKind.RParen))
             {
                 while (true)
                 {
@@ -80,7 +90,8 @@ public sealed partial class AloeCompiler
                     Advance();
                 }
             }
-            Expect(TokenKind.RParen);
+            if (hasParentheses)
+                Expect(TokenKind.RParen);
             if (argumentIndex != function.Parameters.Count)
                 throw Error(member, $"Method '{function.Name}' expects {function.Parameters.Count} arguments, found {argumentIndex}.");
             return argumentIndex;
