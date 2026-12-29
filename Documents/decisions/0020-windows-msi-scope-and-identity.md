@@ -44,6 +44,14 @@ On 2026-12-27 the `0.1.0` MSI built from commit `829f11a` (SHA-256 `94ab73905675
 
 In each run the installed `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` were executed successfully. `AloeSample.exe` was only checked for presence. The acceptance holds for this MSI; a rebuilt release candidate needs its own run. It was published the same day, not code-signed, as [release `v0.1.0`](https://github.com/katsushoe/Aloe-lang/releases/tag/v0.1.0); the downloaded file has the same SHA-256. Earlier builds of `0.1.0` (`68cf7f7`, `123bde9`) passed the same runs but were not published.
 
+On 2026-12-30 the `0.2.0` MSI built from main commit `a0663ae` (SHA-256 `eddc6b1f62678a65076b24afc54989b5362bd9eed8dd69f470b61fac45ddf38c`) passed the same three runs in clean Windows Sandboxes without .NET and without drive E:
+
+- Lifecycle: install of the published `0.1.0` MSI, repair, upgrade to `0.2.0`, downgrade rejection (exit code 1603) and uninstall.
+- Existing machine `ALOE_INSTALL_ROOT`: the lifecycle from `0.2.0` to a `0.2.1` test build left the value unchanged, and the programs wrote their logs under that root.
+- Standard user: the same access and precedence checks as for `0.1.0`, and the programs append to a log file that an administrator created. The first attempt ended without a result because the sandbox closed for an unknown reason; the second attempt passed.
+
+In each run `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` of `0.2.0` were executed successfully. It was published the same day, not code-signed, as [release `v0.2.0`](https://github.com/katsushoe/Aloe-lang/releases/tag/v0.2.0); the downloaded file has the same SHA-256.
+
 ## Installed configuration (2026-12-27)
 
 The MSI installs `aloec.json`, `aloevm.json` and `aloe2wasm.json` from the repository unchanged. Their `logging.directory` and `dataDirectory` are empty, which selects `logs` and `data` under the install root (`ALOE_INSTALL_ROOT`, or `E:\Aloe` when it is not set). They named `E:\Aloe` before, so the installed `aloec` and `aloevm` stopped with an error on a PC without drive E:; the check in Windows Sandbox found this. A test loads the three files with another install root.
