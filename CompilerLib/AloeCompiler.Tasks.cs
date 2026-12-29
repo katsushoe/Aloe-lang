@@ -106,7 +106,7 @@ public sealed partial class AloeCompiler
         {
             Expect(TokenKind.Dot); var member = Expect(TokenKind.Identifier);
             if (member.Lexeme == "run") throw Error(member, "Task run can only be called by the scheduler.");
-            Emit(EnumOpcode.LoadLocal, target.Slot);
+            EmitReceiver(target);
             if (member.Lexeme is "start" or "stop")
             {
                 ParseTaskArguments(Array.Empty<ParameterSignature>(), member);

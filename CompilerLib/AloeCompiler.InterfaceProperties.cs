@@ -100,7 +100,7 @@ public sealed partial class AloeCompiler
             if (!contract.HasSetter)
                 throw Error(member, "Cannot assign a getter-only property.");
             Expect(TokenKind.Assign);
-            Emit(EnumOpcode.LoadLocal, target.Slot);
+            EmitReceiver(target);
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
             var expressionStart = _code.Count;
             var actual = ParseExpectedExpression(contract.Type, contract.ClassName);

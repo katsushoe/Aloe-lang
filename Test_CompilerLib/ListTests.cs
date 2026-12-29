@@ -72,7 +72,8 @@ class Store {
 function main(args:string[]):int {var store=new Store();store.clear(store);tick();return store.Snapshot;}
 """;
         var result=Run(source);Assert.That(result.ExitCode,Is.EqualTo(0));Assert.That(result.Output,Is.EqualTo("0\n0\n"));
-        Assert.Throws<AloeCompileException>(()=>new AloeCompiler().Compile("class C {field values:int{};construct(){this.values={1};}public property N:int {get{this.values.Clear();return 0;}}}function main(args:string[]):int{return 0;}"));
+        // Decision 0124: a getter may change state.
+        Assert.That(Run("class C {field values:int{};construct(){this.values={1};}public property N:int {get{this.values.Clear();return this.values.Count;}}}function main(args:string[]):int{let c:C=new C();return c.N;}").ExitCode,Is.EqualTo(0));
     }
 
     [Test]

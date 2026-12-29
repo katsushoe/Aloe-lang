@@ -65,9 +65,10 @@ public sealed partial class AloeCompiler
             return name;
         }
 
-        private void ParseListMutationStatement(LocalInfo target)
+        private void ParseListMutationStatement(LocalInfo target) => ParseListMutation(target, Advance());
+
+        private void ParseListMutation(LocalInfo target, AloeToken targetToken)
         {
-            var targetToken = Advance();
             var collectionTypeName = target.ClassName!;
             var isSet = collectionTypeName.EndsWith("{}", StringComparison.Ordinal);
             if (!TryGetArrayElementType(collectionTypeName, out var elementType))
@@ -75,7 +76,7 @@ public sealed partial class AloeCompiler
             if (isSet && (elementType == ExprType.Struct || elementType == ExprType.Object &&
                 (collectionTypeName.Length < 3 || !IsClassOrInterface(collectionTypeName[..^2]))))
                 throw Error(targetToken, "Set currently supports primitive, string, enum and class/interface-reference values only.");
-            Emit(EnumOpcode.LoadLocal, target.Slot);
+            EmitReceiver(target);
             Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
             Expect(TokenKind.Dot);
             var member = Expect(TokenKind.Identifier);
@@ -289,7 +290,13 @@ public sealed partial class AloeCompiler
                 Advance();
                 var member = Expect(TokenKind.Identifier);
                 string? resultClassName;
-                if (_interfaces.ContainsKey(className))
+                if (Check(TokenKind.LParen))
+                {
+                    Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
+                    type = ParsePublicMethodValue(className, member);
+                    resultClassName = _lastExpressionClassName;
+                }
+                else if (_interfaces.ContainsKey(className))
                 {
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                     type = ParseInterfacePropertyRead(className, member);
@@ -299,7 +306,7 @@ public sealed partial class AloeCompiler
                 {
                     RecordMember(className, member);
                     var property = FindProperty(className, member.Lexeme)
-                        ?? throw Error(member, "Class references expose public getters; use a local or with target for method calls.");
+                        ?? throw Error(member, $"'{className}.{member.Lexeme}' is not a public instance property.");
                     Emit(EnumOpcode.Syscall, (int)EnumSyscall.ReferenceRequireLive);
                     EmitResolvedPropertyGetter(property.Getter, member);
                     type = property.Type;
@@ -319,10 +326,10 @@ public sealed partial class AloeCompiler
 
         private bool IsStructArrayFieldPath()
         {
-            var offset = 0;
-            while (Peek(offset).Kind == TokenKind.Dot && Peek(offset + 1).Kind == TokenKind.Identifier)
-                offset += 2;
-            return offset > 0 && Peek(offset).Kind == TokenKind.Assign;
+            var position = _position;
+            while (TokenAt(position).Kind == TokenKind.Dot && TokenAt(position + 1).Kind == TokenKind.Identifier)
+                position += 2;
+            return position > _position && TokenAt(position).Kind == TokenKind.Assign;
         }
 
         private bool IsArrayAssignmentStatement()
@@ -358,9 +365,16 @@ public sealed partial class AloeCompiler
             var expressionStart = _code.Count;
             _arrayStructAssignmentTarget = null;
             ExprType elementType;
+            var chain = FindMemberChain();
+            var previousEnd = _chainEnd;
             _parsingArrayAssignment = true;
+            if (chain != null) _chainEnd = chain.Last;
             try { elementType = ParseExpression(); }
-            finally { _parsingArrayAssignment = false; }
+            finally
+            {
+                _parsingArrayAssignment = false;
+                _chainEnd = previousEnd;
+            }
             if (_arrayStructAssignmentTarget is { } target)
             {
                 _arrayStructAssignmentTarget = null;
@@ -373,7 +387,14 @@ public sealed partial class AloeCompiler
                 Emit(EnumOpcode.Syscall, (int)EnumSyscall.ArraySet);
                 return;
             }
+            if (chain != null) // decision 0130: items[0].Name = v; on a class element
+            {
+                ParseChainAssignment(elementType);
+                return;
+            }
             var elementName = _lastExpressionClassName;
+            if (_code.Count > expressionStart && _code[^1].Opcode == EnumOpcode.Syscall && _code[^1].Operand0 == (int)EnumSyscall.MapGet)
+                throw Error(token, "A Map value is changed with Set(key, value), not with an index.");
             if (!Check(TokenKind.Assign) || _code.Count == expressionStart ||
                 _code[^1].Opcode != EnumOpcode.Syscall || _code[^1].Operand0 != (int)EnumSyscall.ArrayGet)
                 throw Error(token, "Array element assignment requires an indexed array expression.");
