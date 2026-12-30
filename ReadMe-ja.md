@@ -214,109 +214,45 @@ function main(args: string[]): int {
 - 命令セットは **WebAssembly と 1:1 に近い対応**を意識して設計
 
 
-## Object / Tick / CallBuffer VM（設計ドラフト）
-
-> 決定0088の段階5b（2026-12-08）で、`async`、CallBuffer、Tick Quiescence と、クラス・static・Task の `on error` を削除しました。メソッドはすべて呼んだ場所で実行し、`tick()` は Running の Task の `run()` を1回ずつ呼びます。段階5c（2026-12-08）で Volatile / Committed State と Tick Commit を削除しました。書き込みはすぐに見え、`tick()` が失敗しても書いた内容は元に戻しません。この節は以前の設計ドラフトの記録です。言語仕様19章と VM 仕様8章を参照してください。
+## Object・Task・`tick()`
 
 
-Aloe の並列実行モデルでは、**Mutable State の所有単位を class Object** とします。
-外部 Object は class member variable を直接 Read / Write せず、状態取得は `public property`、状態変更要求は `public async method` を使います。
+- メソッドは C# と同じく、呼んだ場所で実行され、値を返せます。
+- ほかの Object は、状態を `public property` で読み、`public method` で変えます。フィールドはクラスの外から使えません。
+- 書き込みはすぐに見えます。
+- `lock (x) { ... }` は、複数の呼び出し元が使う状態を守ります。`guarded` を付けたフィールドやメソッドは、lock の中でだけ使えます（[決定0083](Documents/decisions/0083-lock-state-model.md)）。
+- `task` は `run()` メソッドを持つ Object です。`tick()` は、動作中の各 Task の `run()` を決まった順番で1回ずつ呼びます。`run()` から例外が出ると `tick()` は失敗し、それまでに書いた内容は残ります。
+- `tick()` は、描画フレームや VSYNC とは別のものです。
 
 
-主な原則:
-
-
-- Object 自身だけが自身の member variable を変更する
-- `public property` は外部から Committed State を読む同期 Query
-- public property setter は存在しない
-- 外部から呼べる public instance method は `public async method ... : void`
-- `async` は C# の async/await ではなく、対象 Object の **CallBuffer への enqueue**
-- self call (`targetObject == currentObject`) は同期実行
-- private / protected method、通常 function、通常 static method は同期実行できる
-- `public static async method` は type ごとの **Static CallBuffer** を使う
-- Tick 中の Object 内部更新は **Volatile State**
-- 外部 Object から見えるのは Tick 終了まで **Committed State**
-- Tick 終了時に `Volatile → Committed`
-- 従来の `TaskChangeBuffer` / Change Record 方式は廃止
-- Tick 中に新たに enqueue された Call も同 Tick 内で処理する
-- VMのCallBufferは1つで、「Instance」「Static」CallBufferはObjectごと・型ごとの順序の保証を表す呼び方（決定0065）
-- `on error` と `CallBuffer.onError` で処理されなかったasyncの失敗はTick全体の失敗となり、Volatile Stateと未処理のCallを捨てて `tick()` が最初の例外を投げる。次の `tick()` は通常どおり受け付ける
-- Instance / Static CallBuffer が空、実行中 async method が 0、Scheduler pending work が 0 になった状態を **Tick Quiescence** とする
-- `tick()` は main から呼ぶ同期 Barrier
-- VM Tick と Render Frame / VSYNC は別概念
-- CallBuffer は race-free を保証するが、lock取得順に依存するため現時点では完全 Replay Determinism を保証しない
-
-
-### 状態可視性
-
-
-```text
-Committed hp = 100
-Volatile hp  = 70
-
-
-Object 自身:
-    hp -> 70
-
-
-外部 Object:
-    player.HP -> 100
+```aloe
+class Player {
+    guarded field hp: int = 100;
+    public property HP: int { get { lock (this) { return this.hp; } } }
+    public method damage(amount: int): void { lock (this) { this.hp = this.hp - amount; } }
+}
+task Poison {
+    field target: Player;
+    construct(target: Player) { this.target = target; }
+    method run(): void { this.target.damage(10); }
+}
+function main(args: string[]): int {
+    let player: Player = new Player();
+    let poison: Poison = new Poison(player);
+    poison.start();
+    tick();
+    print(player.HP);
+    tick();
+    print(player.HP);
+    return 0;
+}
 ```
 
+結果は `90` と `80` です。
 
-### CallBuffer
+Object の寿命は **Reference Counting** で管理します。互いに参照し合う Object は **Reference Group** としてまとめて解放します。どこからも使われなくなった Object は、`tick()` と `GC.require()` で解放します（[決定0087](Documents/decisions/0087-lock-migration-step4.md)）。
 
-
-```text
-Caller
-   |
-   v
-Target Object CallBuffer
-   |
-   v
-Owner Object async method
-   |
-   v
-Volatile State
-   |
-   v
-Tick Commit
-```
-
-
-### Tick
-
-
-```text
-main()
-  |
-  | Root / Tick Driver
-  v
-tick()
-  |
-  +-- Instance CallBuffer execution
-  +-- Static CallBuffer execution
-  +-- newly generated Calls
-  |
-  v
-Tick Quiescence
-  |
-  v
-Volatile -> Committed
-  |
-  v
-Reference Graph / Reference Group
-  |
-  v
-Reference Count / GC
-  |
-  v
-return to main()
-```
-
-
-Object Reference の寿命管理は **Reference Counting** を基本とし、循環参照は Object Reference Graph の SCC を **Reference Group** として扱います。
-Reference Count 0 の Object / Group は即 free せず Destruction Candidate とし、CallBuffer entry・VM Stack・Volatile Reference 等の Runtime Temporary Reference を考慮した Tick 終了処理で安全に破棄します。
+呼び出しを遅らせて実行する以前の設計は、2026年12月に削除しました（[決定0088](Documents/decisions/0088-lock-migration-step5.md)）。詳しくは[言語仕様](Documents/ja/Aloe-lang-spec.html)の19章を参照してください。
 
 
 ---
@@ -389,35 +325,28 @@ function main(args: string[]): int {
 ---
 
 
-## プロジェクト構成（案）
-
-
-リポジトリ構成の一例（実際には変更される可能性があります）:
+## プロジェクト構成
 
 
 ```text
-.
-├─ docs/
-│  ├─ aloe-lang-spec-ja.md      # Aloe 言語仕様書（日本語）
-│  ├─ aloe-lang-spec-en.md      # Aloe 言語仕様書（英語）
-│  ├─ aloe-vm-spec-en.md        # AloeVM / AloeBC / GC / WASM マッピング仕様
-│  └─ filters-standard-lib.md   # 標準フィルタ仕様書
-├─ src/
-│  ├─ compiler/                 # Aloe → AloeBC コンパイラ（C#, WIP）
-│  ├─ vm/                       # ネイティブ AloeVM インタプリタ（C#, WIP）
-│  └─ aloe2wasm/                # Aloe → WASM バックエンド（WIP）
-├─ examples/
-│  ├─ hello-world.aloe
-│  ├─ pipes/                    # pipe + filter サンプル
-│  └─ web/                      # 簡単な REST / Web 風サンプル
-├─ tests/
-│  └─ ...
-├─ LICENSE
-└─ README.md
+CommonLib/          値、バイトコード形式、共通の型
+CompilerLib/        コンパイラー（Aloe → AloeBC）
+RuntimeLib/         リファレンス VM
+Aloe2WasmLib/       コンパイラー（Aloe → WebAssembly）
+AloeCli/            aloec
+AloeVmHost/         aloevm
+Aloe2WasmHost/      aloe2wasm
+AloeRepl.*/         REPL（共通エンジン、コンソール版、ブラウザー版）
+AloeSample/         サンプル
+AloeBench/          ベンチマーク
+Editors/VSCode/     VS Code 拡張
+Installer/          Windows 用 MSI
+Documents/          仕様書（en、ja）と設計の決定記録
+Test_CompilerLib/   テスト
 ```
 
 
-現時点では、`docs/` 以下の仕様書が「仕様のソース・オブ・トゥルース」です。
+言語・VM・ライブラリの仕様書は、`Documents/en` と `Documents/ja` の HTML ファイルです。
 
 
 ---
@@ -429,7 +358,7 @@ function main(args: string[]): int {
 - ✅ **言語設計**
   型システム / 制御構造 / pipe/filter / trait / 例外など、かなり細かいところまでドラフトあり
 - ✅ **VM 設計**
-  スタックモデル / バイトコード `AloeBC` / GC 方針 / WASM 対応に加え、Object ownership / CallBuffer / Volatile・Committed State / Tick Quiescence / Reference Group の実行モデルまでドラフトあり。CallBuffer・Volatile・Committed State・Tick Quiescence は、のちに決定0088で削除しました
+  スタックモデル、バイトコード `AloeBC`、GC、WASM 対応と、Object ownership・`lock`・Task・Reference Group による実行モデルを仕様書にまとめています
 - ⏳ **実装**
   一部のコンパイラ／VM機能を実装し、下記ロードマップに示しています。言語全体とWASM設計は未完です。
 - ⏳ **ツールチェーン**
@@ -521,7 +450,6 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 
 
 - 命令セット（オペコード）と AloeBC バイナリ形式の確定
-- ~~Volatile / Committed State と Tick Commit の実装~~（実装後、決定0088の段階5cで削除）
 - ✅ Reference Counting / Reference Group / Destruction Candidate の実装（回収は`tick()`と`GC.require()`で実行、決定0087）
 - ✅ 簡易 GC を含むリファレンス C# VM の実装（`RuntimeLib`）
 

@@ -62,7 +62,5 @@ dotnet run --project AloeSample -- AloeSample/functions.aloe
 - `for / do / switch`
 - 値を返す関数呼び出しを式文として捨てる構文
 - 関数オーバーロード
-- class / struct / property
-- Object / CallBuffer / Tick
-- pipe / filter
-- AloeBC バイナリ直列化
+
+このサンプルは `aloec run` と同じコンパイラと VM を使うので、class、struct、Task、pipe、filter も動きます。「現在対応している構文」の一覧は、サンプルのプログラムで使うものだけです。

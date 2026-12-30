@@ -214,109 +214,45 @@ function main(args: string[]): int {
 - Instruction set is designed to map **as closely 1:1 as possible to WebAssembly**
 
 
-## Object / Tick / CallBuffer VM (Design Draft)
-
-> Decision 0088 step 5b (2026-12-08) removed `async`, the CallBuffer, Tick Quiescence and the class, static and Task `on error` handlers. Every method runs at the call site, and `tick()` calls `run()` of each running Task once. Step 5c (2026-12-08) removed Volatile / Committed State and the Tick Commit: a write is visible at once, and a failed `tick()` keeps what was written. This section records the earlier draft. See language spec chapter 19 and VM spec chapter 8.
+## Objects, Tasks and `tick()`
 
 
-Aloe's parallel execution model uses the **class Object as the ownership unit for Mutable State**.
-Another Object does not directly read or write class member variables: state is read through a `public property`, and state-change requests use a `public async method`.
+- A method runs at the call site, as in C#, and may return a value.
+- Another object reads state through a `public property` and changes it through a `public method`. Fields cannot be used from outside the class.
+- A write is visible at once.
+- `lock (x) { ... }` protects state that several callers use. A `guarded` field or method can be used only inside the lock ([decision 0083](Documents/decisions/0083-lock-state-model.md)).
+- A `task` is an object with a `run()` method. `tick()` calls `run()` of each running Task once, in a fixed order. An exception that leaves `run()` fails the `tick()`, and what was written before stays written.
+- `tick()` is separate from a render frame or VSYNC.
 
 
-Core principles:
-
-
-- Only an Object itself modifies its member variables
-- A `public property` is a synchronous Query that exposes Committed State
-- There is no public property setter
-- A public instance method callable from another Object is `public async method ... : void`
-- `async` does not mean C# async/await; it means **enqueue in the target Object's CallBuffer**
-- A self call (`targetObject == currentObject`) executes synchronously
-- Private / protected methods, ordinary functions, and ordinary static methods may execute synchronously
-- A `public static async method` uses a per-type **Static CallBuffer**
-- Internal Object updates during a Tick are **Volatile State**
-- Other Objects see only **Committed State** until Tick end
-- Tick end performs `Volatile -> Committed`
-- The previous `TaskChangeBuffer` / Change Record model is removed
-- Calls enqueued while a Tick is running are also processed in that Tick
-- The VM has a single CallBuffer; "Instance" and "Static" CallBuffer name its per-Object and per-type ordering guarantees (decision 0065)
-- An async failure not handled by `on error` or `CallBuffer.onError` fails the whole Tick: Volatile State and pending calls are discarded, `tick()` throws the first exception, and the next `tick()` is accepted
-- **Tick Quiescence** requires empty Instance / Static CallBuffers, zero running async methods, and zero Scheduler pending work
-- `tick()` is a synchronous Barrier driven from main
-- VM Tick is separate from Render Frame / VSYNC
-- CallBuffer execution is race-free, but complete Replay Determinism is not currently guaranteed because lock acquisition order may depend on OS scheduling
-
-
-### State visibility
-
-
-```text
-Committed hp = 100
-Volatile hp  = 70
-
-
-Owner Object:
-    hp -> 70
-
-
-Another Object:
-    player.HP -> 100
+```aloe
+class Player {
+    guarded field hp: int = 100;
+    public property HP: int { get { lock (this) { return this.hp; } } }
+    public method damage(amount: int): void { lock (this) { this.hp = this.hp - amount; } }
+}
+task Poison {
+    field target: Player;
+    construct(target: Player) { this.target = target; }
+    method run(): void { this.target.damage(10); }
+}
+function main(args: string[]): int {
+    let player: Player = new Player();
+    let poison: Poison = new Poison(player);
+    poison.start();
+    tick();
+    print(player.HP);
+    tick();
+    print(player.HP);
+    return 0;
+}
 ```
 
+This prints `90` and `80`.
 
-### CallBuffer
+Object lifetime uses **Reference Counting**. Objects that refer to each other in a cycle form a **Reference Group** and are freed together. Unreachable objects are freed at `tick()` and `GC.require()` ([decision 0087](Documents/decisions/0087-lock-migration-step4.md)).
 
-
-```text
-Caller
-   |
-   v
-Target Object CallBuffer
-   |
-   v
-Owner Object async method
-   |
-   v
-Volatile State
-   |
-   v
-Tick Commit
-```
-
-
-### Tick
-
-
-```text
-main()
-  |
-  | Root / Tick Driver
-  v
-tick()
-  |
-  +-- Instance CallBuffer execution
-  +-- Static CallBuffer execution
-  +-- newly generated Calls
-  |
-  v
-Tick Quiescence
-  |
-  v
-Volatile -> Committed
-  |
-  v
-Reference Graph / Reference Group
-  |
-  v
-Reference Count / GC
-  |
-  v
-return to main()
-```
-
-
-Object Reference lifetime uses **Reference Counting** as the base mechanism. Cycles are represented by SCCs in the Object Reference Graph called **Reference Groups**.
-An Object / Group whose Reference Count reaches 0 is first marked as a Destruction Candidate; Tick-end processing destroys it only after considering Runtime Temporary References such as CallBuffer entries, VM-stack references, and Volatile References.
+An earlier design with deferred calls was removed in December 2026 ([decision 0088](Documents/decisions/0088-lock-migration-step5.md)). See chapter 19 of the [language specification](Documents/en/Aloe-lang-spec.html) for the details.
 
 
 ---
@@ -392,35 +328,28 @@ standard Base64 string without line breaks; `base64decode` reverses the full str
 ---
 
 
-## Project Layout (Draft)
-
-
-A possible repository structure (subject to change):
+## Project Layout
 
 
 ```text
-.
-├─ docs/
-│  ├─ aloe-lang-spec-ja.md      # Aloe language spec (Japanese)
-│  ├─ aloe-lang-spec-en.md      # Aloe language spec (English)
-│  ├─ aloe-vm-spec-en.md        # AloeVM / AloeBC / GC / WASM mapping spec
-│  └─ filters-standard-lib.md   # Standard filter library spec
-├─ src/
-│  ├─ compiler/                 # Aloe → AloeBC compiler (C#, WIP)
-│  ├─ vm/                       # Native AloeVM interpreter (C#, WIP)
-│  └─ aloe2wasm/                # Aloe → WASM backend (WIP)
-├─ examples/
-│  ├─ hello-world.aloe
-│  ├─ pipes/                    # pipe + filter samples
-│  └─ web/                      # Simple REST / Web-like samples
-├─ tests/
-│  └─ ...
-├─ LICENSE
-└─ README.md
+CommonLib/          Values, bytecode format and shared types
+CompilerLib/        Compiler: Aloe to AloeBC
+RuntimeLib/         Reference VM
+Aloe2WasmLib/       Compiler: Aloe to WebAssembly
+AloeCli/            aloec
+AloeVmHost/         aloevm
+Aloe2WasmHost/      aloe2wasm
+AloeRepl.*/         REPL: shared engine, console and browser
+AloeSample/         Sample programs
+AloeBench/          Benchmarks
+Editors/VSCode/     VS Code extension
+Installer/          Windows MSI
+Documents/          Specifications (en, ja) and design decisions
+Test_CompilerLib/   Tests
 ```
 
 
-At the moment, the specs under `docs/` are the “source of truth” for the language.
+The HTML files in `Documents/en` and `Documents/ja` are the specifications of the language, the VM and the libraries.
 
 
 ---
@@ -432,7 +361,7 @@ At the moment, the specs under `docs/` are the “source of truth” for the lan
 - ✅ **Language design**
   Drafts exist for the type system, control structures, pipes/filters, traits, exceptions, and many other details.
 - ✅ **VM design**
-  Drafts cover the stack model, `AloeBC` bytecode, GC strategy, WASM mapping, and the Object ownership / CallBuffer / Volatile and Committed State / Tick Quiescence / Reference Group execution model. CallBuffer, Volatile and Committed State and Tick Quiescence were later removed by decision 0088.
+  The specifications cover the stack model, `AloeBC` bytecode, GC, WASM mapping, and the execution model with object ownership, `lock`, Tasks and Reference Groups.
 - ⏳ **Implementation**
   An intentionally partial compiler/VM subset is implemented and listed in the roadmap below; the broader language and WASM designs remain incomplete.
 - ⏳ **Tooling**
@@ -524,7 +453,6 @@ Implemented compiler subset: fixed-length int[]/bool[]/byte[]/char[]/float[]/dec
 
 
 - Finalize the instruction set (opcodes) and AloeBC binary format
-- ~~Implement Volatile / Committed State and Tick Commit~~ (implemented, then removed by decision 0088 step 5c)
 - ✅ Reference Counting / Reference Groups / Destruction Candidates (reclaimed at `tick()` and `GC.require()`, decision 0087)
 - ✅ Reference C# VM including a simple GC (`RuntimeLib`)
 
