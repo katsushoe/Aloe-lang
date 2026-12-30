@@ -31,12 +31,12 @@ I/O とデータ変換を第一級機能として設計しています。
 ## ドキュメント
 
 
-- [Aloe 言語仕様書（HTML）](Documents/ja/Aloe-lang-spec.html)
-- [AloeVM 仕様書（HTML）](Documents/ja/Aloe-vm-spec.html)
-- [AloeVM オペコード仕様書（HTML）](Documents/ja/Aloe-vm-opcode.html)
-- [Aloe 標準フィルタライブラリ (HTML)](Documents/ja/Aloe-standard-filters.html)
-- [Aloe 標準ライブラリ仕様書 (HTML)](Documents/ja/Aloe-stdlib-spec.html)
-- [Aloe パッケージ仕様書 (HTML)](Documents/ja/Aloe-package-spec.html)
+- [Aloe 言語仕様書](Documents/ja/Aloe-lang-spec.md)
+- [AloeVM 仕様書](Documents/ja/Aloe-vm-spec.md)
+- [AloeVM オペコード仕様書](Documents/ja/Aloe-vm-opcode.md)
+- [Aloe 標準フィルタライブラリ](Documents/ja/Aloe-standard-filters.md)
+- [Aloe 標準ライブラリ仕様書](Documents/ja/Aloe-stdlib-spec.md)
+- [Aloe パッケージ仕様書](Documents/ja/Aloe-package-spec.md)
 - リポジトリ文書一覧: [DOCUMENTS.ja.md](DOCUMENTS.ja.md)
 - NuGet直接参照一覧: [PACKAGES.ja.md](PACKAGES.ja.md)
 - セキュリティの保証範囲・制約・脆弱性報告: [SECURITY.ja.md](SECURITY.ja.md)
@@ -252,7 +252,7 @@ function main(args: string[]): int {
 
 Object の寿命は **Reference Counting** で管理します。互いに参照し合う Object は **Reference Group** としてまとめて解放します。どこからも使われなくなった Object は、`tick()` と `GC.require()` で解放します（[決定0087](Documents/decisions/0087-lock-migration-step4.md)）。
 
-呼び出しを遅らせて実行する以前の設計は、2026年12月に削除しました（[決定0088](Documents/decisions/0088-lock-migration-step5.md)）。詳しくは[言語仕様](Documents/ja/Aloe-lang-spec.html)の19章を参照してください。
+呼び出しを遅らせて実行する以前の設計は、2026年12月に削除しました（[決定0088](Documents/decisions/0088-lock-migration-step5.md)）。詳しくは[言語仕様](Documents/ja/Aloe-lang-spec.md)の19章を参照してください。
 
 
 ---
@@ -439,7 +439,7 @@ aloec package-db remove --name example --version 1.0.0 --package-db package-db.j
 ### 言語
 
 
-現行コンパイラーの対応範囲：固定長int[]／bool[]／byte[]／char[]／float[]／decimal[]／string[]および通常／bitfield enum・struct配列リテラル、型が不変でインスタンスを共有するclass／object配列、Object同一性比較、参照／primitive同型`as` castと失敗時だけ評価する`ifnot`代替式（数値変換なし）、型を限定しないobject／期待primitive型・演算・条件式の文脈でのboxing・非消費取り出し、名前付きboxのwith対象・型・constructor・ToXxxと不変な型のbox配列、Add／RemoveAtで変更可能なList、primitive／string／enum／名前付きclass referenceのSetリテラル・Add／Remove／Contains／Count／foreach、primitive／enum／class／object参照値を持つMapリテラル・添字読み取り・Set／Remove／ContainsKey／Count・挿入順のkey foreachとkey/value pair foreach、メソッドとgetterの契約を持つinterface・`extends`継承・`implements`適合・interface型の値を通したメソッド呼び出し・interface対象のchecked cast／bool `is`検査と両分岐が継続するif/else後とwhile条件偽の出口とcontinue後の再評価、およびリテラルtrueのwhileの到達可能なbreak経路における共通interface合流と、elseなし終了ガード・片方だけが継続するif/else後の型情報引き継ぎとAND／OR／否定の混在条件を通じた一意な共通祖先interfaceへの合流と括弧／and／or／not条件によるif／else-if／else／while内の型絞り込みと、宣言型を保つ再代入・破棄での解除と入れ子の条件分岐の合流・一度だけ実行するwith本文への型情報引き継ぎ・継続するtry/catch両経路で一意な共通祖先interfaceへ合流する型解析・同名別スコープとヒープ上の格納先を区別するwhile／foreach入口での変更候補解除とwhile条件による各反復の型情報再確立、不変型の配列／List／Set要素とMap key／valueのinterface参照、入れ子・List／配列混在リテラル／添字／Length／foreachと参照共有、VM状態を保持するサブセットREPL、同期catch-all／既存例外型の順序付き型付きcatchとbare rethrow、ローカル／引数・参照可能な参照型field／要素のdelete・期待型付き消費unbox・無効参照検査、内側参照を共有する入れ子配列、配列式の添字読み書き／struct要素フィールドへの書き戻し／Length／foreach、型付きprimitive式・関数と制御構造、呼び出した場所で実行し値を返せるメソッドとgetterを持つclass instance、通常／bitfield enum、primitive／enum／入れ子structフィールド、constructor・読み取り専用メソッド／getter・ローカル`with`メンバーを持つ値コピーstruct。[interface対応範囲](Documents/ja/Aloe-lang-spec.html#interface-status)・[Setの制約](Documents/ja/Aloe-lang-spec.html#set-subset)・[Mapの制約](Documents/ja/Aloe-lang-spec.html#map-subset)に記載しています。プロトタイプの実装は言語仕様全体への準拠を意味しません。
+現行コンパイラーの対応範囲：固定長int[]／bool[]／byte[]／char[]／float[]／decimal[]／string[]および通常／bitfield enum・struct配列リテラル、型が不変でインスタンスを共有するclass／object配列、Object同一性比較、参照／primitive同型`as` castと失敗時だけ評価する`ifnot`代替式（数値変換なし）、型を限定しないobject／期待primitive型・演算・条件式の文脈でのboxing・非消費取り出し、名前付きboxのwith対象・型・constructor・ToXxxと不変な型のbox配列、Add／RemoveAtで変更可能なList、primitive／string／enum／名前付きclass referenceのSetリテラル・Add／Remove／Contains／Count／foreach、primitive／enum／class／object参照値を持つMapリテラル・添字読み取り・Set／Remove／ContainsKey／Count・挿入順のkey foreachとkey/value pair foreach、メソッドとgetterの契約を持つinterface・`extends`継承・`implements`適合・interface型の値を通したメソッド呼び出し・interface対象のchecked cast／bool `is`検査と両分岐が継続するif/else後とwhile条件偽の出口とcontinue後の再評価、およびリテラルtrueのwhileの到達可能なbreak経路における共通interface合流と、elseなし終了ガード・片方だけが継続するif/else後の型情報引き継ぎとAND／OR／否定の混在条件を通じた一意な共通祖先interfaceへの合流と括弧／and／or／not条件によるif／else-if／else／while内の型絞り込みと、宣言型を保つ再代入・破棄での解除と入れ子の条件分岐の合流・一度だけ実行するwith本文への型情報引き継ぎ・継続するtry/catch両経路で一意な共通祖先interfaceへ合流する型解析・同名別スコープとヒープ上の格納先を区別するwhile／foreach入口での変更候補解除とwhile条件による各反復の型情報再確立、不変型の配列／List／Set要素とMap key／valueのinterface参照、入れ子・List／配列混在リテラル／添字／Length／foreachと参照共有、VM状態を保持するサブセットREPL、同期catch-all／既存例外型の順序付き型付きcatchとbare rethrow、ローカル／引数・参照可能な参照型field／要素のdelete・期待型付き消費unbox・無効参照検査、内側参照を共有する入れ子配列、配列式の添字読み書き／struct要素フィールドへの書き戻し／Length／foreach、型付きprimitive式・関数と制御構造、呼び出した場所で実行し値を返せるメソッドとgetterを持つclass instance、通常／bitfield enum、primitive／enum／入れ子structフィールド、constructor・読み取り専用メソッド／getter・ローカル`with`メンバーを持つ値コピーstruct。[interface対応範囲](Documents/ja/Aloe-lang-spec.md#interface-status)・[Setの制約](Documents/ja/Aloe-lang-spec.md#set-subset)・[Mapの制約](Documents/ja/Aloe-lang-spec.md#map-subset)に記載しています。プロトタイプの実装は言語仕様全体への準拠を意味しません。
 
 - interfaceのflow解析を広げ、構造化例外を完成させてから、仕様全体の対応を検証して0.x系の構文・型システムを凍結する
 - 標準フィルタライブラリ仕様を固める

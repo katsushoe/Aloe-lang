@@ -68,7 +68,7 @@ function main(args: string[]): int {
     [Test]
     public void SpecificationExample_CompilesAndRuns()
     {
-        // Same program as the 7.5 example in Documents/en|ja/Aloe-lang-spec.html.
+        // Same program as the 7.5 example in Documents/en|ja/Aloe-lang-spec.md.
         var result = Run("""
 trait Named {
     require method name(): string;

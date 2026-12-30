@@ -73,7 +73,7 @@ var vm = new Aloe.RuntimeLib.AloeVm(module, settings);
 - `sha1`と`md4`は旧式の互換用途であり、安全性の判断に使用しないでください。単純な`sha256`のダイジェストだけでは、データの真正性確認やパスワードの安全な保存は実現できません。
 - `strip_tags`はHTMLサニタイザーではありません。エスケープ、エンティティの復号、URLエンコード、CSVの引用符処理は、利用先の文脈に応じた検証や保護を代替しません。
 
-各機能の契約とバッファー動作は[標準フィルター仕様](Documents/ja/Aloe-standard-filters.html)を参照してください。
+各機能の契約とバッファー動作は[標準フィルター仕様](Documents/ja/Aloe-standard-filters.md)を参照してください。
 
 ## 依存関係とセキュリティ検証
 
@@ -100,6 +100,6 @@ var vm = new Aloe.RuntimeLib.AloeVm(module, settings);
 
 ## 関連文書
 
-- [VM仕様](Documents/ja/Aloe-vm-spec.html): 目標とする検証・実行の契約です。本書の実装上の制約と合わせて参照してください。
+- [VM仕様](Documents/ja/Aloe-vm-spec.md): 目標とする検証・実行の契約です。本書の実装上の制約と合わせて参照してください。
 - [パッケージ管理の設計判断（英語）](Documents/decisions/0022-package-and-dependency-management.md): 依存関係の信頼と監査の制約です。
 - [文書一覧](DOCUMENTS.ja.md): その他の公開文書です。

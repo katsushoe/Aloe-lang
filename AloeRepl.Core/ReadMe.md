@@ -4,7 +4,7 @@
 Shared C# REPL engine used by both the native console host and the browser/WASM host.
 
 
-The REPL accepts the same language as `aloec`. The language is described in the [language specification](../Documents/en/Aloe-lang-spec.html), not here.
+The REPL accepts the same language as `aloec`. The language is described in the [language specification](../Documents/en/Aloe-lang-spec.md), not here.
 
 ## Inputs
 

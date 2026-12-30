@@ -8,7 +8,7 @@ Rubric: F19 (CRC32 output-type contract and implementation)
 
 ## 問題と現在の仕様
 
-標準フィルター仕様（`Documents/{en,ja}/Aloe-standard-filters.html` 5.2.2）は `filter crc32 : pipe<byte> -> pipe<uint32>` と定義し、「入力全体のCRC32値を1つの整数として出力する」としています。しかし現行言語には `uint32` 型がありません（実装済みの数値型は int(符号付き32bit)、byte、char、float、decimal）。このため出力型を決めない限り実装できません。
+標準フィルター仕様（`Documents/{en,ja}/Aloe-standard-filters.md` 5.2.2）は `filter crc32 : pipe<byte> -> pipe<uint32>` と定義し、「入力全体のCRC32値を1つの整数として出力する」としています。しかし現行言語には `uint32` 型がありません（実装済みの数値型は int(符号付き32bit)、byte、char、float、decimal）。このため出力型を決めない限り実装できません。
 
 既存の同系統フィルターは次のとおりです。
 
