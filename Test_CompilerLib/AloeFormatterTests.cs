@@ -1,5 +1,4 @@
-﻿using System.Net;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Aloe.CompilerLib.Lexer;
 
 namespace Aloe.CompilerLib.Tests;
@@ -193,9 +192,9 @@ public sealed class AloeFormatterTests
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.EndsWith(".aloe", StringComparison.Ordinal)))
             yield return new TestCaseData(Read(name)).SetName($"Formatter_{name}");
         var index = 0;
-        foreach (Match block in Regex.Matches(Read("Documents/Aloe-lang-spec.html"), "<pre[^>]*><code>(.*?)</code></pre>", RegexOptions.Singleline))
+        foreach (Match block in Regex.Matches(Read("Documents/Aloe-lang-spec.md"), @"^([ >]*)```\w*\n(.*?)^\1```$", RegexOptions.Singleline | RegexOptions.Multiline))
         {
-            var source = WebUtility.HtmlDecode(Regex.Replace(block.Groups[1].Value, "<[^>]+>", ""));
+            var source = Regex.Replace(block.Groups[2].Value, "^" + Regex.Escape(block.Groups[1].Value), "", RegexOptions.Multiline);
             if (!source.Any(c => c is '│' or '↓')) yield return new TestCaseData(source).SetName($"Formatter_SpecExample{index}");
             index++;
         }

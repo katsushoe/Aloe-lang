@@ -54,5 +54,5 @@ Version-range selection and reconciliation, external registry trust/signing, rem
 ## Sources
 
 - `Documents/decisions/0022-package-and-dependency-management.md`
-- `Documents/en/Aloe-package-spec.html`, sections1.2,2.2 and3.4.
+- `Documents/en/Aloe-package-spec.md`, sections1.2,2.2 and3.4.
 - `CommonLib/AloePackageDatabase.cs` and `AloeCli/Program.cs`.

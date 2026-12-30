@@ -73,7 +73,7 @@ Merge this setting into the actual configuration file used by that host. The def
 - `sha1` and `md4` exist for legacy compatibility and must not be used for security decisions. A plain `sha256` digest does not by itself authenticate data or implement password storage.
 - `strip_tags` is not an HTML sanitizer. Escaping, entity decoding, URL encoding, and CSV quoting do not replace context-appropriate validation or protection at the consuming application boundary.
 
-See the [standard filter specification](Documents/en/Aloe-standard-filters.html) for individual contracts and buffering behavior.
+See the [standard filter specification](Documents/en/Aloe-standard-filters.md) for individual contracts and buffering behavior.
 
 ## Dependencies and security verification
 
@@ -100,6 +100,6 @@ Maintainer handling should identify the affected trust boundary, reproduce the i
 
 ## Related documentation
 
-- [VM specification](Documents/en/Aloe-vm-spec.html): intended verification and execution contracts; consult the implementation limits above.
+- [VM specification](Documents/en/Aloe-vm-spec.md): intended verification and execution contracts; consult the implementation limits above.
 - [Package management decision](Documents/decisions/0022-package-and-dependency-management.md): dependency trust and audit limits.
 - [Document index](DOCUMENTS.md): other public documentation.
