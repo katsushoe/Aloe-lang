@@ -44,8 +44,6 @@ I/O とデータ変換を第一級機能として設計しています。
 - セキュリティの保証範囲・制約・脆弱性報告: [SECURITY.ja.md](SECURITY.ja.md)
 - リリースごとの変更点（英語）: [CHANGELOG.md](CHANGELOG.md)
 
-GitHub 上では HTML がソースのまま表示されます。リポジトリを clone またはダウンロードし、ブラウザーで開いて読んでください。
-
 
 ---
 
@@ -348,7 +346,7 @@ Test_CompilerLib/   テスト
 ```
 
 
-言語・VM・ライブラリの仕様書は、`Documents/en` と `Documents/ja` の HTML ファイルです。
+言語・VM・ライブラリの仕様書、チュートリアル、ヘルプは、`Documents/en` と `Documents/ja` の Markdown ファイル（`Aloe-*.md`）です。
 
 
 ---

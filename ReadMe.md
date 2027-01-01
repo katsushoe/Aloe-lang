@@ -44,8 +44,6 @@ Current focus:
 - Security boundaries, limitations, and vulnerability reporting: [SECURITY.md](SECURITY.md)
 - Changes in each release: [CHANGELOG.md](CHANGELOG.md)
 
-GitHub shows the HTML files as source. Clone or download the repository and open them in a browser to read them.
-
 
 ---
 
@@ -351,7 +349,7 @@ Test_CompilerLib/   Tests
 ```
 
 
-The HTML files in `Documents/en` and `Documents/ja` are the specifications of the language, the VM and the libraries.
+The Markdown files `Aloe-*.md` in `Documents/en` and `Documents/ja` are the specifications of the language, the VM and the libraries, and the tutorial and the help.
 
 
 ---

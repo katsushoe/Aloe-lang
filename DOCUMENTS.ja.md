@@ -24,7 +24,7 @@
 | `Editors/VSCode/README.md` | VS Codeの色分けの導入と保守。 | 英語・公開 |
 | `Editors/VSCode/README-ja.md` | VS Codeの色分けの導入と保守。 | 日本語・公開 |
 
-## 生成仕様書
+## 仕様書
 
-`Documents/en/` と `Documents/ja/` には、言語、VM、オペコード、標準フィルター、標準ライブラリ、パッケージ、ビルドツールの英語・日本語HTML仕様書があります。`Documents/decisions/` には実装範囲の判断記録があります。
+`Documents/en/` と `Documents/ja/` には、言語、VM、オペコード、標準フィルター、標準ライブラリ、パッケージ、ビルドツールの英語・日本語の仕様書（Markdown）があります。`Documents/decisions/` には実装範囲の判断記録があります。
 
