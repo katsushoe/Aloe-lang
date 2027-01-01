@@ -15,6 +15,12 @@ The REPL accepts the same language as `aloec`. The language is described in the 
 
 For each input the REPL compiles all successful inputs again but runs only the new instructions. The same `AloeVm`, heap and local variables stay in use, so earlier statements and Host API effects such as `readLine()` are not repeated.
 
+## Help and tutorial
+
+`:help` lists the commands and the help topics, and `:help <topic>` shows one. `:tutorial` starts the lessons, `:next` and `:back` move, and `:try` runs the examples of the lesson in a session of its own. `:lang en` and `:lang ja` set the language; it starts with the language of the host, English or Japanese.
+
+The text is not in the code. The engine embeds `Aloe-tutorial.md` and `Aloe-help.md` from `Documents/en` and `Documents/ja`, and the tests run every example in them. In these documents a `## ` heading starts a lesson (`## 1. Title`) or a topic (`## name: Title`), an `aloe` fence is REPL input, and the `text` fence after it is the output. Keep the sections and the examples the same in both languages ([decision 0134](../Documents/decisions/0134-repl-help-and-tutorial.md)).
+
 ## Errors
 
 A compile error leaves the active session unchanged. A runtime error faults the interactive session; use `:reset` to discard it. The REPL does not replay prior source to recover from a runtime error, because that could repeat input, sleep, or other host effects. Interactive resumption currently requires that no pipe execution context remains active. See the [persistent REPL decision](../Documents/decisions/0013-persistent-repl-vm.md).

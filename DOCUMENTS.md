@@ -11,6 +11,8 @@ This index identifies the repository's primary documentation and its purpose. Pr
 | `ReadMe.md` | Project overview, implemented subset, samples, and roadmap. | English, public |
 | `ReadMe-ja.md` | Japanese project overview, implemented subset, samples, and roadmap. | Japanese, public |
 | `CHANGELOG.md` | Changes that users see in each release. | English, public |
+| `Documents/en/Aloe-tutorial.md`, `Documents/en/Aloe-help.md` | Tutorial and help on each feature; the REPL shows the same text. | English, public |
+| `Documents/ja/Aloe-tutorial.md`, `Documents/ja/Aloe-help.md` | Japanese tutorial and help on each feature; the REPL shows the same text. | Japanese, public |
 | `AloeSample/ReadMe.md` | Source-to-VM sample overview and execution flow. | English, public |
 | `AloeSample/ReadMe-ja.md` | Japanese source-to-VM sample overview and execution flow. | Japanese, public |
 | `PACKAGES.md` | Direct NuGet package inventory and maintenance rules. | English, public |

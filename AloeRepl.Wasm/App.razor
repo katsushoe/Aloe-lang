@@ -18,6 +18,13 @@
             <button class="secondary" @onclick="Reset">Reset session</button>
             <button class="secondary" @onclick="ClearTranscript">Clear output</button>
         </div>
+        <div class="buttons">
+            <button class="secondary" @onclick="@(() => Submit(":help"))">Help</button>
+            <button class="secondary" @onclick="@(() => Submit(":tutorial"))">Tutorial</button>
+            <button class="secondary" @onclick="@(() => Submit(":back"))">Back</button>
+            <button class="secondary" @onclick="@(() => Submit(":next"))">Next</button>
+            <button class="secondary" @onclick="@(() => Submit(":try"))">Try examples</button>
+        </div>
     </section>
 
     <details>
@@ -35,7 +42,7 @@ sum</pre>
 @code {
     private readonly AloeReplSession _session = CreateSession();
     private string Input { get; set; } = string.Empty;
-    private string Transcript { get; set; } = "Aloe REPL (WASM)\nType :help for commands.\n\n";
+    private string Transcript { get; set; } = "Aloe REPL (WASM)\nType :help for commands, :tutorial for the tutorial.\n\n";
 
     private static AloeReplSession CreateSession()
     {
@@ -50,6 +57,12 @@ sum</pre>
         if (submission.Length == 0)
             return;
 
+        Submit(submission);
+        Input = string.Empty;
+    }
+
+    private void Submit(string submission)
+    {
         Transcript += "> " + submission + "\n";
         var result = _session.Submit(submission);
 
@@ -63,7 +76,6 @@ sum</pre>
             Transcript += "Browser session remains available; use Reset session to clear it.\n";
 
         Transcript += "\n";
-        Input = string.Empty;
     }
 
     private void Reset()

@@ -2,6 +2,10 @@
 
 Changes that users of Aloe see in each release. Design decisions are recorded in `Documents/decisions/`.
 
+## Unreleased
+
+- REPL: **added** a tutorial of 13 lessons (`:tutorial`, `:next`, `:back`, `:try`) and help for each language feature (`:help <topic>`), in English and Japanese (`:lang en`, `:lang ja`). The browser version has buttons for them. The same text is in `Documents/en` and `Documents/ja` as `Aloe-tutorial.md` and `Aloe-help.md` (decision 0134).
+
 ## 0.2.0
 
 - **Changed:** a trait method cannot assign a property of the class that applies it (decision 0132). Before, `this.Name = value;` compiled although reading `this.Name` was an error. The same holds for `.Name` in `with (this)`, and `.name()` there calls only methods that the trait declares, includes or requires, like `this.name()`. Declare a method with `require method` and call it instead.

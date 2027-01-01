@@ -12,4 +12,12 @@
     <ProjectReference Include="..\CompilerLib\CompilerLib.csproj" />
     <ProjectReference Include="..\RuntimeLib\RuntimeLib.csproj" />
   </ItemGroup>
+
+  <!-- Decision 0134: the REPL shows the tutorial and the help from the documents. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\Documents\en\Aloe-tutorial.md" LogicalName="Guide/tutorial.en.md" WithCulture="false" />
+    <EmbeddedResource Include="..\Documents\en\Aloe-help.md" LogicalName="Guide/help.en.md" WithCulture="false" />
+    <EmbeddedResource Include="..\Documents\ja\Aloe-tutorial.md" LogicalName="Guide/tutorial.ja.md" WithCulture="false" />
+    <EmbeddedResource Include="..\Documents\ja\Aloe-help.md" LogicalName="Guide/help.ja.md" WithCulture="false" />
+  </ItemGroup>
 </Project>
