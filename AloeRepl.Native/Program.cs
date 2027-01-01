@@ -2,10 +2,13 @@ using Aloe.Repl;
 using System.Text;
 
 Console.WriteLine("Aloe REPL (native)");
-Console.WriteLine("Type :help for help. Ctrl+D/Ctrl+Z or :quit exits.");
+Console.WriteLine("Type :help for help, :tutorial for the tutorial. Ctrl+D/Ctrl+Z or :quit exits.");
 Console.WriteLine();
 
-var session = new AloeReplSession();
+// Decision 0134: a console whose encoding has no Japanese starts in English.
+const string JapaneseSample = "日本語";
+var showsJapanese = Console.OutputEncoding.GetString(Console.OutputEncoding.GetBytes(JapaneseSample)) == JapaneseSample;
+var session = new AloeReplSession(guideLanguage: showsJapanese ? null : AloeReplGuide.English);
 var pending = new StringBuilder();
 
 while (true)

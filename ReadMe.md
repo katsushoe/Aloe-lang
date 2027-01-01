@@ -31,6 +31,8 @@ Current focus:
 ## Documentation
 
 
+- [Aloe tutorial](Documents/en/Aloe-tutorial.md): the basics in 13 lessons, also in the REPL as `:tutorial`
+- [Aloe help](Documents/en/Aloe-help.md): each feature in short form, also in the REPL as `:help`
 - [Aloe language specification](Documents/en/Aloe-lang-spec.md)
 - [AloeVM specification](Documents/en/Aloe-vm-spec.md)
 - [AloeVM opcode specification](Documents/en/Aloe-vm-opcode.md)

@@ -22,7 +22,7 @@ public sealed record AloeReplResult(
 /// while completed main instructions are skipped and the entry locals and VM heap
 /// are retained between successful submissions.
 /// </summary>
-public sealed class AloeReplSession
+public sealed partial class AloeReplSession
 {
     private readonly List<string> _history = new();
     private readonly AloeVmSettings? _vmSettingsOverride;
@@ -39,9 +39,10 @@ public sealed class AloeReplSession
     private readonly HashSet<string> _topLevelConstants = new(StringComparer.Ordinal);
 
 
-    public AloeReplSession(AloeVmSettings? vmSettings = null)
+    public AloeReplSession(AloeVmSettings? vmSettings = null, string? guideLanguage = null)
     {
         _vmSettingsOverride = vmSettings;
+        _guide = AloeReplGuide.For(guideLanguage ?? AloeReplGuide.DefaultLanguage);
     }
 
 
@@ -256,12 +257,11 @@ public sealed class AloeReplSession
 
     private AloeReplResult ExecuteCommand(string command)
     {
+        if (ExecuteGuideCommand(command) is { } guideResult)
+            return guideResult;
+
         switch (command)
         {
-            case ":help":
-                return new AloeReplResult(true, HelpText);
-
-
             case ":reset":
                 Reset();
                 return new AloeReplResult(true, "Session reset.\n");
@@ -729,23 +729,6 @@ public sealed class AloeReplSession
                char.IsWhiteSpace(source[keyword.Length]) ||
                source[keyword.Length] == '(';
     }
-
-
-    public const string HelpText =
-        "Aloe REPL commands:\n" +
-        "  :help     show this help\n" +
-        "  :history  show persistent snippets\n" +
-        "  :source   show the synthesized interactive program\n" +
-        "  :reset    clear the session\n" +
-        "  :hostgc   force host .NET GC and report before/after managed memory\n" +
-        "  :quit     exit the native REPL\n" +
-        "\n" +
-        "Paste a complete program containing function main(...) to run it as-is.\n" +
-        "Current language subset: functions, minimal class declarations, new Type(), typed parameters, recursion, " +
-        "var, let, assignment,\n" +
-        "if/else, while, break/continue, print, int/string/bool literals, " +
-        "local reads,\n" +
-        "+ - * / %, == != < <= > >=, not/and/or.\n";
 }
 
 
@@ -779,6 +762,24 @@ public static class AloeReplInput
         while (end < source.Length && (char.IsLetter(source[end]) || source[end] == '_' || end > start && char.IsDigit(source[end])))
             end++;
         return source[start..end];
+    }
+
+
+    /// <summary>Splits lines into inputs as the console does: an input ends with the line that completes it.</summary>
+    public static IEnumerable<string> Split(string lines)
+    {
+        var pending = string.Empty;
+        foreach (var line in lines.TrimEnd('\n').Split('\n'))
+        {
+            pending = pending.Length == 0 ? line : pending + "\n" + line;
+            if (!IsComplete(pending))
+                continue;
+            if (pending.Trim().Length > 0)
+                yield return pending;
+            pending = string.Empty;
+        }
+        if (pending.Length > 0)
+            yield return pending;
     }
 
 

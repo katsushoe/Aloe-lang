@@ -31,6 +31,8 @@ I/O とデータ変換を第一級機能として設計しています。
 ## ドキュメント
 
 
+- [Aloe チュートリアル](Documents/ja/Aloe-tutorial.md): 基本を学ぶ13課。REPLの `:tutorial` でも読めます
+- [Aloe ヘルプ](Documents/ja/Aloe-help.md): 各機能の短い説明。REPLの `:help` でも読めます
 - [Aloe 言語仕様書](Documents/ja/Aloe-lang-spec.md)
 - [AloeVM 仕様書](Documents/ja/Aloe-vm-spec.md)
 - [AloeVM オペコード仕様書](Documents/ja/Aloe-vm-opcode.md)
