@@ -24,7 +24,7 @@ This index identifies the repository's primary documentation and its purpose. Pr
 | `Editors/VSCode/README.md` | VS Code syntax highlighting: install and maintenance. | English, public |
 | `Editors/VSCode/README-ja.md` | Japanese VS Code syntax highlighting: install and maintenance. | Japanese, public |
 
-## Generated specifications
+## Specifications
 
-`Documents/en/` and `Documents/ja/` contain the generated English and Japanese HTML specifications for the language, VM, opcodes, standard filters, standard library, packages, and build tools. `Documents/decisions/` contains implementation-scope decision records.
+`Documents/en/` and `Documents/ja/` contain the English and Japanese specifications in Markdown for the language, VM, opcodes, standard filters, standard library, packages, and build tools. `Documents/decisions/` contains implementation-scope decision records.
 
