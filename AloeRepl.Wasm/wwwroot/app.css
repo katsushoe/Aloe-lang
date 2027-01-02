@@ -44,7 +44,8 @@ details pre {
 }
 
 .transcript {
-    min-height: 260px;
+    height: clamp(260px, 45vh, 640px);
+    margin: 0;
     white-space: pre-wrap;
 }
 
