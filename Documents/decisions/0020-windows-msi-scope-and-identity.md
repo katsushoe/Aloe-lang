@@ -53,6 +53,8 @@ On 2026-12-30 the `0.2.0` MSI built from main commit `a0663ae` (SHA-256 `eddc6b1
 
 In each run `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` of `0.2.0` were executed successfully. It was published the same day, not code-signed, as [release `v0.2.0`](https://github.com/katsushoe/Aloe-lang/releases/tag/v0.2.0); the downloaded file has the same SHA-256.
 
+On 2027-01-02 the `0.2.1` MSI built from main commit `797dd40` (SHA-256 `1eeb56911c90476c7658da48e8b6b3dde416f379b0889412955a22e4286eb720`) passed one lifecycle run in a clean Windows Sandbox without .NET and without drive E: install of the published `0.2.0` MSI, repair, upgrade to `0.2.1`, downgrade rejection (exit code 1603) and uninstall. `aloec`, `aloevm`, `aloe2wasm` and `aloe-repl` of `0.2.1` were executed successfully, including the tutorial of the REPL. The runs for a standard user and for an existing machine `ALOE_INSTALL_ROOT` were not repeated, because nothing in the installer changed except the version and the ProductCode. It was published the same day, not code-signed, as [release `v0.2.1`](https://github.com/katsushoe/Aloe-lang/releases/tag/v0.2.1); the downloaded file has the same SHA-256.
+
 ## Installed configuration (2026-12-27)
 
 The MSI installs `aloec.json`, `aloevm.json` and `aloe2wasm.json` from the repository unchanged. Their `logging.directory` and `dataDirectory` are empty, which selects `logs` and `data` under the install root (`ALOE_INSTALL_ROOT`, or `E:\Aloe` when it is not set). They named `E:\Aloe` before, so the installed `aloec` and `aloevm` stopped with an error on a PC without drive E:; the check in Windows Sandbox found this. A test loads the three files with another install root.
