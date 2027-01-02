@@ -9,7 +9,7 @@
     </header>
 
     <section class="terminal">
-        <pre class="transcript" tabindex="0" role="region" aria-label="Output" @ref="_transcriptBox"><span>@Earlier</span><span @ref="_latestOutput">@Latest</span></pre>
+        <pre class="transcript" tabindex="0" role="region" aria-label="Output" @ref="_transcriptBox"><span>@Show(Earlier)</span><span @ref="_latestOutput">@Show(Latest)</span></pre>
     </section>
 
     <section class="editor">
@@ -49,8 +49,21 @@ sum</pre>
     private bool _showLatestOutput;
 
     // The output of the last action is kept apart from the earlier output, so the page can scroll to its start.
-    private string Earlier { get; set; } = string.Empty;
-    private string Latest { get; set; } = "Aloe REPL (WASM)\nType :help for commands, :tutorial for the tutorial.\n\n";
+    private List<OutputPart> Earlier { get; } = [];
+    private List<OutputPart> Latest { get; set; } = [new("Aloe REPL (WASM)\nType :help for commands, :tutorial for the tutorial.\n\n")];
+
+    private sealed record OutputPart(string Text, bool IsLesson = false);
+
+    private static RenderFragment Show(List<OutputPart> parts) => builder =>
+    {
+        foreach (var part in parts)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "class", part.IsLesson ? "lesson" : null);
+            builder.AddContent(2, part.Text);
+            builder.CloseElement();
+        }
+    };
 
     private static AloeReplSession CreateSession()
     {
@@ -68,10 +81,10 @@ sum</pre>
         await JS.InvokeVoidAsync("aloeRepl.showLatestOutput", _transcriptBox, _latestOutput);
     }
 
-    private void AddOutput(string output)
+    private void AddOutput(params OutputPart[] output)
     {
-        Earlier += Latest;
-        Latest = output;
+        Earlier.AddRange(Latest);
+        Latest = [.. output];
         _showLatestOutput = true;
     }
 
@@ -87,11 +100,8 @@ sum</pre>
 
     private void Submit(string submission)
     {
-        var output = "> " + submission + "\n";
         var result = _session.Submit(submission);
-
-        if (!string.IsNullOrEmpty(result.Output))
-            output += result.Output;
+        var output = string.Empty;
 
         if (!result.Success && !string.IsNullOrEmpty(result.Error))
             output += "error: " + result.Error + "\n";
@@ -99,19 +109,19 @@ sum</pre>
         if (result.ExitRequested)
             output += "Browser session remains available; use Reset session to clear it.\n";
 
-        AddOutput(output + "\n");
+        AddOutput(new($"> {submission}\n"), new(result.Output, result.IsLesson), new(output + "\n"));
     }
 
     private void Reset()
     {
         _session.Reset();
-        AddOutput("Session reset.\n\n");
+        AddOutput(new OutputPart("Session reset.\n\n"));
         Input = string.Empty;
     }
 
     private void ClearTranscript()
     {
-        Earlier = string.Empty;
-        Latest = string.Empty;
+        Earlier.Clear();
+        Latest = [];
     }
 }

@@ -49,6 +49,10 @@ details pre {
     white-space: pre-wrap;
 }
 
+.transcript .lesson {
+    color: #7cc7ff;
+}
+
 textarea {
     margin-top: 8px;
     resize: vertical;
