@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2027-01-01 JST
 Adopted: 2027-01-01 JST, ユーザー「チュートリアルとヘルプを実装」。置き場所、コマンド、対応言語は実装時に決めました。
 Related: 0013（REPL）、0133（文書の形式）。
-Files: `Documents/en/Aloe-tutorial.md`、`Documents/en/Aloe-help.md`、`Documents/ja/Aloe-tutorial.md`、`Documents/ja/Aloe-help.md`、`AloeRepl.Core/AloeReplGuide.cs`、`AloeRepl.Core/AloeReplSession.Guide.cs`、`AloeRepl.Core/AloeReplSession.cs`、`AloeRepl.Native/Program.cs`、`AloeRepl.Wasm/App.razor`、`Test_CompilerLib/AloeReplGuideTests.cs`。
+Files: `Documents/en/Aloe-tutorial.md`、`Documents/en/Aloe-help.md`、`Documents/ja/Aloe-tutorial.md`、`Documents/ja/Aloe-help.md`、`AloeRepl.Core/AloeReplGuide.cs`、`AloeRepl.Core/AloeReplSession.Guide.cs`、`AloeRepl.Core/AloeReplSession.cs`、`AloeRepl.Native/Program.cs`、`AloeRepl.Wasm/App.razor`、`AloeRepl.Wasm/wwwroot/app.css`、`Test_CompilerLib/AloeReplGuideTests.cs`。
 
 ## 問題
 
@@ -22,6 +22,7 @@ Files: `Documents/en/Aloe-tutorial.md`、`Documents/en/Aloe-help.md`、`Document
 4. ブラウザー版には、ヘルプとチュートリアルのボタンを付けます。ボタンはコマンドと同じ動作です。
 5. 文書の書き方を決めます。`## ` の見出しが1つの課（`## 1. 題名`）または項目（`## name: 題名`）です。`aloe` のフェンスはREPLへの入力、直後の `text` のフェンスはその出力です。
 6. テストは、両言語のすべての例をREPLで実行して出力を文書と比べ、両言語の構成と例が同じことを確かめます。
+7. 課の説明は、題名から操作の案内までを `=` 60文字の線で上下から囲みます（2027-01-02追加、ユーザー「チュートリアルの文章はセパレータで囲んでわかりやすくして」「色も変えられると良い」）。線は共通エンジンが出力に含めます。色は `AloeReplResult.IsLesson` を見て各ホストが付け、コンソール版は `DarkCyan`、ブラウザー版は `app.css` の `.lesson` です。利用者の入力、`:try` の結果、ヘルプ、課の一覧には付けません。
 
 ## 採用しなかった案
 

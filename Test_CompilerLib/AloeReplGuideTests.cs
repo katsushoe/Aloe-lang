@@ -8,6 +8,8 @@ public sealed class AloeReplGuideTests
 {
     private static readonly string[] Languages = [AloeReplGuide.English, AloeReplGuide.Japanese];
 
+    private static readonly string Separator = new('=', 60);
+
     private static IEnumerable<TestCaseData> Sections()
         => from language in Languages
            let guide = AloeReplGuide.For(language)
@@ -94,14 +96,14 @@ public sealed class AloeReplGuideTests
         var repl = Session();
         var count = AloeReplGuide.For("en").Lessons.Count;
 
-        Assert.That(Show(repl, ":tutorial"), Does.StartWith($"Lesson 1 of {count}: "));
-        Assert.That(Show(repl, ":back"), Does.StartWith("Lesson 1 of"));
-        Assert.That(Show(repl, ":next"), Does.StartWith("Lesson 2 of"));
-        Assert.That(Show(repl, ":tutorial"), Does.StartWith("Lesson 2 of"));
+        Assert.That(Show(repl, ":tutorial"), Does.StartWith($"{Separator}\nLesson 1 of {count}: "));
+        Assert.That(Show(repl, ":back"), Does.StartWith($"{Separator}\nLesson 1 of"));
+        Assert.That(Show(repl, ":next"), Does.StartWith($"{Separator}\nLesson 2 of"));
+        Assert.That(Show(repl, ":tutorial"), Does.StartWith($"{Separator}\nLesson 2 of"));
         Assert.That(Show(repl, ":tutorial list"), Does.Contain("*  2. "));
-        Assert.That(Show(repl, $":tutorial {count}"), Does.StartWith($"Lesson {count} of"));
+        Assert.That(Show(repl, $":tutorial {count}"), Does.StartWith($"{Separator}\nLesson {count} of"));
         Assert.That(Show(repl, ":next"), Does.StartWith("That was the last lesson."));
-        Assert.That(Show(repl, ":back"), Does.StartWith($"Lesson {count - 1} of"));
+        Assert.That(Show(repl, ":back"), Does.StartWith($"{Separator}\nLesson {count - 1} of"));
     }
 
     [TestCase(":tutorial 0")]
@@ -122,6 +124,23 @@ public sealed class AloeReplGuideTests
         Assert.That(result.Success, Is.False);
         Assert.That(result.Error, Is.Not.Empty);
         Assert.That(Show(repl, "x"), Is.EqualTo("1\n"));
+    }
+
+    [TestCase("en", "Lesson 1 of ", ":back goes back.")]
+    [TestCase("ja", "第1課", ":back で前の課へ進みます。")]
+    public void Lesson_IsMarkedAndStandsBetweenSeparators(string language, string first, string last)
+    {
+        var repl = Session(language);
+        foreach (var command in new[] { ":tutorial", ":next", ":back", ":tutorial 1" })
+            Assert.That(repl.Submit(command).IsLesson, Is.True, command);
+
+        Assert.That(Show(repl, ":tutorial"), Does.StartWith($"{Separator}\n{first}").And.EndWith($"{last}\n{Separator}\n"));
+        foreach (var command in new[] { ":tutorial list", ":try", ":help", ":help loops", ":lang en", "1 + 2" })
+        {
+            var other = repl.Submit(command);
+            Assert.That(other.IsLesson, Is.False, command);
+            Assert.That(other.Output, Does.Not.Contain(Separator), command);
+        }
     }
 
     [Test]
@@ -159,7 +178,7 @@ public sealed class AloeReplGuideTests
 
         Assert.That(Show(repl, ":lang ja"), Does.Contain("日本語"));
         Assert.That(repl.GuideLanguage, Is.EqualTo("ja"));
-        Assert.That(Show(repl, ":tutorial"), Does.StartWith("第3課"));
+        Assert.That(Show(repl, ":tutorial"), Does.StartWith($"{Separator}\n第3課"));
         Show(repl, ":reset");
         Assert.That(repl.GuideLanguage, Is.EqualTo("ja"));
     }

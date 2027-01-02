@@ -45,8 +45,13 @@ while (true)
 
 static void WriteResult(AloeReplResult result)
 {
+    // DarkCyan is readable on a dark and on a light background.
+    if (result.IsLesson)
+        Console.ForegroundColor = ConsoleColor.DarkCyan;
     if (!string.IsNullOrEmpty(result.Output))
         Console.Write(result.Output);
+    if (result.IsLesson)
+        Console.ResetColor();
 
     if (!result.Success && !string.IsNullOrEmpty(result.Error))
         Console.Error.WriteLine("error: " + result.Error);

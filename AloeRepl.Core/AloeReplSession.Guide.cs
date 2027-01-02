@@ -8,6 +8,8 @@ namespace Aloe.Repl;
 // Decision 0134: the commands :help, :tutorial, :next, :back, :try and :lang.
 public sealed partial class AloeReplSession
 {
+    private static readonly string LessonSeparator = new string('=', 60) + "\n";
+
     private AloeReplGuide _guide;
     private int _lesson = -1;
 
@@ -116,10 +118,15 @@ public sealed partial class AloeReplSession
         _lesson = index;
         var lesson = _guide.Lessons[index];
         return new AloeReplResult(true,
+            LessonSeparator +
             Say($"Lesson {lesson.Name} of {_guide.Lessons.Count}: ", $"第{lesson.Name}課（全{_guide.Lessons.Count}課）: ") +
             $"{lesson.Title}\n\n{lesson.Text}\n" +
             Say("Lines with -> are the output. :try runs the examples, :next goes on, :back goes back.\n",
-                "-> の行は出力です。:try で例を実行、:next で次の課、:back で前の課へ進みます。\n"));
+                "-> の行は出力です。:try で例を実行、:next で次の課、:back で前の課へ進みます。\n") +
+            LessonSeparator)
+        {
+            IsLesson = true
+        };
     }
 
 

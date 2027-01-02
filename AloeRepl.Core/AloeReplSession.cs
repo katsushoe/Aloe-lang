@@ -14,7 +14,11 @@ public sealed record AloeReplResult(
     bool Success,
     string Output,
     string? Error = null,
-    bool ExitRequested = false);
+    bool ExitRequested = false)
+{
+    /// <summary>The output is the text of a tutorial lesson. Hosts show it in another color (decision 0134).</summary>
+    public bool IsLesson { get; init; }
+}
 
 
 /// <summary>

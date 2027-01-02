@@ -17,7 +17,7 @@ For each input the REPL compiles all successful inputs again but runs only the n
 
 ## Help and tutorial
 
-`:help` lists the commands and the help topics, and `:help <topic>` shows one. `:tutorial` starts the lessons, `:next` and `:back` move, and `:try` runs the examples of the lesson in a session of its own. `:lang en` and `:lang ja` set the language; it starts with the language of the host, English or Japanese.
+`:help` lists the commands and the help topics, and `:help <topic>` shows one. `:tutorial` starts the lessons, `:next` and `:back` move, and `:try` runs the examples of the lesson in a session of its own. The text of a lesson stands between two lines of `=`, and `AloeReplResult.IsLesson` tells the host to show it in another color. `:lang en` and `:lang ja` set the language; it starts with the language of the host, English or Japanese.
 
 The text is not in the code. The engine embeds `Aloe-tutorial.md` and `Aloe-help.md` from `Documents/en` and `Documents/ja`, and the tests run every example in them. In these documents a `## ` heading starts a lesson (`## 1. Title`) or a topic (`## name: Title`), an `aloe` fence is REPL input, and the `text` fence after it is the output. Keep the sections and the examples the same in both languages ([decision 0134](../Documents/decisions/0134-repl-help-and-tutorial.md)).
 
