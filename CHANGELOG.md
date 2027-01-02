@@ -2,7 +2,7 @@
 
 Changes that users of Aloe see in each release. Design decisions are recorded in `Documents/decisions/`.
 
-## Unreleased
+## 0.2.1
 
 - REPL: **added** a tutorial of 13 lessons (`:tutorial`, `:next`, `:back`, `:try`) and help for each language feature (`:help <topic>`), in English and Japanese (`:lang en`, `:lang ja`). The browser version has buttons for them. The same text is in `Documents/en` and `Documents/ja` as `Aloe-tutorial.md` and `Aloe-help.md` (decision 0134).
 - Browser REPL: the output area has a fixed height and scrolls by itself, and it shows the start of the new output after each action. Before, it grew with each output and moved the buttons out of the window.

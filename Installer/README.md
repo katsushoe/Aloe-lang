@@ -7,7 +7,7 @@ The WiX 7 project builds an x64, per-machine MSI for the command-line compiler, 
 From the repository root, run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File Installer/BuildMsi.ps1 -ProductVersion 0.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File Installer/BuildMsi.ps1 -ProductVersion 0.2.1
 ```
 
 The script publishes each host, stages the payload under `.local/installer/staging`, builds the MSI, and removes its marked staging directory. The MSI is written to `.local/installer/out/Aloe-lang-<version>-x64.msi`. NuGet restore uses the configured sources by default; `-OfflineRestore` uses the current user's NuGet package cache when all required packages are already cached.
@@ -16,11 +16,11 @@ The runtime baseline defaults to `10.0.16`, independently of the installed SDK's
 
 The executables and DLLs get the MSI version as their file version, and `ALOE_VERSION` returns it. Other builds use `AloeVersion` in `Directory.Build.props`; keep it equal to the default `ProductVersion` of the installer project (a test compares them).
 
-The initial version `0.1.0` uses ProductCode `{0FDC5E40-27FB-4891-997D-255CA29F47E6}` and UpgradeCode `{60A2445F-3183-4842-9170-3C9E72A75C93}`. Version `0.2.0` uses ProductCode `{18533CB9-F301-40DA-9E76-9E9F2F142622}`. Every later major-upgrade build must specify a higher three-field version and a new ProductCode. WiX generates a unique PackageCode for each build.
+The initial version `0.1.0` uses ProductCode `{0FDC5E40-27FB-4891-997D-255CA29F47E6}` and UpgradeCode `{60A2445F-3183-4842-9170-3C9E72A75C93}`. Version `0.2.0` uses ProductCode `{18533CB9-F301-40DA-9E76-9E9F2F142622}`, and version `0.2.1` uses `{929DD40B-E16A-4594-B7B2-7B324EF1508F}`. Every later major-upgrade build must specify a higher three-field version and a new ProductCode. WiX generates a unique PackageCode for each build.
 
 `-SkipMsiValidation` is only for build hosts that cannot run Windows Installer ICE validation; it does not satisfy package validation or installation acceptance. Run one install/repair/upgrade/uninstall lifecycle for the final candidate in a disposable Windows VM, retaining payload-hash and data-preservation checks within that run. Add targeted downgrade, ACL and environment-override scenarios when affected or explicitly required for release acceptance.
 
-After building, `powershell -NoProfile -ExecutionPolicy Bypass -File Installer/Test-MsiArtifact.ps1 -MsiPath .local/installer/out/Aloe-lang-0.2.0-x64.msi` decompiles the package and checks identity, architecture, host/config payloads, file versions, writable-directory ACL entries, and environment-variable authoring. This static check does not replace ICE validation or VM lifecycle acceptance.
+After building, `powershell -NoProfile -ExecutionPolicy Bypass -File Installer/Test-MsiArtifact.ps1 -MsiPath .local/installer/out/Aloe-lang-0.2.1-x64.msi` decompiles the package and checks identity, architecture, host/config payloads, file versions, writable-directory ACL entries, and environment-variable authoring. This static check does not replace ICE validation or VM lifecycle acceptance.
 
 The MSI installs under 64-bit Program Files by default. It preserves a pre-existing machine `ALOE_INSTALL_ROOT`, sets that machine value only when absent or already owned by Aloe, and retains the standard per-user environment override precedence. When such an override points to another root, the tools read `config` and write `logs` and `data` under that root, not under Program Files. Standard Users receive Modify rights only under `logs` and `data`; uninstall leaves nonempty user data in place.
 
