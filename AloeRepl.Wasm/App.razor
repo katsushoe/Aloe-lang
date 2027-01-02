@@ -1,3 +1,5 @@
+@inject IJSRuntime JS
+
 <PageTitle>Aloe REPL</PageTitle>
 
 <main class="shell">
@@ -7,7 +9,7 @@
     </header>
 
     <section class="terminal">
-        <pre class="transcript">@Transcript</pre>
+        <pre class="transcript" tabindex="0" role="region" aria-label="Output" @ref="_transcriptBox"><span>@Earlier</span><span @ref="_latestOutput">@Latest</span></pre>
     </section>
 
     <section class="editor">
@@ -42,13 +44,35 @@ sum</pre>
 @code {
     private readonly AloeReplSession _session = CreateSession();
     private string Input { get; set; } = string.Empty;
-    private string Transcript { get; set; } = "Aloe REPL (WASM)\nType :help for commands, :tutorial for the tutorial.\n\n";
+    private ElementReference _transcriptBox;
+    private ElementReference _latestOutput;
+    private bool _showLatestOutput;
+
+    // The output of the last action is kept apart from the earlier output, so the page can scroll to its start.
+    private string Earlier { get; set; } = string.Empty;
+    private string Latest { get; set; } = "Aloe REPL (WASM)\nType :help for commands, :tutorial for the tutorial.\n\n";
 
     private static AloeReplSession CreateSession()
     {
         var settings = AloeVmSettings.Load();
         settings.AllowedHostCapabilities = AloeHostCapability.None;
         return new AloeReplSession(settings);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_showLatestOutput)
+            return;
+
+        _showLatestOutput = false;
+        await JS.InvokeVoidAsync("aloeRepl.showLatestOutput", _transcriptBox, _latestOutput);
+    }
+
+    private void AddOutput(string output)
+    {
+        Earlier += Latest;
+        Latest = output;
+        _showLatestOutput = true;
     }
 
     private void Run()
@@ -63,30 +87,31 @@ sum</pre>
 
     private void Submit(string submission)
     {
-        Transcript += "> " + submission + "\n";
+        var output = "> " + submission + "\n";
         var result = _session.Submit(submission);
 
         if (!string.IsNullOrEmpty(result.Output))
-            Transcript += result.Output;
+            output += result.Output;
 
         if (!result.Success && !string.IsNullOrEmpty(result.Error))
-            Transcript += "error: " + result.Error + "\n";
+            output += "error: " + result.Error + "\n";
 
         if (result.ExitRequested)
-            Transcript += "Browser session remains available; use Reset session to clear it.\n";
+            output += "Browser session remains available; use Reset session to clear it.\n";
 
-        Transcript += "\n";
+        AddOutput(output + "\n");
     }
 
     private void Reset()
     {
         _session.Reset();
-        Transcript += "Session reset.\n\n";
+        AddOutput("Session reset.\n\n");
         Input = string.Empty;
     }
 
     private void ClearTranscript()
     {
-        Transcript = string.Empty;
+        Earlier = string.Empty;
+        Latest = string.Empty;
     }
 }

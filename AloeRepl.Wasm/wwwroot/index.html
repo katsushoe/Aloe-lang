@@ -9,6 +9,15 @@
 </head>
 <body>
     <div id="app">Loading Aloe REPL...</div>
+    <script>
+        window.aloeRepl = {
+            // Scrolls only the output area, not the page, so the buttons stay in place.
+            showLatestOutput: (box, latest) => {
+                const padding = parseFloat(getComputedStyle(box).paddingTop);
+                box.scrollTop += latest.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientTop - padding;
+            }
+        };
+    </script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 </html>
