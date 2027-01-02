@@ -3,8 +3,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $MsiPath,
 
-    [string] $ExpectedVersion = '0.2.0',
-    [string] $ExpectedProductCode = '{18533CB9-F301-40DA-9E76-9E9F2F142622}',
+    [string] $ExpectedVersion = '0.2.1',
+    [string] $ExpectedProductCode = '{929DD40B-E16A-4594-B7B2-7B324EF1508F}',
     [string] $ExpectedUpgradeCode = '{60A2445F-3183-4842-9170-3C9E72A75C93}'
 )
 

@@ -1,5 +1,5 @@
 param(
-    [string]$ProductVersion = '0.2.0',
+    [string]$ProductVersion = '0.2.1',
     [string]$ProductCode = '',
     [string]$RuntimeFrameworkVersion = '10.0.16',
     [switch]$FrameworkDependent,
@@ -22,6 +22,7 @@ if ([string]::IsNullOrWhiteSpace($ProductCode)) {
     $ProductCode = @{
         '0.1.0' = '{0FDC5E40-27FB-4891-997D-255CA29F47E6}'
         '0.2.0' = '{18533CB9-F301-40DA-9E76-9E9F2F142622}'
+        '0.2.1' = '{929DD40B-E16A-4594-B7B2-7B324EF1508F}'
     }[$ProductVersion]
     if (-not $ProductCode) {
         throw 'ProductCode is required for a version without a recorded one; every major upgrade needs a new ProductCode.'

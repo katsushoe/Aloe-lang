@@ -3,9 +3,10 @@
     <OutputType>Package</OutputType>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <InstallerPlatform>x64</InstallerPlatform>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">0.2.0</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.2.1</ProductVersion>
     <ProductCode Condition="'$(ProductCode)' == '' and '$(ProductVersion)' == '0.1.0'">{0FDC5E40-27FB-4891-997D-255CA29F47E6}</ProductCode>
     <ProductCode Condition="'$(ProductCode)' == '' and '$(ProductVersion)' == '0.2.0'">{18533CB9-F301-40DA-9E76-9E9F2F142622}</ProductCode>
+    <ProductCode Condition="'$(ProductCode)' == '' and '$(ProductVersion)' == '0.2.1'">{929DD40B-E16A-4594-B7B2-7B324EF1508F}</ProductCode>
     <InitialProductCode>{0FDC5E40-27FB-4891-997D-255CA29F47E6}</InitialProductCode>
     <PayloadRoot Condition="'$(PayloadRoot)' == ''">$(MSBuildProjectDirectory)\..\.local\installer\payload</PayloadRoot>
     <DefineConstants>PayloadRoot=$(PayloadRoot);ProjectRoot=$(MSBuildProjectDirectory)\..;ProductVersion=$(ProductVersion);ProductCode=$(ProductCode)</DefineConstants>
@@ -18,7 +19,7 @@
   </ItemGroup>
 
   <Target Name="ValidateProductIdentity" BeforeTargets="Build">
-    <Error Condition="'$(ProductCode)' == ''" Text="ProductCode must be specified for every version without a recorded ProductCode (0.1.0 and 0.2.0 have one)." />
+    <Error Condition="'$(ProductCode)' == ''" Text="ProductCode must be specified for every version without a recorded ProductCode (0.1.0, 0.2.0 and 0.2.1 have one)." />
     <Error Condition="'$(ProductVersion)' != '0.1.0' and '$(ProductCode)' == '$(InitialProductCode)'" Text="Major upgrades require a new ProductCode." />
   </Target>
 </Project>
